@@ -11,7 +11,7 @@ if (!only) {
 let group = 'universe';
 const load = () => {
   const ctx = vm.createContext({ Math, btoa, atob, console, performance });
-  for (const f of ['core', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'wild', 'ships', 'fauna', 'town', 'civ']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
+  for (const f of ['core', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'wild', 'ships', 'fauna', 'town', 'civ', 'traffic']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
   return ctx.KS;
 };
 const KS = load(), KS2 = load(), { U, D, V } = KS;
@@ -199,7 +199,7 @@ group = 'editor';
   const world = (star, body) => { // планета без видеокарты: холмы из шума, города на выровненных площадках
     const b = U.system(star).bodies[body], srf = U.surface(b), R = U.worldR(b), n = srf.nation, flat = d => { let k = 0; for (const q of srf.brushes) if (q.type === 4) k = Math.max(k, 1 - smooth(0.5, 1, V.dist(d, q.dir) / q.rad)); return k; };
     const height = d => { const k = flat(d); return (gn(d[0] * 2.2 + 9, d[1] * 2.2, d[2] * 2.2) * 9 + 2.2) * (1 - k) + 1.3 * k; }, wood = [], r = new KS.Rng(5); for (let i = 0; i < 2600; i++) wood.push({ dir: r.dir(), r: r.range(0.15, 0.9) });
-    const civ = new Civ.Civ(n, srf, { R, height, ground: d => R + height(d), trunks: (d, q) => wood.filter(k => !k.off && V.dist(k.dir, d) * R < q + k.r) }); while (civ.step()); for (const k of wood) k.off = civ.bare(k.dir);
+    const civ = new Civ.Civ(n, srf, { R, height, ground: d => R + height(d), trunks: (d, q) => wood.filter(k => !k.off && V.dist(k.dir, d) * R < q + k.r) }); while (civ.step() || civ.late()); for (const k of wood) k.off = civ.bare(k.dir);
     const fauna = new F.Fauna({ R, siteDir: srf.siteDir, height, onBite() { }, towns: srf.towns.map(t => t.dir), townR: n.size, town: d => !!civ.town(d, 0.6) }, F.species(b, b.life, null), 1000); civ.fauna = fauna; return { b, srf, R, n, civ, fauna, height, wood };
   };
   const sunAt = (t0, a0, t) => { const a = a0 + (t - t0) * 0.018; return V.norm([Math.cos(a), 0.28, Math.sin(a)]); };
@@ -217,20 +217,30 @@ group = 'editor';
     own.forEach(([h, m], e) => { assert(h.size >= 10, 'мало построек: ' + e); assert(m.size >= 1, 'нет машин: ' + e); const other = new Set(own.filter((x, i) => i !== e).flatMap(x => [...x[0]])); assert([...h].filter(k => !other.has(k)).length >= 6, 'эпоха ' + e + ' похожа на другие'); });
     const n = U.nation(U.system(1221).bodies[0]); for (const set of ['KIND', 'SPIN', 'WHEELS', 'TOOL']) for (const k in Town[set]) for (const [name, , a] of Town.build(Town[set], k, n).attrs()) for (const v of a) assert(isFinite(v), k + ' ' + name);
   });
+  test('на дорогах нет тупиков, повороты не задевают домов, лодки не пересекаются', () => {
+    const { shape, hit, solid } = KS.Traffic; for (const w of [...WORLDS, [3076, 3], [671, 3], [1685, 0]]) { const { civ, R } = world(...w), name = w.join(':'); assert(civ.cars.length >= 3, 'мало машин: ' + name);
+      for (const [k, N] of Object.entries(civ.net)) { assert(N.size >= civ.graph.lanes.length * 0.5, k + ' почти некуда ехать: ' + name + ' ' + N.size + ' из ' + civ.graph.lanes.length); for (const l of N.values()) for (const t of l) { assert(N.has(t.to.id), 'тупик: ' + name + ' ' + k); assert(t.from.e !== t.to.e, 'разворот на месте'); } }
+      for (const n of civ.graph.nodes) if (n.in.length) assert(n.out.length, 'въезд без выезда: ' + name);
+      civ.boats.forEach((p, i) => civ.boats.slice(i + 1).forEach(q => { const d = V.dist(p.t.at(p.x, p.z), q.t.at(q.x, q.z)) * R; assert(Math.max(d - p.rad - q.rad, Math.abs(p.rad - q.rad) - d) > (Town.WHEELS[p.k].l + Town.WHEELS[q.k].l) / 2, 'лодки столкнутся: ' + name); })); }
+  });
   test('жители — не люди: пять телосложений, у всех есть руки, тела проходят правила', () => { for (let k = 0; k < C.FOLK.length; k++) for (let i = 0; i < 12; i++) { const g = C.folk(1000 + i * 77, k); assert(!C.problem(g), C.FOLK[k] + ': ' + C.problem(g)); assert(C.skeleton(g).limbs.some(l => l.k === 'arm')); } assert.equal(C.FOLK.length, 5); });
   test('от взгляда игрока жизнь не меняется: откуда ни смотри, всё идёт одинаково', () => {
     const run = (x, z, alt) => { const w = world(...WORLDS[1]), T = w.civ.towns[0], a0 = Math.atan2(T.c[2], T.c[0]) - 0.7; for (let f = 1; f <= 900; f++) { const t = 1000 + f / 30; w.fauna.update(1 / 30, t, null); w.civ.update(1 / 30, t, sunAt(1000, a0, t), T.at(x, z), alt); } return J(T.agents.map(a => [a.act, a.x, a.z, a.h])); };
     assert.equal(run(0, 0, 3), run(3, 4, 60));
   });
   WORLDS.forEach(([s, b], e) => { group = 'life' + e; test(['племя', 'средневековье', 'промышленная революция', 'современность'][e] + ': сутки жизни', () => {
-    const { civ, fauna, height, n, R, wood } = world(s, b), T = civ.towns[0], a0 = Math.atan2(T.c[2], T.c[0]) - 1.5, acts = new Set(), roads = new Map(), seen = { wild: 0, wood: 0, wall: 0, all: 0, night: [0, 0], day: [0, 0] }; assert.equal(n.era, e); let t = 1000, stop = 0;
+    const { civ, fauna, height, n, R, wood } = world(s, b), T = civ.towns[0], a0 = Math.atan2(T.c[2], T.c[0]) - 1.5, acts = new Set(), roads = new Map(), seen = { wild: 0, wood: 0, wall: 0, all: 0, met: 0, run: 0, jeep: [0, 0], night: [0, 0], day: [0, 0] }; assert.equal(n.era, e); let t = 1000, stop = 0;
     for (let f = 0; f < 6.2832 / 0.018 * 30; f++) {
       t += 1 / 30; fauna.update(1 / 30, t, null); civ.update(1 / 30, t, sunAt(1000, a0, t), T.c, 20); if (f % 15) continue; const h = T.day, q = h < 0.2 || h > 0.96 ? seen.night : h > 0.35 && h < 0.7 ? seen.day : null;
       for (const a of T.agents) { assert(isFinite(a.x + a.z + a.h + a.phase + a.sit + a.arm[0]), a.name + ' сломался'); assert(civ.label(a).length > 4 || a.hide, a.act); seen.all++; acts.add(a.act); if (q) { q[1]++; if (a.act === 'sleep') q[0]++; } if (a.hide) continue; assert(height(a.dir) > -0.1, a.name + ' в воде'); if (a.path && T.get(a.x, a.z) === Civ.WALL) seen.wall++; if (Math.hypot(a.x, a.z) > T.T + 3) { seen.wild++; if (!a.ride && wood.some(k => !k.off && V.dist(k.dir, a.dir) * R < k.r)) seen.wood++; } }
+      { const box = q => ({ d: [...T.loc(q.d), 0], f: V.norm([V.dot(q.f, T.X), V.dot(q.f, T.Z), 0]), w: q.w - 0.08, l: q.l - 0.08 }), near = civ.cars.filter(c => V.dist(c.d, T.c) * R < T.half + 6).map(c => [c, c.box.map(box)]), what = c => c.k + ' на ' + T.loc(c.d).map(v => v.toFixed(1)) + ' в ' + t.toFixed(0);
+        near.forEach(([c, b], i) => { for (const q of b) { for (const o of KS.Traffic.solid(T)) assert(!KS.Traffic.hit(q, o), what(c) + ' задевает постройку'); for (const a of T.agents) if (!a.hide && !a.ride) { seen.met++; if (KS.Traffic.hit(q, { d: [a.x, a.z, 0], f: [1, 0, 0], w: 0.1, l: 0.1 })) seen.run++; } } for (const [d, k] of near.slice(i + 1)) assert(!b.some(q => k.some(o => KS.Traffic.hit(q, o))), what(c) + ' сквозь ' + what(d)); });
+        const j = T.trips.map(q => q.car).find(Boolean); if (j && j.v > 0.1) { seen.jeep[1]++; if (KS.Traffic.solid(T).some(o => KS.Traffic.hit({ d: [j.x, j.z, 0], f: [Math.sin(j.h), Math.cos(j.h), 0], w: 0.6, l: 1.2 }, o))) seen.jeep[0]++; } }
       civ.cars.forEach((c, i) => { assert(isFinite(c.d[0] + c.f[0] + c.s)); if (V.dist(c.d, T.c) * civ.R < 150) roads.set(i, (roads.get(i) || 0) + (c.v > 0.1 ? 1 : 0)); }); // дальние машины ждут, пока к ним прилетят
       for (const q of civ.trains) { if (q.stop > 0) stop |= q.at === q.L.a ? 1 : 2; const go = ((q.s - (q.was === undefined ? q.s : q.was)) % q.L.len + q.L.len) % q.L.len; assert(go < 4, 'поезд пятится: ' + go); q.was = q.s; for (const o of civ.trains) if (o !== q && o.L === q.L) assert(((o.s - q.s) % q.L.len + q.L.len) % q.L.len > 13, 'поезда столкнулись'); }
     }
     const near = ['feed', 'heal', 'pat', 'lure', 'butcher', 'throw', 'sketch', 'photo', 'tend', 'watch', 'drive'].filter(k => acts.has(k)); assert(near.length >= 3, 'со зверями почти не имеют дела: ' + near); assert(seen.wild > 200, 'никто не выходит за околицу'); assert(seen.wood < seen.wild * 0.01, 'ходят сквозь деревья: ' + seen.wood + ' из ' + seen.wild);
+    assert(seen.run < seen.met * 2e-5, 'жители проходят сквозь машины: ' + seen.run + ' из ' + seen.met); assert(seen.jeep[0] <= seen.jeep[1] * 0.02, 'джип сквозь дома: ' + seen.jeep);
     assert(acts.size >= 18, 'мало дел: ' + acts.size); assert(seen.wall < seen.all * 0.03, 'ходят сквозь стены: ' + seen.wall); assert(seen.night[0] / seen.night[1] > 0.6, 'ночью не спят'); assert(seen.day[0] / seen.day[1] < 0.05, 'днём спят');
     assert(roads.size && [...roads.values()].filter(v => v > 20).length >= roads.size * 0.6, 'машины стоят: ' + [...roads.values()]); if (e === 2) assert.equal(stop, 3, 'поезд не ходит между городами'); console.log(`      дел ${acts.size}, со зверями: ${near.join(', ')}`);
   }); });

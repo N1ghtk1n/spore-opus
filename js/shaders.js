@@ -230,9 +230,10 @@ void main(){
 }`];
 
   // Вблизи луч делится там, где выходит из слоя вниз. uTop 2 — всё за этим просветом (небо для взгляда снизу, даль у горизонта для взгляда сверху), лист лежит позади гор.
+  // За планетой не видно только дальний лист: ближний над землёй нужен целиком, иначе облако под кораблём срезано по её кругу.
   // uTop 3 — всё до просвета, лист лежит поверх земли. Оба считаются одинаково в картинку половинного размера, поэтому на стыке нет границы
   S.cloudlow = [`attribute float aV; uniform vec3 uCam,uRayX,uRayY,uRayZ; varying vec3 vDir,vWorld; void main(){ vec2 p=vec2(aV==1.?3.:-1.,aV==2.?3.:-1.); vDir=vec3(0.); vWorld=uCam+uRayZ+uRayX*p.x+uRayY*p.y; gl_Position=vec4(p,0,1); }`,
-    S.clouds[1].replace('if(A<=0.) discard;', 'if(A<=0.||b<0.&&b*b-rr+.95>0.) discard;').replace(/jit=fract\(.*?\)\)\)\)/, 'jit=bay(gl_FragCoord.xy*.5)*.25+bay(gl_FragCoord.xy)+.03').replace('void main(){', 'float bay(vec2 a){ a=floor(a); return fract(a.x*.5+a.y*a.y*.75); }\nvoid main(){').replace(/}$/, 'gl_FragColor.rgb*=gl_FragColor.a; }')];
+    S.clouds[1].replace('if(A<=0.) discard;', 'if(A<=0.||uTop==2&&b<0.&&b*b-rr+.95>0.) discard;').replace(/jit=fract\(.*?\)\)\)\)/, 'jit=bay(gl_FragCoord.xy*.5)*.25+bay(gl_FragCoord.xy)+.03').replace('void main(){', 'float bay(vec2 a){ a=floor(a); return fract(a.x*.5+a.y*a.y*.75); }\nvoid main(){').replace(/}$/, 'gl_FragColor.rgb*=gl_FragColor.a; }')];
   S.sheet = [`attribute float aV; varying vec2 vQ; void main(){ vec2 p=vec2(aV==1.?3.:-1.,aV==2.?3.:-1.); vQ=p*.5+.5; gl_Position=vec4(p,.99999,1); }`, `varying vec2 vQ; uniform sampler2D uTex; uniform vec2 uTexel; void main(){ vec2 a=uTexel*.5,b=vec2(a.x,-a.y); /* шаги соседних лучей сдвинуты узором 2×2: четыре точки через полшага гасят его начисто */ gl_FragColor=(texture2D(uTex,vQ+a)+texture2D(uTex,vQ-a)+texture2D(uTex,vQ+b)+texture2D(uTex,vQ-b))*.25; if(gl_FragColor.a<.004) discard; }`];
 
   S.gas = [PATCH, COMMON + CLIMATE + NZ + `

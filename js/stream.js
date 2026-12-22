@@ -36,7 +36,7 @@
     drop(k) { if (k.hi) { k.hi.free(); k.lo.free(); } }
     // по одному виду за кадр, чтобы вход на планету не дёргался
     // Один шажок долгой работы: рощи, потом кожа зверей
-    step() { return this.civ && this.civ.step() || this.grove && this.grove.step() || this.meshStep() || this.folk && this.folk.step() || !!this.sea_ && (this.birds && this.birds.step() || this.fish && this.fish.step() || this.reef && this.reef.step()) || false; }
+    step() { return this.civ && this.civ.step() || this.grove && this.grove.step() || this.meshStep() || this.folk && this.folk.step() || !!this.sea_ && (this.birds && this.birds.step() || this.fish && this.fish.step() || this.reef && this.reef.step()) || !!this.civ && this.civ.late(); }
     meshStep() {
       const k = this.kinds.find(q => !q.hi); if (!k) return false; if (!k.job) { k.job = C.meshSteps(k.s.g, 0.055); k.m = null; }
       const r = k.job.next(); if (!r.done) return true; if (!k.m) { k.m = r.value; k.job = C.meshSteps(k.s.g, 0.13); return true; }
