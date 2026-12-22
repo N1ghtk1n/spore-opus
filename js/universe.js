@@ -1,0 +1,267 @@
+// Вселенная как чистая функция: номер звезды -> описание системы.
+// Здесь ничего не хранится: любой объект можно выбросить и получить заново байт в байт.
+(function (root) {
+  'use strict';
+  const KS = root.KS, { hash, hash01, Rng, clamp, lerp, V, hsl } = KS;
+
+  const SEED = 0x5EED2026;     // единственное число, из которого растёт вся галактика
+  const STARS = 4096;
+  const CORE = 0;              // звезда в центре
+  const R_GAL = 100;
+  const ARMS = 3, TWIST = 3.1; // те же константы использует шейдер галактического диска
+  const MAX_BODIES = 16;
+
+  // --- имена
+  const A = ['ка', 'ме', 'ли', 'то', 'ру', 'ве', 'но', 'са', 'ди', 'ха', 'ор', 'эль', 'ми', 'ту', 'ар', 'зе', 'фи', 'ло', 'ир', 'ба', 'кси', 'му', 'та', 'не'];
+  const B = ['рис', 'лон', 'мея', 'дар', 'вис', 'тея', 'нор', 'кар', 'лия', 'мус', 'рон', 'фа', 'сель', 'ния', 'тор', 'ган', 'рея', 'вос'];
+  function name(seed) {
+    const r = new Rng(hash(seed, 77));
+    let s = r.pick(A) + (r.next() < 0.45 ? r.pick(A) : '') + r.pick(B);
+    return s[0].toUpperCase() + s.slice(1);
+  }
+
+  // --- звёзды
+  const CLASSES = [
+    { id: 'M', label: 'красный карлик', w: 0.34, lum: 0.45, size: 2.6, col: [1, 0.36, 0.16] },
+    { id: 'K', label: 'оранжевая звезда', w: 0.26, lum: 0.75, size: 3.1, col: [1, 0.6, 0.27] },
+    { id: 'G', label: 'жёлтая звезда', w: 0.19, lum: 1, size: 3.5, col: [1, 0.86, 0.5] },
+    { id: 'F', label: 'белая звезда', w: 0.13, lum: 1.5, size: 3.9, col: [0.95, 0.95, 0.92] },
+    { id: 'B', label: 'голубой гигант', w: 0.08, lum: 2.6, size: 5, col: [0.45, 0.68, 1] }
+  ];
+  const starSeed = i => hash(SEED, i);
+
+  function starPos(i) {
+    if (i === CORE) return [0, 0, 0];
+    const r = new Rng(hash(starSeed(i), 1));
+    const rad = 7 + (R_GAL - 7) * Math.pow(r.next(), 0.62);
+    let a = r.next() * Math.PI * 2;
+    if (r.next() < 0.74) {
+      const arm = r.int(ARMS), spread = (r.next() + r.next() + r.next() - 1.5) * 0.62;
+      a = arm / ARMS * Math.PI * 2 + Math.log(rad / 7) * TWIST + spread;
+    }
+    const h = (r.next() + r.next() - 1) * lerp(6, 1.6, rad / R_GAL);
+    return [Math.cos(a) * rad, h, Math.sin(a) * rad];
+  }
+
+  function starClass(i) {
+    if (i === CORE) return CLASSES[2];
+    if (i === home()) return CLASSES[2];
+    let x = hash01(starSeed(i), 2);
+    for (const c of CLASSES) { if (x < c.w) return c; x -= c.w; }
+    return CLASSES[0];
+  }
+
+  function star(i) {
+    const seed = starSeed(i);
+    return { i, seed, pos: starPos(i), cls: starClass(i), name: i === CORE ? 'Сердцевина' : name(seed) };
+  }
+
+  function nearestStar(p, skip) {
+    let best = -1, bd = 1e9;
+    for (let i = 1; i < STARS; i++) {
+      if (skip && skip.includes(i)) continue;
+      const d = V.dist(starPos(i), p);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+
+  // Дом и цепочка из пяти первозёрен, ведущая к центру. Тоже вычисляется, а не хранится в файле.
+  let _home = 0, _grains = null;
+  function home() { return _home || (_home = nearestStar([72, 0, 0])); }
+  function grainStars() {
+    if (_grains) return _grains;
+    const out = [home()];
+    for (let k = 1; k <= 5; k++) {
+      const rad = 72 * (1 - k / 6.3), a = k * 0.62;
+      out.push(nearestStar([Math.cos(a) * rad, 0, Math.sin(a) * rad], out));
+    }
+    return _grains = out.slice(1);
+  }
+
+  // --- системы
+  const CRYSTALS = [
+    { name: 'Янтарит', col: hsl(0.1, 0.95, 0.58) },
+    { name: 'Мохрит', col: hsl(0.3, 0.7, 0.52) },
+    { name: 'Коралин', col: hsl(0.02, 0.85, 0.62) },
+    { name: 'Глубинит', col: hsl(0.52, 0.8, 0.55) },
+    { name: 'Фиалит', col: hsl(0.78, 0.65, 0.64) }
+  ];
+
+  function system(i) {
+    const st = star(i), r = new Rng(hash(st.seed, 3)), bodies = [];
+    const isHome = i === home(), grain = grainStars().indexOf(i);
+    st.radius = 2.6 + st.cls.lum * 1.5;
+    st.belt = r.next() < 0.4 ? { r: 0, w: r.range(2, 4) } : null;
+    const n = i === CORE ? 5 : isHome ? 5 : 2 + r.int(6);
+    const beltAt = 1 + r.int(Math.max(1, n - 1));
+    let orbit = 11 + st.cls.lum * 2 + r.range(0, 4);
+    for (let k = 0; k < n; k++) {
+      if (st.belt && k === beltAt) { st.belt.r = orbit; orbit += st.belt.w * 2 + 3; }
+      const gas = !(isHome && k < 3) && k > 0 && r.next() < clamp((orbit - 24) / 60, 0, 0.65);
+      const b = body(st, bodies.length, null, orbit, gas, isHome && k === 1);
+      bodies.push(b);
+      if (gas || r.next() < 0.22) {
+        const moons = gas ? 1 + r.int(2) : 1;
+        let mr = b.radius * (b.ring ? 2.9 : 2.1);
+        for (let m = 0; m < moons && bodies.length < MAX_BODIES - (n - k); m++) {
+          bodies.push(body(st, bodies.length, b, mr, false, false));
+          mr += b.radius * 0.7 + 0.7;
+        }
+        orbit += mr * 0.8;
+      }
+      orbit += r.range(6, 10.5);
+    }
+    if (st.belt && !st.belt.r) st.belt = null;
+    if (grain >= 0) { const t = bodies.find(b => !b.gas); if (t) { t.grain = grain; } }
+    st.bodies = bodies;
+    st.extent = orbit;
+    return st;
+  }
+
+  function body(st, idx, parent, orbitR, gas, homeworld) {
+    const seed = hash(st.seed, 100 + idx), r = new Rng(seed);
+    const solarR = parent ? parent.orbitR : orbitR;
+    const b = {
+      idx, seed, star: st.i, key: st.i * MAX_BODIES + idx, parent: parent ? parent.idx : -1,
+      orbitR, gas, name: homeworld ? 'Колыбель' : name(seed), grain: -1, home: !!homeworld,
+      radius: gas ? r.range(2, 3.1) : parent ? r.range(0.42, 0.62) : r.range(0.8, 1.35),
+      phase: r.next() * Math.PI * 2, incl: r.range(-0.05, 0.05),
+      spin: r.range(0.012, 0.024), tilt: r.range(-0.4, 0.4)
+    };
+    b.period = parent ? 40 * Math.pow(orbitR / 3, 1.5) : 260 * Math.pow(orbitR / 14, 1.5);
+    const hz = 25 * Math.sqrt(st.cls.lum);
+    b.temp = homeworld ? 0.5 : clamp(0.5 + 0.42 * Math.log2(hz / solarR) + r.range(-0.12, 0.12), 0.02, 0.98);
+    b.atm = homeworld ? 0.52 : clamp((parent ? 0.05 : 0.12) + r.next() * 0.85, 0, 1);
+    b.water = homeworld ? 0.52 : r.next();
+    b.ring = gas ? r.next() < 0.55 : !parent && r.next() < 0.08;
+    b.crystal = gas ? -1 : homeworld ? 0 : pickCrystal(r, V.len(st.pos));
+    b.deposits = gas ? 0 : 10 + r.int(7);
+    b.life = gas ? 0 : homeworld ? 3 : (r.next() < 0.45 ? habit(b.temp, b.atm) : 0);
+    return b;
+  }
+
+  // Редкие кристаллы — ближе к центру
+  function pickCrystal(r, rad) {
+    const c = clamp(1 - rad / 85, 0, 1), x = r.next();
+    const w = [0.42 - 0.25 * c, 0.3 - 0.1 * c, 0.16 + 0.04 * c, 0.09 + 0.13 * c, 0.03 + 0.18 * c];
+    let s = x * w.reduce((a, q) => a + q, 0);
+    for (let k = 0; k < 5; k++) { if (s < w[k]) return k; s -= w[k]; }
+    return 0;
+  }
+
+  // Обитаемость 0..3: расстояние до «золотой середины» климата
+  function habit(temp, atm) {
+    const d = Math.hypot(temp - 0.5, atm - 0.5);
+    return d < 0.11 ? 3 : d < 0.21 ? 2 : d < 0.32 ? 1 : 0;
+  }
+
+  // Положение на орбите — функция времени, поэтому его не надо ни обновлять, ни сохранять
+  function bodyPos(sys, b, t) {
+    const a = b.phase + t / b.period * Math.PI * 2;
+    const p = [Math.cos(a) * b.orbitR, Math.sin(a) * b.orbitR * Math.sin(b.incl), Math.sin(a) * b.orbitR * Math.cos(b.incl)];
+    return b.parent >= 0 ? V.add(p, bodyPos(sys, sys.bodies[b.parent], t)) : p;
+  }
+
+  // Радиус планеты в единицах мира (1 единица = 3,3 м)
+  const worldR = b => b.gas ? 220 : 90 + b.radius * 70;
+
+  // Народы. Живут не везде: примерно на каждой второй обитаемой планете, это одна звезда из семи. В космос не летает никто.
+  const ERAS = ['племена', 'средневековье', 'промышленная революция', 'современность'], TOWN_R = [10, 14.5, 18, 20], PEOPLE = [['Ари', 'Ово', 'Кета', 'Мури', 'Сала', 'Тоно', 'Вели', 'Нуру', 'Йоло', 'Гила', 'Эви', 'Рама'], ['ны', 'ки', 'ры', 'ты', 'ши', 'лы']];
+  function nation(b) {
+    if (b.gas || b.home || b.life < 2 || hash01(b.seed, 41) >= 0.46) return null;
+    const r = new Rng(hash(b.seed, 42)), era = r.int(4);
+    return { era, size: TOWN_R[era], towns: [5, 4, 4, 4][era], people: r.pick(PEOPLE[0]) + r.pick(PEOPLE[1]), hue: r.next(), body: r.int(5), seed: r.int(1e9) };
+  }
+
+  // --- поверхность: параметры шума и список «кистей» для GPU
+  const BRUSH = { CRATER: 0, VOLCANO: 1, MESA: 2, CANYON: 3, SITE: 4 };
+  const MAX_BRUSH = 40, WILD = 30; // WILD — сколько кистей может занять сама природа
+
+  function surface(b) {
+    const r = new Rng(hash(b.seed, 5));
+    const s = {
+      seed: [r.range(-60, 60), r.range(-60, 60), r.range(-60, 60)],
+      freq: r.range(1.1, 2), warp: r.range(0.1, 0.5),
+      cont: r.range(0.35, 0.65), ridge: r.range(0.3, 0.95),
+      terrace: r.next() < 0.28 ? r.range(5, 9) : 0,
+      sea: lerp(-0.24, 0.2, b.water), brushes: [], siteDir: r.dir(), grainDir: r.dir()
+    };
+    const add = (type, dir, rad, str) => { if (s.brushes.length < WILD) s.brushes.push({ type, dir, rad, str }); };
+    const thin = b.atm < 0.35;
+    for (let i = 0, n = thin ? 12 + r.int(10) : r.int(3); i < n; i++) {
+      const rad = 0.05 + 0.3 * Math.pow(r.next(), 3);
+      add(BRUSH.CRATER, r.dir(), rad, 0.12 + rad * 0.9);
+    }
+    for (let i = 0, n = b.temp > 0.6 ? 3 + r.int(5) : r.int(3); i < n; i++) add(BRUSH.VOLCANO, r.dir(), r.range(0.12, 0.26), r.range(0.5, 1));
+    for (let i = 0, n = r.next() < 0.45 ? 3 + r.int(6) : 0; i < n; i++) add(BRUSH.MESA, r.dir(), r.range(0.08, 0.24), r.range(0.16, 0.34));
+    for (let i = 0, n = r.int(4); i < n; i++) add(BRUSH.CANYON, r.dir(), r.range(0.02, 0.05), r.range(0.16, 0.34));
+    // Земля под поселениями ровная, а между связанными соседями всегда есть сухой путь
+    s.nation = nation(b); s.towns = [];
+    if (s.nation) {
+      const q = new Rng(hash(b.seed, 43)), Rw = worldR(b), T = s.nation.size, flat = 2 * (T + 7) / Rw, bad = s.brushes.filter(x => x.type === BRUSH.VOLCANO || x.type === BRUSH.CRATER && x.rad > 0.12);
+      const free = d => Math.abs(d[1]) < 0.8 && V.dist(d, s.siteDir) * Rw > T + 24 && (b.grain < 0 || V.dist(d, s.grainDir) * Rw > T + 20) && s.towns.every(t => V.dist(t.dir, d) * Rw > T * 2 + 20) && bad.every(x => V.dist(x.dir, d) > x.rad + (T + 4) / Rw);
+      const near = (c, l) => { for (let i = 0; i < 60; i++) { const d = V.norm(V.mad(c, V.tangent(q.dir(), c), Math.tan((l + i * 0.3) / Rw))); if (free(d)) return d; } return null; }, wild = () => { for (let i = 0; i < 80; i++) { const d = q.dir(); if (free(d)) return d; } return null; };
+      for (let i = 0; i < s.nation.towns; i++) { const pair = i % 2 === 1 && s.towns.length === i, d = i === 0 ? near(s.siteDir, T + 27) : pair ? near(s.towns[i - 1].dir, T * 2 + 24) : wild(); if (d) s.towns.push({ dir: d, link: pair ? i - 1 : -1 }); }
+      for (const t of s.towns) { const o = t.link >= 0 ? s.towns[t.link].dir : null; if (o) s.brushes.push({ type: BRUSH.SITE, dir: V.norm(V.add(t.dir, o)), rad: 24 / Rw, str: s.sea + 0.08 }); }
+      for (const t of s.towns) s.brushes.push({ type: BRUSH.SITE, dir: t.dir, rad: flat, str: s.sea + 0.08 });
+    }
+    // Две последние кисти выравнивают площадки, чтобы оранжерея и первозерно всегда стояли на суше
+    s.brushes.push({ type: BRUSH.SITE, dir: s.siteDir, rad: 0.17, str: s.sea + 0.07 });
+    if (b.grain >= 0) s.brushes.push({ type: BRUSH.SITE, dir: s.grainDir, rad: 0.13, str: s.sea + 0.09 });
+
+    const hue = r.next(), warm = b.temp;
+    s.rockA = hsl(lerp(0.62, 0.05, warm) + r.range(-0.07, 0.07), r.range(0.15, 0.42), r.range(0.4, 0.55));
+    s.rockB = hsl(lerp(0.7, 0.02, warm) + r.range(-0.08, 0.08), r.range(0.18, 0.4), r.range(0.2, 0.3));
+    s.sand = hsl(0.11 + r.range(-0.05, 0.04), r.range(0.3, 0.6), r.range(0.62, 0.74));
+    const vh = b.home ? 0.27 : r.next() < 0.6 ? r.range(0.2, 0.42) : hue;
+    s.vegA = hsl(vh, r.range(0.36, 0.55), r.range(0.36, 0.46));
+    s.vegB = hsl(vh + r.range(-0.09, 0.09), r.range(0.34, 0.52), r.range(0.2, 0.28));
+    s.flower = hsl(vh + r.range(0.38, 0.62), 0.78, 0.62);
+    const wh = b.home ? 0.53 : r.next() < 0.75 ? r.range(0.46, 0.6) : hue;
+    s.water = hsl(wh, 0.7, 0.34);
+    s.sky = hsl(b.home ? 0.55 : r.next() < 0.55 ? r.range(0.5, 0.6) : hue + 0.3, 0.7, 0.62);
+    s.gas = [hsl(hue, 0.5, 0.62), hsl(hue + r.range(0.04, 0.12), 0.55, 0.42), hsl(hue - r.range(0.05, 0.14), 0.4, 0.8)];
+    return s;
+  }
+
+  // Предметы: их координаты тоже не хранятся — только битовая маска собранных
+  function items(b) {
+    const out = [], r = new Rng(hash(b.seed, 6)), srf = surface(b);
+    for (let i = 0; i < b.deposits; i++) {
+      // половина залежей — россыпью вокруг площадки, чтобы их было легко найти
+      const d = i % 2 ? r.dir() : V.norm(V.mad(srf.siteDir, r.dir(), r.range(0.25, 0.6)));
+      out.push({ kind: 'crystal', idx: i, dir: d, scale: r.range(0.8, 1.3), rot: r.next() * 6.28 });
+    }
+    if (b.grain >= 0) out.push({ kind: 'grain', idx: b.grain, dir: srf.grainDir, scale: 1, rot: 0 });
+    for (let i = 0; i < 6; i++) out.push({ kind: 'pod', idx: i, dir: V.norm(V.mad(srf.siteDir, r.dir(), r.range(0.15, 0.7))), scale: 1, rot: r.next() * 6.28 });
+    return out;
+  }
+
+  // Вулканы и лавовые гейзеры. Кратеры берутся из тех же «кистей», которыми нарисован рельеф.
+  function vents(b) {
+    if (b.gas) return []; const srf = surface(b), r = new Rng(hash(b.seed, 8)), out = [];
+    for (const q of srf.brushes) if (q.type === BRUSH.VOLCANO) out.push({ kind: 'volcano', dir: q.dir, rad: q.rad, phase: r.next() * 40, period: r.range(26, 44), seed: r.int(9999) });
+    for (let i = 0; i < 16; i++) out.push({ kind: 'geyser', dir: i % 2 ? r.dir() : V.norm(V.mad(srf.siteDir, r.dir(), r.range(0.12, 0.6))), rad: 0, phase: r.next() * 12, period: r.range(7, 13), seed: r.int(9999) });
+    return out;
+  }
+  const HOT = 0.68; // с этой температуры планета вулканически активна
+  // Сила извержения 0..1 в момент t: замкнутая формула, та же, что в шейдере частиц
+  function ventPower(v, t) {
+    const x = ((t + v.phase) % v.period) / v.period;
+    return v.kind === 'geyser' ? KS.smooth(0.55, 0.6, x) * (1 - KS.smooth(0.8, 0.95, x)) : 0.25 + 0.75 * KS.smooth(0.35, 0.45, x) * (1 - KS.smooth(0.8, 0.98, x));
+  }
+
+  function kindLabel(b, live) {
+    if (b.gas) return 'газовый гигант';
+    const t = live ? live.temp : b.temp, a = live ? live.atm : b.atm, m = b.parent >= 0;
+    if (t > 0.82) return m ? 'лавовая луна' : 'лавовый мир';
+    if (a < 0.15) return m ? 'голая луна' : 'безвоздушный мир';
+    if (t < 0.2) return m ? 'ледяная луна' : 'ледяной мир';
+    if (habit(t, a) >= 2) return b.water > 0.75 ? 'мир-океан' : 'умеренный мир';
+    return b.water > 0.75 ? 'водный мир' : t > 0.6 ? 'пустыня' : 'суровый мир';
+  }
+
+  KS.U = { SEED, STARS, CORE, R_GAL, ARMS, TWIST, MAX_BODIES, MAX_BRUSH, BRUSH, CRYSTALS, CLASSES,
+    star, starPos, starClass, system, bodyPos, surface, items, vents, ventPower, HOT, habit, nation, ERAS, worldR, home, grainStars, kindLabel };
+})(typeof window !== 'undefined' ? window : globalThis);

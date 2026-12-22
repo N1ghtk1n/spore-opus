@@ -1,0 +1,141 @@
+// Жизненный цикл: seed + дельта -> живая система -> дельта.
+// В памяти всегда не больше одной системы и одной детальной планеты.
+(function () {
+  'use strict';
+  const KS = window.KS, { U, D, G, V, R, C, F, clamp, det, hv } = KS;
+  const LOW = 128, HIGH = 512;
+  const size = n => n < 1024 ? n + ' Б' : n < 1048576 ? (n / 1024).toFixed(1) + ' КБ' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' МБ' : (n / 1073741824).toFixed(0) + ' ГБ';
+  // Масштаб: 1 единица = 3,3 м. Радиус планеты 120–185 единиц, дерево ~4, человек ~0,5.
+  const radius = U.worldR;
+
+  // Детальная планета: рельеф, растения, предметы, звери
+  class Planet {
+    constructor(e, siteDir, designs) { this.e = e; this.R = radius(e.body); this.siteDir = siteDir; this.designs = designs; this.items = []; this.kinds = []; this.fauna = null; this.hi = null; this.map = null; this.face = 0; }
+    climate() { return R.climate(this.e.body, this.e.live, this.e.lo.srf); }
+    // высота твёрдой земли и уровень моря, в единицах от центра планеты
+    ground(d) { const r = this.R; return r * (1 + R.sampleHeight(this.map, d) * R.AMP) + det([d[0] * r, d[1] * r, d[2] * r]); }
+    sea() { const c = this.climate(); return c.uWet > 0.3 ? this.R * (1 + c.uSea * R.AMP) : 0; }
+    height(d) { return this.ground(d) - Math.max(this.sea_, this.R * 0.965); }
+    normal(d) { const e = 0.25 / this.R, a = V.anyTangent(d), b = V.cross(d, a), h = this.ground(d); return V.norm(V.sub(d, V.add(V.mul(a, (this.ground(V.norm(V.mad(d, a, e))) - h) / 0.25), V.mul(b, (this.ground(V.norm(V.mad(d, b, e))) - h) / 0.25)))); }
+
+    // Живность пересобирается, только если изменился состав видов
+    populate(t, onBite) {
+      const s = this.e.live, key = s.life + ':' + s.kin; this.sea_ = this.sea(); if (key === this.faunaKey) return; this.faunaKey = key;
+      const list = F.species(this.e.body, s.life, s.kin ? this.designs[s.kin - 1] : null), old = this.kinds;
+      this.kinds = list.map(q => { const o = old.find(k => k.s.id === q.id && k.s.g.name === q.g.name); if (o) { q.st = o.s.st; o.s = q; return o; } return { s: q, hi: null, lo: null, sk: null }; });
+      for (const k of old) if (!this.kinds.includes(k)) this.drop(k);
+      if (s.life !== this.seaLife) this.settle(s.life);
+      this.fauna = list.length ? new F.Fauna({ R: this.R, siteDir: this.siteDir, height: d => this.height(d), onBite, towns: this.civ && this.civ.towns.map(q => q.c), townR: this.civ && this.civ.n.size, town: this.civ && (d => !!this.civ.town(d, 0.6)) }, list, t) : null; if (this.civ) { this.civ.fauna = this.fauna; this.civ._b = undefined; }
+    }
+    // Море и небо: стаи и кораллы. Сами сетки строятся, только когда их впервые видно
+    settle(life) {
+      this.unsettle(); this.seaLife = life; const b = this.e.body, env = { R: this.R, ground: d => this.ground(d), sea: () => this.sea_ };
+      this.fish = new KS.O.Shoals(b.seed, life, env, false); this.birds = new KS.O.Shoals(b.seed, life, env, true); this.reef = new KS.O.Reef(b.seed, this.e.lo.srf, env, life);
+    }
+    unsettle() { for (const k of ['fish', 'birds', 'reef']) if (this[k]) { this[k].free(); this[k] = null; } }
+    drop(k) { if (k.hi) { k.hi.free(); k.lo.free(); } }
+    // по одному виду за кадр, чтобы вход на планету не дёргался
+    // Один шажок долгой работы: рощи, потом кожа зверей
+    step() { return this.civ && this.civ.step() || this.grove && this.grove.step() || this.meshStep() || this.folk && this.folk.step() || !!this.sea_ && (this.birds && this.birds.step() || this.fish && this.fish.step() || this.reef && this.reef.step()) || false; }
+    meshStep() {
+      const k = this.kinds.find(q => !q.hi); if (!k) return false; if (!k.job) { k.job = C.meshSteps(k.s.g, 0.055); k.m = null; }
+      const r = k.job.next(); if (!r.done) return true; if (!k.m) { k.m = r.value; k.job = C.meshSteps(k.s.g, 0.13); return true; }
+      const m = k.m, l = r.value; k.job = k.m = null; k.sk = m.sk; k.hi = G.mesh(m.attrs, m.idx); k.lo = G.mesh(l.attrs, l.idx); return true;
+    }
+
+    // Стволы и валуны рядом с точкой: та же формула, что в шейдере леса
+    trunks(d, rad, bushes) {
+      const s = this.e.live, c = this.climate(), out = [], seed = this.e.body.seed & 0xffff, lim = rad / this.R; if (!this.map.wet) return out;
+      R.FLORA.forEach((fl, slot) => {
+        const kind = fl.type; if (kind === 3 || kind === 1 && !bushes || kind < 2 && s.life < (fl.life || 0.05)) return; const n = fl.n, k7 = 7 / Math.sqrt(n);
+        const y0 = d[1] - lim - k7, y1 = d[1] + lim + k7, i0 = clamp(Math.floor((1 - y1) * n / 2), 0, n), i1 = clamp(Math.ceil((1 - y0) * n / 2), 0, n);
+        for (let id = i0; id < i1; id++) {
+          const y = 1 - (id + 0.5) * 2 / n, a = (Math.imul(id, 2654435769 | 0) >>> 0) * 6.2831853 / 4294967296, q = Math.sqrt(Math.max(0, 1 - y * y)), x = Math.cos(a) * q, z = Math.sin(a) * q;
+          if (Math.abs(x - d[0]) > lim + k7 || Math.abs(z - d[2]) > lim + k7) continue; const h = hv(id, seed + slot * 911), p = V.norm([x + (h[0] - 0.5) * k7, y + (h[1] - 0.5) * k7, z + (h[2] - 0.5) * k7]); if (V.dist(p, d) > lim || this.civ && this.civ.bare(p)) continue;
+          const alt = R.sampleHeight(this.map, p) - c.uSea; if (c.uWet > 0.5 && alt < 0.03 || kind < 2 && alt > 0.6) continue;
+          if (kind < 2) { const z = KS.gn(p[0] * 5 + slot * 3.7, p[1] * 5 + slot * 3.7, p[2] * 5 + slot * 3.7); if (z < fl.lo || z > fl.hi) continue; if (s.life / 3 * 1.25 - 0.12 - (1 - KS.smooth(0.1, 0.75, R.sampleWet(this.map, p))) * 0.75 < 0.03 + h[0] * 0.25) continue; if (c.uTemp - Math.max(alt, 0) * 0.42 - Math.pow(Math.abs(p[1]), 2.5) * 0.3 < 0.2) continue; }
+          let sc = KS.lerp(0.65, 1.4, h[1]) * fl.scale; if (kind === 2) sc *= h[0] * h[0] * 1.6 + 0.25; out.push({ dir: p, r: kind === 2 ? sc * 0.8 : sc * 0.12 });
+        }
+      });
+      return out;
+    }
+  }
+
+  class Stream {
+    constructor(store, designs) { this.store = store; this.designs = designs; this.sys = null; this.planet = null; this.log = []; }
+    note(s) { this.log.unshift(s); this.log.length = Math.min(this.log.length, 5); }
+
+    expandSystem(i, now) {
+      if (this.sys) this.collapseSystem(now);
+      const t0 = performance.now(), sys = U.system(i);
+      this.sys = sys; this.store.visit(i); let found = 0;
+      this.bodies = sys.bodies.map(body => {
+        const d = this.store.get(body.key); if (d) found += d.length;
+        return { body, live: D.decode(body, d, now), lo: new R.PlanetGfx(body, LOW) };
+      });
+      this.note(`▸ ${sys.name}: seed 4 Б + дельта ${found} Б → ${size(this.gfxBytes())} за ${(performance.now() - t0).toFixed(1)} мс`);
+    }
+    gfxBytes() { let n = 0; for (const e of this.bodies) n += e.lo.bytes; return n + (this.planet && this.planet.hi ? this.planet.hi.bytes : 0); }
+
+    // Записать дельты, ничего не выгружая (для сохранения)
+    commit(now) {
+      if (!this.sys) return 0; let n = 0;
+      for (const e of this.bodies) { D.advance(e.body, e.live, now); const d = D.encode(e.body, e.live); this.store.put(e.body.key, d); n += d ? d.length : 0; }
+      return n;
+    }
+    collapseSystem(now) {
+      if (!this.sys) return;
+      if (this.planet) this.collapsePlanet();
+      const before = this.gfxBytes(), kept = this.commit(now);
+      for (const e of this.bodies) e.lo.free();
+      this.note(`◂ ${this.sys.name}: ${size(before)} → ${kept ? kept + ' Б' : '0 Б, отличий нет'}`);
+      this.sys = null; this.bodies = [];
+    }
+
+    expandPlanet(idx) {
+      if (this.planet) this.collapsePlanet();
+      const e = this.bodies[idx], b = e.body, srf = e.lo.srf, p = this.planet = new Planet(e, srf.siteDir, this.designs);
+      while (!e.lo.ready) e.lo.bake();
+      if (b.gas) return p;
+      p.hi = new R.PlanetGfx(b, HIGH);
+      p.map = e.lo.readHeights(); p.sea_ = p.sea();
+      p.items = U.items(b); p.vents = U.vents(b);
+      if (srf.nation) { p.civ = new KS.Civ.Civ(srf.nation, srf, { R: p.R, ground: d => p.ground(d), height: d => p.height(d), trunks: (d, r) => p.trunks(d, r), keep: p.items.map(q => q.dir) }); p.folk = new KS.Folk(p.civ, p); }
+      const cr = U.CRYSTALS[b.crystal].col, P = R.Props, Mh = KS.Mesh;
+      p.props = { crystal: new P(Mh.crystal(), Math.max(1, b.deposits)), pod: new P(Mh.pod(), 6), post: new P(Mh.post(cr), 1) };
+      if (b.grain >= 0) p.props.grain = new P(Mh.grain(), 1);
+      p.grove = new R.Grove(b.seed, srf, p.R, p.civ && (d => p.civ.bare(d))); p.grove.seat(p.map);
+      return p;
+    }
+    get gfx() { const p = this.planet; return p.hi && p.hi.ready ? p.hi : p.e.lo; }
+    collapsePlanet() {
+      const p = this.planet; if (!p) return;
+      const d = D.encode(p.e.body, p.e.live);
+      if (p.hi) this.note(`◂ ${p.e.body.name}: ${size(p.hi.bytes + p.map.bytes)} → ${d ? d.length + ' Б' : '0 Б, отличий нет'}`);
+      if (p.hi) p.hi.free();
+      if (p.props) for (const k in p.props) p.props[k].free();
+      if (p.grove) p.grove.free(); if (p.folk) p.folk.free();
+      p.kinds.forEach(k => p.drop(k)); p.unsettle();
+      this.planet = null;
+    }
+    // Порция работы на кадр: сначала звери, затем рельеф, затем точная карта высот для ходьбы
+    tick() {
+      const p = this.planet;
+      if (p && p.hi) {
+        const end = performance.now() + 4; let busy = false; while (p.step()) { busy = true; if (performance.now() > end) return; } if (busy) return;
+        if (!p.hi.ready) { p.hi.bake(); return; }
+        if (p.face < 6) { if (!p.next) p.next = { n: HIGH, data: new Float32Array(HIGH * HIGH * 6), wet: new Uint8Array(HIGH * HIGH * 6), bytes: HIGH * HIGH * 30 }; if (!p.packed) { p.hi.packFace(p.face); p.packed = true; return; } p.packed = false; // видеокарта рисует грань в одном кадре, читаем её в следующем: так никто никого не ждёт
+          p.hi.readHeights(p.next, p.face++, true); if (p.face === 6) { p.map = p.next; p.next = null; p.grove.seat(p.map); } return; }
+      }
+      for (const e of this.bodies || []) if (!e.lo.ready) { for (let i = 0; i < 19; i++) e.lo.bake(); return; }
+    }
+  }
+  // Сколько заняла бы галактика, если хранить планеты развёрнутыми (оценка по выборке)
+  let _naive = 0;
+  function naive() {
+    if (_naive) return _naive; let n = 0;
+    for (let i = 1; i <= 128; i++) n += U.system(i * 31).bodies.filter(b => !b.gas).length;
+    return _naive = n / 128 * U.STARS * HIGH * HIGH * 6 * (8 + 4 * 4 / 3);
+  }
+  KS.Stream = Stream; KS.fmtSize = size; KS.naiveBytes = naive;
+})();

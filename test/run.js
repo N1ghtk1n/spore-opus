@@ -1,0 +1,209 @@
+// node test/run.js — все проверки без браузера; группы независимы и идут параллельно
+// node test/run.js universe|bodies|fauna|editor|nations|life0..life3 — одна группа (life — сутки жизни поселения, по эпохам)
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+const GROUPS = ['universe', 'bodies', 'fauna', 'editor', 'nations', 'life0', 'life1', 'life2', 'life3'], only = process.argv[2];
+if (!only) {
+  const { spawn } = require('child_process');
+  Promise.all(GROUPS.map(g => new Promise(done => { let out = ''; const p = spawn(process.execPath, [__filename, g]); p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d); p.on('close', c => { console.log('--- ' + g + '\n' + out.trim()); done(c); }); })))
+    .then(c => { const bad = c.filter(Boolean).length; console.log(bad ? '\nУПАЛО групп: ' + bad : '\nвсё пройдено'); process.exit(bad ? 1 : 0); });
+  return;
+}
+let group = 'universe';
+const load = () => {
+  const ctx = vm.createContext({ Math, btoa, atob, console, performance });
+  for (const f of ['core', 'universe', 'delta', 'meshes', 'ocean', 'creature', 'ships', 'fauna', 'town', 'civ']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
+  return ctx.KS;
+};
+const KS = load(), KS2 = load(), { U, D, V } = KS;
+const J = x => JSON.stringify(x);
+let n = 0;
+const test = (name, fn) => { if (group !== only) return; fn(); n++; console.log('ok  ' + name); };
+
+test('каждая система восстанавливается из seed байт в байт, в любом порядке', () => {
+  const first = []; for (let i = 0; i < U.STARS; i++) first.push(J(U.system(i)));
+  for (let i = U.STARS - 1; i >= 0; i -= 7) assert.equal(J(KS2.U.system(i)), first[i]);
+});
+test('поверхность и предметы детерминированы, кистей не больше лимита', () => {
+  for (let i = 1; i < 600; i++) for (const b of U.system(i).bodies) {
+    assert.equal(J(U.surface(b)), J(KS2.U.surface(b)));
+    assert.equal(J(U.items(b)), J(KS2.U.items(b)));
+    assert(U.surface(b).brushes.length <= U.MAX_BRUSH);
+  }
+});
+test('ключи планет уникальны и тел не больше MAX_BODIES', () => {
+  const s = new Set(); let c = 0;
+  for (let i = 0; i < U.STARS; i++) for (const b of U.system(i).bodies) { assert(b.idx < U.MAX_BODIES); s.add(b.key); c++; }
+  assert.equal(s.size, c); console.log('      тел в галактике: ' + c);
+});
+test('орбиты соседних планет не пересекаются', () => {
+  for (let i = 1; i < U.STARS; i++) {
+    const p = U.system(i).bodies.filter(b => b.parent < 0);
+    for (let k = 1; k < p.length; k++) assert(p[k].orbitR - p[k - 1].orbitR > p[k].radius + p[k - 1].radius);
+  }
+});
+test('нетронутая планета занимает 0 байт', () => {
+  const b = U.system(U.home()).bodies[0];
+  assert.equal(D.encode(b, D.decode(b, null, 1000)), null);
+});
+test('дельта: запись и чтение без потерь', () => {
+  const r = new KS.Rng(1);
+  for (let i = 1; i < 2000; i++) for (const b of U.system(i).bodies.slice(0, 2)) {
+    const s = D.baseline(b), t = 5000 + r.int(1e6);
+    s.taken = r.int(65536); s.takenT = t; s.pods = r.int(64); s.podsT = t; s.life = 1 + r.int(3); s.post = r.next() < .5; s.postT = s.post ? t : 0;
+    s.temp = r.next(); s.atm = r.next(); s.envT = t; s.grain = r.next() < .5; s.kin = r.int(12);
+    const e = D.encode(b, s), q = D.decode(b, e, t);
+    assert(e.length <= 24, 'дельта ' + e.length);
+    for (const k of ['taken', 'pods', 'life', 'post', 'postT', 'grain', 'kin']) assert.equal(q[k], s[k], k);
+    assert(Math.abs(q.temp - s.temp) < 2e-4 && Math.abs(q.atm - s.atm) < 2e-4);
+    const e2 = D.encode(b, q); assert.deepEqual([...e2], [...e]);
+  }
+});
+test('один долгий пропуск = много коротких шагов', () => {
+  const b = U.system(U.home()).bodies[0];
+  const mk = () => Object.assign(D.baseline(b), { temp: 0.9, atm: 0.9, life: 0, envT: 0 });
+  const a = D.advance(b, mk(), 700), c = mk(); for (let t = 1; t <= 700; t++) D.advance(b, c, t);
+  assert(Math.abs(a.temp - c.temp) < 1e-9 && Math.abs(a.atm - c.atm) < 1e-9);
+});
+test('дельта исчезает, когда планета вернулась к исходному виду', () => {
+  const b = U.system(U.home()).bodies[0];
+  const s = Object.assign(D.baseline(b), { temp: 0.9, taken: 5, takenT: 0, life: 0 });
+  const e = D.encode(b, s); assert(e.length > 0);
+  if (b.life === 0) assert.equal(D.encode(b, D.decode(b, e, 1e5)), null);
+});
+test('сохранение: упаковка и распаковка', () => {
+  const st = new D.Store();
+  for (const i of [3, 700, 4000]) { st.visit(i); st.put(i * 16 + 2, Uint8Array.from([1, 5, 9])); }
+  const q = D.Store.unpack(D.b64.dec(D.b64.enc(st.pack())));
+  assert.equal(q.visitedCount, 3); assert.equal(q.map.size, 3); assert(q.isVisited(700)); assert.deepEqual([...q.get(64002)], [1, 5, 9]);
+});
+test('от дома можно дойти до всех первозёрен и центра на стартовом двигателе', () => {
+  const P = [...Array(U.STARS)].map((_, i) => U.starPos(i)), seen = new Set([U.home()]), q = [U.home()];
+  while (q.length) { const a = q.pop(); for (let i = 0; i < U.STARS; i++) if (!seen.has(i) && V.dist(P[a], P[i]) <= 8) { seen.add(i); q.push(i); } }
+  for (const g of [...U.grainStars(), U.CORE]) assert(seen.has(g), 'недостижима ' + g);
+  for (const g of U.grainStars()) assert(U.system(g).bodies.some(b => b.grain >= 0), 'нет зерна ' + g);
+  const h = P[U.home()]; console.log('      соседей у дома: ' + P.filter(p => V.dist(p, h) <= 8).length + ', достижимо звёзд: ' + seen.size);
+});
+test('в галактике есть все виды кристаллов и живые планеты', () => {
+  const c = [0, 0, 0, 0, 0], l = [0, 0, 0, 0];
+  for (let i = 0; i < U.STARS; i++) for (const b of U.system(i).bodies) if (!b.gas) { c[b.crystal]++; l[b.life]++; }
+  assert(c.every(x => x > 200)); assert(l.every(x => x > 50)); console.log('      кристаллы ' + c + ' | жизнь ' + l);
+});
+test('у каждой звезды есть своя система с планетами', () => { for (let i = 0; i < U.STARS; i++) assert(U.system(i).bodies.length >= 2, 'пусто у ' + i); });
+
+// --- существа
+group = 'bodies';
+const { C, F, Rng } = KS;
+const okSpine = g => { const s = g.spine, R = C.RULE;
+  for (let i = 0; i + 1 < s.length; i++) { const l = Math.hypot(s[i][0] - s[i + 1][0], s[i][1] - s[i + 1][1]); assert(l >= R.seg[0] - 1e-6 && l <= R.seg[1] + 1e-6, 'длина звена ' + l); }
+  for (let i = 1; i + 1 < s.length; i++) { const a = Math.atan2(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]), b = Math.atan2(s[i + 1][0] - s[i][0], s[i + 1][1] - s[i][1]), d = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))); assert(d <= R.bend + 1e-6, 'изгиб ' + d); } };
+test('позвоночник: как ни тяни, звенья и изгибы остаются в пределах', () => {
+  const r = new Rng(5);
+  for (const p of C.PRESETS) for (let k = 0; k < 400; k++) { const g = C.clone(p), i = r.int(g.spine.length); g.spine[i][0] += r.range(-3, 3); g.spine[i][1] += r.range(-3, 3); g.spine[i][2] = r.range(-1, 2); C.relax(g.spine, i); okSpine(g); for (const q of g.spine) assert(q[2] <= C.RULE.r[1] && q[2] >= C.RULE.r[0] - 1e-9 || q[2] > 0); }
+});
+test('гиганта собрать нельзя', () => {
+  const g = C.clone(C.PRESETS[1]); for (const q of g.spine) q[2] = 0.46; assert(C.problem(g)); const h = C.clone(C.PRESETS[0]); for (let i = 0; i < 9; i++) h.spine.push([2 + i * .4, 1.2, .1]); assert(C.problem(h));
+});
+test('пресеты и 300 местных видов годны, без NaN, веса костей в сумме 1', () => {
+  const r = new Rng(9), o = new Float32Array(C.RULE.bones * 12);
+  for (let k = 0; k < 300; k++) { const g = C.variant(C.PRESETS[k % C.PRESETS.length], r.int(1e9)); assert.equal(C.problem(g), null); okSpine(g); if (k % 10) continue; const m = C.mesh(g, .1); assert(m.sk.bones.length < C.RULE.bones); const w = m.attrs[4][2]; for (let i = 0; i < w.length; i += 4) assert(Math.abs(w[i] + w[i + 1] + w[i + 2] + w[i + 3] - 1) < 1e-4); assert(!m.pos.some(isNaN)); for (const d of [0, 1]) { C.pose(m.sk, { phase: k * .13, gait: 1, run: .7, graze: .5, bite: .4, dead: d, t: k }, o); assert(!o.some(isNaN)); } }
+});
+test('кожа замкнута и симметрична', () => {
+  for (const g of C.PRESETS) { const m = C.mesh(g, .08), e = new Map(); for (let i = 0; i < m.skinTris * 3; i += 3) for (let k = 0; k < 3; k++) { const a = m.idx[i + k], b = m.idx[i + (k + 1) % 3], q = a < b ? a * 65536 + b : b * 65536 + a; e.set(q, (e.get(q) || 0) + 1); } let bad = 0; for (const n of e.values()) if (n % 2) bad++; assert.equal(bad, 0, g.name); let s = 0; const nv = m.attrs[0][2]; for (let i = 0; i < m.skinTris * 3; i++) s += nv[m.idx[i] * 3]; assert(Math.abs(s / m.skinTris) < .01); }
+});
+test('ступня стоит на земле, кости не растягиваются', () => {
+  for (const g of C.PRESETS.filter(g => g.limbs.length)) { const sk = C.skeleton(g), o = new Float32Array(C.RULE.bones * 12); C.pose(sk, { t: 1 }, o); for (const l of sk.legs) { const b = l.base[0], at = (k, p) => { const i = k * 12; return [0, 1, 2].map(r => o[i + r * 4] * p[0] + o[i + r * 4 + 1] * p[1] + o[i + r * 4 + 2] * p[2] + o[i + r * 4 + 3]); }; const foot = at(b + 3, l.j[3]), ank = at(b + 2, l.j[2]), end = at(b + 2, l.j[3]); assert(Math.abs(foot[1] - C.footH(l)) < .06, g.name + ' ступня ' + foot[1]); assert(Math.abs(V.dist(ank, end) - V.dist(l.j[2], l.j[3])) < 1e-3); assert(V.dist(foot, end) < .02, g.name); } }
+});
+test('деталь ложится на кожу и после изменения тела', () => {
+  const g = C.clone(C.PRESETS[1]); let sk = C.skeleton(g), f = C.field(sk); const a = C.anchorFrom(sk, C.anchorPos(sk, f, { c: -1, t: 2.4, d: [.7, .7, 0] }).p); g.spine[2][2] *= .7; g.spine[3][2] *= .7; C.relax(g.spine, 2); sk = C.skeleton(g); f = C.field(sk); const q = C.anchorPos(sk, f, a); assert(Math.abs(f(...q.p)) < .01);
+});
+group = 'universe';
+test('растения: у каждой планеты 7 разных форм, сетки без NaN, проверка столкновений читает ту же таблицу', () => {
+  const srf = U.surface(U.system(U.home()).bodies[1]);
+  for (let s = 1; s < 60; s++) { const f = KS.Mesh.forms(s * 77); assert.equal(new Set(f.slice(0, 5)).size, 5); assert.notEqual(f[5], f[6]); for (let k = 0; k < 7; k++) { const b = KS.Mesh.plant(s * 77, k, srf); assert(b.p.length && b.c.length / 4 === b.p.length / 3 && ![...b.p, ...b.n, ...b.c].some(isNaN)); } }
+});
+test('море: рыбы держатся между дном и поверхностью и повторяются из seed, на мёртвой планете их нет', () => {
+  const env = { R: 150, sea: () => 150, ground: () => 142 }, at = K => { const f = new K.O.Shoals(12345, 3, env, false); let c = 0; for (const t of [0, 40, 400]) { c += f.update(t, [0, 148, 0], [0, 147, 2]); for (const s of f.species) for (let i = 0; i < s.count; i++) { const r = Math.hypot(s.buf[0][i * 4], s.buf[0][i * 4 + 1], s.buf[0][i * 4 + 2]); assert(r > 142 && r < 150, s.name + ' ' + r); } } return [c, J(f.species.map(s => [s.name, s.count]))]; };
+  const a = at(KS); assert(a[0] > 100, 'рыб ' + a[0]); assert.deepEqual(a, at(KS2)); assert.equal(new KS.O.Shoals(12345, 0, env, false).species.length, 0);
+});
+group = 'fauna';
+test('жизнь: стада держатся ареала, ареалы малы, хищники охотятся, добыча убегает', () => {
+  const b = U.system(U.home()).bodies[1], R = 150, srf = U.surface(b), env = { R, siteDir: srf.siteDir, height: d => 1.5 + KS.gn(d[0] * 5, d[1] * 5, d[2] * 5) * 5, onBite() { env.bites = (env.bites || 0) + 1; } };
+  const list = F.species(b, 3), fa = new F.Fauna(env, list, 100); assert(list.length === 8 && list.some(s => s.pred) && new Set(list.map(s => s.id)).size === 8); let fled = 0, far = 0, n = 0, area = 0;
+  for (const h of fa.herds) area += (h.range / R) ** 2 / 4; assert(area < .15, 'доля планеты ' + area);
+  const st = new Set(); for (let i = 0; i < 30 * 600; i++) { fa.update(1 / 30, 100 + i / 30, null); if (i % 30) continue; for (const a of fa.animals) { st.add(a.state); assert(!isNaN(a.dir[0]) && Math.abs(V.len(a.dir) - 1) < 1e-6); n++; if (fa.dist(a.dir, a.h.home) > a.h.range * 2.5) far++; if (a.state === 'flee') fled++; assert(env.height(a.dir) > -.05, 'в воде'); } }
+  assert(fa.kills > 0, 'охоты не было'); assert(fled > 0); assert(far / n < .02, 'вне ареала ' + far / n); console.log('      зверей ' + fa.animals.length + ', охот за 10 мин: ' + fa.kills + ', ареалы ' + (area * 100).toFixed(1) + '% планеты, состояния: ' + [...st]);
+  const p = fa.animals.find(a => a.s.pred && a.hp > 0), at = V.norm(V.mad(p.dir, p.fwd, .02)); for (let i = 0; i < 900; i++) fa.update(1 / 30, 800 + i / 30, { dir: at, foot: true, run: false, alt: 0 }); assert(env.bites > 0, 'не напал на игрока');
+  const q = new F.Fauna(env, F.species(b, 3), 100), z = new F.Fauna(env, F.species(b, 3), 100); assert.equal(J(q.animals.map(a => a.dir)), J(z.animals.map(a => a.dir)));
+});
+
+group = 'editor';
+{
+  const { C, Ship } = KS, near = (a, b, e) => V.dist(a, b) < e;
+  test('деталь корабля садится ровно на корпус, а луч мимо корпуса не попадает никуда', () => {
+    const r = new KS.Rng(7);
+    for (let hull = 0; hull < Ship.HULLS.length; hull++) {
+      const H = Ship.hull({ ...Ship.DEFAULT, hull }), tris = H.b.p.length / 9;
+      for (let i = 0; i < 60; i++) {
+        const dir = r.dir(), o = V.mul(dir, -9), h = Ship.hit(H.b.p, null, o, dir, 0, tris); assert(h, 'луч через центр обязан попасть');
+        const p = V.mad(o, dir, h.t), q = Ship.seat(H, Ship.toAnchor(H, p)); assert(q, 'место не найдено'); q.p[0] = Math.abs(q.p[0]);
+        assert(near(q.p, [Math.abs(p[0]), p[1], p[2]], 0.02), `корпус ${hull}: деталь ушла на ${V.dist(q.p, [Math.abs(p[0]), p[1], p[2]])}`);
+        assert.equal(Ship.hit(H.b.p, null, V.mad(o, V.anyTangent(dir), 6), dir, 0, tris), null);
+      }
+    }
+  });
+  test('треугольники деталей и кожи не путаются: щелчок по боку берёт тело, а не глаз', () => {
+    for (const g of C.PRESETS) {
+      const m = C.mesh(g, 0.08), total = m.idx.length / 3, own = new Int8Array(total);
+      for (const q of m.ranges) { assert(Number.isInteger(q.from) && q.from >= m.skinTris && q.to <= total, g.name); for (let t = q.from; t < q.to; t++) { assert.equal(own[t], 0, g.name + ': диапазоны перекрылись'); own[t] = 1; } }
+      for (let t = m.skinTris; t < total; t++) assert.equal(own[t], 1, g.name + ': ничья деталь');
+    }
+    const s = Ship.build(Ship.DEFAULT), n = s.pos.length / 9; let c = s.hullTris; for (const q of s.ranges) { assert.equal(q.from, c); c = q.to; } assert.equal(c, n);
+  });
+  test('сломанные чертежи из сохранения не принимаются', () => {
+    assert(Ship.valid(Ship.DEFAULT)); for (const bad of [null, {}, { ...Ship.DEFAULT, hull: 99 }, { ...Ship.DEFAULT, parts: [{ k: 'нет такой', a: [0, 1, 0], s: [1, 1, 1], q: [0, 0, 0, 1], m: 0 }] }]) assert(!Ship.valid(bad), J(bad));
+  });
+}
+
+// --- народы
+{
+  const { C, F, Civ, Town, gn, smooth } = KS, WORLDS = [[1111, 1], [3214, 1], [402, 1], [1221, 0]];
+  const world = (star, body) => { // планета без видеокарты: холмы из шума, города на выровненных площадках
+    const b = U.system(star).bodies[body], srf = U.surface(b), R = U.worldR(b), n = srf.nation, flat = d => { let k = 0; for (const q of srf.brushes) if (q.type === 4) k = Math.max(k, 1 - smooth(0.5, 1, V.dist(d, q.dir) / q.rad)); return k; };
+    const height = d => { const k = flat(d); return (gn(d[0] * 2.2 + 9, d[1] * 2.2, d[2] * 2.2) * 9 + 2.2) * (1 - k) + 1.3 * k; }, wood = [], r = new KS.Rng(5); for (let i = 0; i < 2600; i++) wood.push({ dir: r.dir(), r: r.range(0.15, 0.9) });
+    const civ = new Civ.Civ(n, srf, { R, height, ground: d => R + height(d), trunks: (d, q) => wood.filter(k => !k.off && V.dist(k.dir, d) * R < q + k.r) }); while (civ.step()); for (const k of wood) k.off = civ.bare(k.dir);
+    const fauna = new F.Fauna({ R, siteDir: srf.siteDir, height, onBite() { }, towns: srf.towns.map(t => t.dir), townR: n.size, town: d => !!civ.town(d, 0.6) }, F.species(b, b.life, null), 1000); civ.fauna = fauna; return { b, srf, R, n, civ, fauna, height, wood };
+  };
+  const sunAt = (t0, a0, t) => { const a = a0 + (t - t0) * 0.018; return V.norm([Math.cos(a), 0.28, Math.sin(a)]); };
+  group = 'nations';
+  test('народы есть не везде, все четыре эпохи встречаются, космоса нет ни у кого', () => {
+    const era = [0, 0, 0, 0]; let sys = 0; for (let i = 0; i < U.STARS; i++) { let k = 0; for (const b of U.system(i).bodies) { const n = U.nation(b); if (!n) continue; assert(!b.gas && b.life >= 2, b.name); era[n.era]++; k = 1; } sys += k; }
+    assert(sys > U.STARS * 0.05 && sys < U.STARS * 0.3, 'систем с народами: ' + sys); for (const e of era) assert(e > 40, J(era)); assert.equal(U.ERAS.length, 4); for (const b of U.system(U.home()).bodies) assert(!U.nation(b), 'дома чужих нет'); console.log(`      систем ${sys} из ${U.STARS}, по эпохам ${era.join(' / ')}`);
+  });
+  test('города не налезают друг на друга, а план восстанавливается из seed', () => {
+    const A = world(...WORLDS[1]), B = world(...WORLDS[1]), plan = w => J(w.civ.towns.map(t => [t.b.map(b => [b.k, b.x, b.z]), t.agents.map(a => [a.name, a.role, a.size])])); assert.equal(plan(A), plan(B));
+    let c = 0; for (let i = 1; i < 900; i++) for (const b of U.system(i).bodies) { const n = U.nation(b); if (!n) continue; const s = U.surface(b), R = U.worldR(b); assert(s.towns.length >= 3); c++; for (let p = 0; p < s.towns.length; p++) for (let q = p + 1; q < s.towns.length; q++) assert(V.dist(s.towns[p].dir, s.towns[q].dir) * R > n.size * 2, b.name); } assert(c > 50);
+  });
+  test('у каждой эпохи свои дома и машины, все модели целые', () => {
+    const own = WORLDS.map(w => { const c = world(...w).civ; return [new Set(c.towns.flatMap(t => t.b.map(b => b.k))), new Set(c.cars.map(q => q.k).concat(c.trains.flatMap(q => q.cars.map(x => x[0]))))]; });
+    own.forEach(([h, m], e) => { assert(h.size >= 10, 'мало построек: ' + e); assert(m.size >= 1, 'нет машин: ' + e); const other = new Set(own.filter((x, i) => i !== e).flatMap(x => [...x[0]])); assert([...h].filter(k => !other.has(k)).length >= 6, 'эпоха ' + e + ' похожа на другие'); });
+    const n = U.nation(U.system(1221).bodies[0]); for (const set of ['KIND', 'SPIN', 'WHEELS', 'TOOL']) for (const k in Town[set]) for (const [name, , a] of Town.build(Town[set], k, n).attrs()) for (const v of a) assert(isFinite(v), k + ' ' + name);
+  });
+  test('жители — не люди: пять телосложений, у всех есть руки, тела проходят правила', () => { for (let k = 0; k < C.FOLK.length; k++) for (let i = 0; i < 12; i++) { const g = C.folk(1000 + i * 77, k); assert(!C.problem(g), C.FOLK[k] + ': ' + C.problem(g)); assert(C.skeleton(g).limbs.some(l => l.k === 'arm')); } assert.equal(C.FOLK.length, 5); });
+  test('от взгляда игрока жизнь не меняется: откуда ни смотри, всё идёт одинаково', () => {
+    const run = (x, z, alt) => { const w = world(...WORLDS[1]), T = w.civ.towns[0], a0 = Math.atan2(T.c[2], T.c[0]) - 0.7; for (let f = 1; f <= 900; f++) { const t = 1000 + f / 30; w.fauna.update(1 / 30, t, null); w.civ.update(1 / 30, t, sunAt(1000, a0, t), T.at(x, z), alt); } return J(T.agents.map(a => [a.act, a.x, a.z, a.h])); };
+    assert.equal(run(0, 0, 3), run(3, 4, 60));
+  });
+  WORLDS.forEach(([s, b], e) => { group = 'life' + e; test(['племя', 'средневековье', 'промышленная революция', 'современность'][e] + ': сутки жизни', () => {
+    const { civ, fauna, height, n, R, wood } = world(s, b), T = civ.towns[0], a0 = Math.atan2(T.c[2], T.c[0]) - 1.5, acts = new Set(), roads = new Map(), seen = { wild: 0, wood: 0, wall: 0, all: 0, night: [0, 0], day: [0, 0] }; assert.equal(n.era, e); let t = 1000, stop = 0;
+    for (let f = 0; f < 6.2832 / 0.018 * 30; f++) {
+      t += 1 / 30; fauna.update(1 / 30, t, null); civ.update(1 / 30, t, sunAt(1000, a0, t), T.c, 20); if (f % 15) continue; const h = T.day, q = h < 0.2 || h > 0.96 ? seen.night : h > 0.35 && h < 0.7 ? seen.day : null;
+      for (const a of T.agents) { assert(isFinite(a.x + a.z + a.h + a.phase + a.sit + a.arm[0]), a.name + ' сломался'); assert(civ.label(a).length > 4 || a.hide, a.act); seen.all++; acts.add(a.act); if (q) { q[1]++; if (a.act === 'sleep') q[0]++; } if (a.hide) continue; assert(height(a.dir) > -0.1, a.name + ' в воде'); if (a.path && T.get(a.x, a.z) === Civ.WALL) seen.wall++; if (Math.hypot(a.x, a.z) > T.T + 3) { seen.wild++; if (!a.ride && wood.some(k => !k.off && V.dist(k.dir, a.dir) * R < k.r)) seen.wood++; } }
+      civ.cars.forEach((c, i) => { assert(isFinite(c.d[0] + c.f[0] + c.s)); if (V.dist(c.d, T.c) * civ.R < 150) roads.set(i, (roads.get(i) || 0) + (c.v > 0.1 ? 1 : 0)); }); // дальние машины ждут, пока к ним прилетят
+      for (const q of civ.trains) if (q.stop > 0) stop |= q.at === q.L.a ? 1 : 2;
+    }
+    const near = ['feed', 'heal', 'pat', 'lure', 'butcher', 'throw', 'sketch', 'photo', 'tend', 'watch', 'drive'].filter(k => acts.has(k)); assert(near.length >= 3, 'со зверями почти не имеют дела: ' + near); assert(seen.wild > 200, 'никто не выходит за околицу'); assert(seen.wood < seen.wild * 0.01, 'ходят сквозь деревья: ' + seen.wood + ' из ' + seen.wild);
+    assert(acts.size >= 18, 'мало дел: ' + acts.size); assert(seen.wall < seen.all * 0.03, 'ходят сквозь стены: ' + seen.wall); assert(seen.night[0] / seen.night[1] > 0.6, 'ночью не спят'); assert(seen.day[0] / seen.day[1] < 0.05, 'днём спят');
+    assert(roads.size && [...roads.values()].filter(v => v > 20).length >= roads.size * 0.6, 'машины стоят: ' + [...roads.values()]); if (e === 2) assert.equal(stop, 3, 'поезд не ходит между городами'); console.log(`      дел ${acts.size}, со зверями: ${near.join(', ')}`);
+  }); });
+}
+console.log('\nпройдено: ' + n);

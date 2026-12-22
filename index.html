@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Космосев</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 3c8 7 8 18 0 26C8 21 8 10 16 3z' fill='%23f4c34f'/></svg>">
+<link rel="stylesheet" href="css/style.css?v=34">
+</head>
+<body>
+<canvas id="view" aria-label="Игровая сцена"></canvas>
+<canvas id="overlay" aria-hidden="true"></canvas>
+<header>
+  <nav id="crumbs" aria-label="Уровень"></nav>
+  <div id="status">
+    <div class="en hp" id="health" title="Здоровье" hidden><div><i id="hp"></i></div><span>здоровье</span></div>
+    <div class="en" title="Энергия"><div><i id="energy"></i></div><span id="energyT"></span></div>
+    <div id="cargo"></div>
+    <div id="grains" title="Первозёрна"></div>
+  </div>
+</header>
+<aside id="card" aria-live="off"></aside>
+<aside id="mem" hidden><h3>Память вселенной</h3><div id="memBody"></div></aside>
+<div id="toasts" role="status"></div>
+<button id="harvest" class="go" hidden></button>
+<div id="zoomer"><button id="zin" title="Ближе">+</button><button id="zout" title="Дальше">−</button></div>
+<div id="tools"></div>
+<div id="acts"></div>
+<footer><p id="hint"></p><div><button id="shipBtn">Корабль</button><button id="beastBtn">Существа</button><button id="shopBtn">Рост</button><button id="memBtn">Память</button><button id="sndBtn">Звук вкл.</button><button id="helpBtn">Помощь</button></div></footer>
+<div id="editor" hidden><section id="edPal" aria-label="Детали"></section><section id="edSide" aria-label="Свойства"></section></div>
+<div id="modal" hidden><div id="sheet" role="dialog" aria-modal="true"></div></div>
+<script src="vendor/three.r160.min.js"></script>
+<script src="js/core.js?v=34"></script>
+<script src="js/universe.js?v=34"></script>
+<script src="js/delta.js?v=34"></script>
+<script src="js/gl.js?v=34"></script>
+<script src="js/meshes.js?v=34"></script>
+<script src="js/ocean.js?v=34"></script>
+<script src="js/creature.js?v=34"></script>
+<script src="js/ships.js?v=34"></script>
+<script src="js/fauna.js?v=34"></script>
+<script src="js/town.js?v=34"></script>
+<script src="js/civ.js?v=34"></script>
+<script src="js/shaders.js?v=34"></script>
+<script src="js/fx.js?v=34"></script>
+<script src="js/render.js?v=34"></script>
+<script src="js/folk.js?v=34"></script>
+<script src="js/stream.js?v=34"></script>
+<script src="js/audio.js?v=34"></script>
+<script src="js/ui.js?v=34"></script>
+<script src="js/editor.js?v=34"></script>
+<script src="js/game.js?v=34"></script>
+</body>
+</html>

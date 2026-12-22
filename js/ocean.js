@@ -1,0 +1,148 @@
+// Живность без хранения: рыбы, птицы, медузы и кораллы. Где кто плывёт и что где растёт — функция seed'а, номера и времени.
+(function (root) {
+  'use strict';
+  const KS = root.KS, { V, M3, Rng, hash, hsl, clamp, lerp, smooth, gn, det, hv, Builder } = KS;
+  const Z = [0, 0, 1], TAU = 6.28318531;
+
+  // --- сборка рыб: нос смотрит по +Z, длина тела около 1
+  const body = (b, pr, h, w, col, o) => b.lathe(pr, { dir: Z, scale: [h, 1, w], col, seg: 12, ...o }); // h — высота, w — ширина
+  function put(b, R, at, make) { const q = new Builder(); make(q); for (let i = 0; i < q.p.length; i += 3) { b.p.push(...V.add(M3.v(R, q.p.slice(i, i + 3)), at)); b.n.push(...M3.v(R, q.n.slice(i, i + 3))); } b.c.push(...q.c); return b; }
+  const sides = (b, f) => { for (const s of [1, -1]) f(s); return b; };
+  const flat = s => [0, 1, 0, s, 0, 0, 0, 0, 1]; // плавник лёг набок: его высота уходит в сторону s
+  const eyes = (b, x, y, z, r, lamp) => sides(b, s => { b.ball(r, { at: [x * s, y, z], col: [0.9, 0.88, 0.75], glow: lamp ? 0.6 : 0, seg: 8, st: 5 }); b.ball(r * 0.66, { at: [(x + r * 0.55) * s, y, z + r * 0.25], col: [0.01, 0.01, 0.015], seg: 7, st: 4 }); });
+  // раскраска: тёмная спина, светлое брюхо и узор
+  function paint(b, from, back, belly, mark, kind) {
+    for (let i = from; i < b.p.length / 3; i++) {
+      const x = b.p[i * 3], y = b.p[i * 3 + 1], z = b.p[i * 3 + 2], n = b.n[i * 3 + 1]; let c = V.lerp(belly, back, smooth(-0.45, 0.35, n));
+      const k = kind === 1 ? smooth(0.2, 0.5, Math.sin(z * 19)) : kind === 2 ? smooth(0.1, 0.2, gn(x * 9 + 3, y * 9, z * 9)) : kind === 3 ? smooth(0.05, 0.02, Math.abs(y - 0.02)) : kind === 4 ? smooth(-0.05, -0.2, z) : 0; c = V.lerp(c, mark, k); b.c.splice(i * 4, 3, ...c);
+    }
+  }
+  // mode: 0 хвост вбок, 1 взмах крыльев, 2 пульс купола, 3 птица, 4 хвост вверх-вниз, 5 змея
+  // n — сколько в стае, size — длина, v — скорость, lvl — высота в толще воды 0..1, amp, hz, need — нужная глубина, life — с какой ступени жизни
+  const FISH = [
+    { name: 'серебрянка', mode: 0, n: 24, size: 0.38, v: 1.5, lvl: 0.55, amp: 0.16, hz: 11, need: 1.6, life: 1, spread: 2.4, make(b, c) { body(b, [[0, -0.42], [0.05, -0.36], [0.14, -0.1], [0.16, 0.12], [0.1, 0.36], [0, 0.48]], 1, 0.5, c[0]); paint(b, 0, c[0], [0.8, 0.85, 0.88], c[1], 3); b.fin([[-0.19, -0.6, -0.68, 0.004], [0, -0.36, -0.5, 0.012], [0.19, -0.6, -0.68, 0.004]], { col: c[1] }); b.fin([[0.1, 0.12, -0.08, 0.008], [0.25, -0.08, -0.14, 0.002]], { col: c[1] }); eyes(b, 0.055, 0.03, 0.34, 0.03); } },
+    { name: 'лунник', mode: 0, n: 9, size: 0.6, v: 0.8, lvl: 0.45, amp: 0.1, hz: 6, need: 1.8, life: 1, spread: 2, make(b, c) { body(b, [[0, -0.36], [0.12, -0.32], [0.4, -0.05], [0.42, 0.1], [0.2, 0.36], [0, 0.46]], 1, 0.24, c[0], { seg: 16 }); paint(b, 0, c[0], c[0], c[2], 1); b.fin([[0.3, 0.1, -0.2, 0.012], [0.62, -0.2, -0.36, 0.006], [0.88, -0.55, -0.6, 0.002]], { col: c[1] }); b.fin([[-0.3, 0.1, -0.2, 0.012], [-0.6, -0.2, -0.36, 0.006], [-0.8, -0.52, -0.57, 0.002]], { col: c[1] }); b.fin([[-0.17, -0.52, -0.62, 0.004], [0, -0.3, -0.5, 0.012], [0.17, -0.52, -0.62, 0.004]], { col: c[1] }); eyes(b, 0.06, 0.08, 0.3, 0.04); } },
+    { name: 'пузан', mode: 0, n: 4, size: 0.6, v: 0.45, lvl: 0.3, amp: 0.07, hz: 8, need: 1.6, life: 2, spread: 2.2, make(b, c) { b.ball(0.32, { dir: Z, scale: [0.95, 1.1, 1], col: c[0], seg: 16, st: 10 }); paint(b, 0, c[0], [0.82, 0.8, 0.7], c[1], 2); const r = new Rng(4); for (let i = 0; i < 34; i++) { const d = r.dir(); if (d[2] > 0.8) continue; b.lathe([[0.018, 0], [0, 0.09]], { at: V.mul(d, 0.31), dir: d, col: c[1], seg: 4 }); } b.fin([[-0.1, -0.44, -0.5, 0.005], [0, -0.3, -0.5, 0.015], [0.1, -0.44, -0.5, 0.005]], { col: c[1] }); sides(b, s => put(b, flat(s), [0.27 * s, 0, 0], q => q.fin([[0, 0.07, -0.05, 0.01], [0.2, 0.02, -0.12, 0.003]], { col: c[1] }))); eyes(b, 0.19, 0.12, 0.24, 0.07); } },
+    { name: 'лентоус', mode: 5, n: 3, size: 1.7, v: 0.55, lvl: 0.12, amp: 0.16, hz: 4, need: 1.8, life: 2, spread: 3, make(b, c) { const P = [], q = []; for (let i = 0; i <= 14; i++) { const k = i / 14; P.push([0, 0, 0.5 - k]); q.push(0.008 + 0.05 * Math.sin(Math.min(1, k * 1.15 + 0.12) * 2.9)); } b.tube(P, q, { col: c[0], seg: 8 }); paint(b, 0, c[0], c[2], c[1], 1); const f = []; for (let i = 0; i <= 10; i++) f.push([0, 0.04 + 0.05 * Math.sin(i / 10 * 3), 0.32 - i * 0.08]); b.tube(f, f.map((_, i) => 0.012 * Math.sin((i + 0.5) / 11 * 3.1)), { col: c[1], glow: 0.7, seg: 4 }); eyes(b, 0.035, 0.03, 0.46, 0.018, true); } },
+    { name: 'скат', mode: 1, n: 3, size: 1.7, v: 0.9, lvl: 0.35, amp: 0.5, hz: 2.4, need: 2.4, life: 2, spread: 4, make(b, c) { body(b, [[0, -0.34], [0.09, -0.26], [0.17, 0], [0.13, 0.24], [0, 0.34]], 0.42, 1, c[0]); const n0 = b.p.length / 3; sides(b, s => put(b, flat(s), [0, 0, 0], q => { q.fin([[0.05, 0.31, -0.24, 0.05], [0.25, 0.2, -0.2, 0.035], [0.5, -0.02, -0.18, 0.015], [0.72, -0.25, -0.28, 0.002]], { col: c[0] }); })); paint(b, 0, c[0], [0.75, 0.78, 0.8], c[1], 2); b.tube([[0, 0.01, -0.28], [0, 0.02, -0.6], [0, 0, -1]], [0.022, 0.012, 0.002], { col: c[1], seg: 5 }); eyes(b, 0.09, 0.06, 0.22, 0.026); if (n0) b.fin([[0.02, -0.2, -0.3, 0.01], [0.1, -0.3, -0.33, 0.002]], { col: c[1] }); } },
+    { name: 'медуза', mode: 2, n: 7, size: 0.75, v: 0.16, lvl: 0.62, amp: 0.2, hz: 2.1, need: 2.2, life: 1, spread: 4.5, make(b, c) { b.lathe([[0.36, 0], [0.4, 0.06], [0.37, 0.2], [0.24, 0.34], [0, 0.4]], { col: c[2], glow: 0.35, seg: 18 }); b.lathe([[0.36, 0], [0.2, 0.12], [0, 0.16]], { col: c[1], glow: 0.6, seg: 14 }); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, l = 0.6 + (i % 3) * 0.25, x = Math.cos(a) * 0.33, z = Math.sin(a) * 0.33; b.tube([[x, 0.02, z], [x * 0.9, -l * 0.5, z * 0.9], [x * 0.7, -l, z * 0.7]], [0.014, 0.01, 0.002], { col: c[2], glow: 0.5, seg: 3 }); } for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.4; b.tube([[Math.cos(a) * 0.08, 0.1, Math.sin(a) * 0.08], [Math.cos(a) * 0.13, -0.25, Math.sin(a) * 0.13], [Math.cos(a) * 0.05, -0.55, Math.sin(a) * 0.05]], [0.04, 0.05, 0.01], { col: c[1], glow: 0.3, seg: 5 }); } } },
+    { name: 'парусник', mode: 0, n: 3, size: 1.25, v: 2.4, lvl: 0.6, amp: 0.13, hz: 8, need: 2.6, life: 2, spread: 4, make(b, c) { body(b, [[0, -0.42], [0.04, -0.36], [0.11, -0.1], [0.125, 0.1], [0.07, 0.3], [0.018, 0.4], [0, 0.72]], 1, 0.62, c[0], { seg: 14 }); paint(b, 0, c[0], [0.8, 0.84, 0.86], c[1], 0); b.fin([[0.09, 0.24, -0.26, 0.012], [0.26, 0.14, -0.24, 0.007], [0.4, 0, -0.2, 0.002]], { col: c[1] }); b.fin([[-0.27, -0.62, -0.68, 0.003], [0, -0.36, -0.46, 0.014], [0.27, -0.62, -0.68, 0.003]], { col: c[1] }); sides(b, s => put(b, flat(s), [0.06 * s, -0.04, 0.14], q => q.fin([[0, 0.05, -0.04, 0.008], [0.24, -0.12, -0.16, 0.002]], { col: c[1] }))); eyes(b, 0.045, 0.03, 0.27, 0.024); } },
+    { name: 'огонёк', mode: 0, n: 30, size: 0.22, v: 1, lvl: 0.25, amp: 0.16, hz: 13, need: 1.6, life: 1, spread: 1.7, make(b, c) { body(b, [[0, -0.4], [0.13, -0.1], [0.17, 0.12], [0, 0.44]], 1, 0.55, c[0], { seg: 8 }); paint(b, 0, c[0], c[2], c[1], 4); sides(b, s => b.tube([[0.07 * s, 0.03, 0.26], [0.1 * s, 0.03, 0], [0.03 * s, 0.02, -0.34]], [0.008, 0.026, 0.008], { col: c[2], glow: 1.5, seg: 4 })); b.fin([[-0.16, -0.58, -0.64, 0.004], [0, -0.34, -0.46, 0.015], [0.16, -0.58, -0.64, 0.004]], { col: c[1] }); eyes(b, 0.06, 0.04, 0.3, 0.036); } },
+    { name: 'удильщик', mode: 0, n: 2, size: 0.85, v: 0.35, lvl: 0.06, amp: 0.1, hz: 4, need: 3, life: 3, spread: 5, make(b, c) { body(b, [[0, -0.4], [0.08, -0.34], [0.26, -0.05], [0.33, 0.18], [0.27, 0.36], [0.2, 0.33], [0, 0.18]], 0.95, 0.85, V.mul(c[0], 0.35), { seg: 14 }); paint(b, 0, V.mul(c[0], 0.35), V.mul(c[0], 0.18), c[1], 2); for (let i = 0; i < 9; i++) { const a = -0.4 - i / 8 * 2.35; b.lathe([[0.014, 0], [0, 0.1]], { at: [Math.cos(a) * 0.21, Math.sin(a) * 0.23, 0.34], dir: [0, 1, 0.5], col: [0.85, 0.85, 0.75], seg: 4 }); } b.tube([[0, 0.25, 0.14], [0, 0.5, 0.26], [0, 0.5, 0.5], [0, 0.4, 0.58]], [0.016, 0.012, 0.008, 0.008], { col: c[1], seg: 5 }); b.ball(0.06, { at: [0, 0.37, 0.6], col: c[2], glow: 2.6, seg: 10, st: 7 }); b.fin([[-0.17, -0.5, -0.56, 0.005], [0, -0.32, -0.46, 0.02], [0.17, -0.5, -0.56, 0.005]], { col: c[1] }); eyes(b, 0.17, 0.17, 0.25, 0.035, true); } },
+    { name: 'панцирник', mode: 1, n: 1, size: 1.3, v: 0.5, lvl: 0.5, amp: 0.45, hz: 2.6, need: 2, life: 3, spread: 1, make(b, c) { b.lathe([[0.3, -0.03], [0.31, 0.02], [0.24, 0.11], [0.1, 0.17], [0, 0.18]], { scale: [0.88, 1, 1.15], col: c[0], seg: 9, flat: true }); b.lathe([[0.3, -0.03], [0.2, -0.08], [0, -0.09]], { scale: [0.88, 1, 1.15], col: [0.72, 0.66, 0.45], seg: 9 }); b.tube([[0, 0, 0.26], [0, 0.03, 0.4], [0, 0.05, 0.5]], [0.06, 0.07, 0.045], { col: c[1], seg: 8 }); b.ball(0.07, { at: [0, 0.055, 0.5], col: c[1], seg: 9, st: 6 }); eyes(b, 0.05, 0.08, 0.53, 0.016); sides(b, s => { put(b, flat(s), [0.2 * s, -0.02, 0.18], q => q.fin([[0, 0.09, -0.06, 0.02], [0.24, 0.05, -0.08, 0.014], [0.5, -0.16, -0.21, 0.003]], { col: c[1] })); put(b, flat(s), [0.18 * s, -0.02, -0.25], q => q.fin([[0, 0.05, -0.05, 0.016], [0.2, -0.1, -0.17, 0.003]], { col: c[1] })); }); } },
+    { name: 'левиафан', mode: 4, n: 1, size: 6.5, v: 1, lvl: 0.5, amp: 0.2, hz: 1.1, need: 5, life: 2, spread: 0, make(b, c) { body(b, [[0, -0.46], [0.02, -0.42], [0.05, -0.28], [0.1, -0.06], [0.125, 0.14], [0.115, 0.3], [0.07, 0.43], [0, 0.49]], 0.95, 1, c[0], { seg: 22 }); paint(b, 0, V.mul(c[0], 0.6), [0.62, 0.68, 0.72], c[2], 0); for (let i = 0; i < 9; i++) sides(b, s => b.ball(0.007 + 0.003 * (i % 3), { at: [0.108 * s * Math.sin(0.9 + i * 0.16), 0.03, 0.34 - i * 0.075], col: c[2], glow: 2, seg: 6, st: 4 })); sides(b, s => { put(b, flat(s), [0.09 * s, -0.05, 0.2], q => q.fin([[0, 0.05, -0.05, 0.012], [0.13, 0, -0.08, 0.008], [0.27, -0.13, -0.16, 0.002]], { col: c[0] })); put(b, flat(s), [0, 0, -0.4], q => q.fin([[0, 0.03, -0.06, 0.01], [0.1, -0.02, -0.09, 0.006], [0.19, -0.1, -0.13, 0.002]], { col: c[0] })); }); b.fin([[0.09, 0, -0.1, 0.01], [0.15, -0.08, -0.12, 0.002]], { col: c[0] }); eyes(b, 0.095, -0.005, 0.37, 0.011); } }
+  ];
+  const SKY = [
+    { name: 'крылан', mode: 3, n: 8, size: 0.62, v: 2.6, lvl: [6, 14], amp: 0.75, hz: 7, life: 1, spread: 4.5, make(b, c) { body(b, [[0, -0.42], [0.05, -0.3], [0.085, 0], [0.05, 0.24], [0.06, 0.32], [0, 0.42]], 0.9, 1, c[0], { seg: 9 }); paint(b, 0, c[0], [0.85, 0.82, 0.75], c[1], 0); sides(b, s => put(b, flat(s), [0, 0.02, 0], q => { q.fin([[0.04, 0.16, -0.14, 0.02], [0.42, 0.2, -0.12, 0.012], [0.95, -0.08, -0.16, 0.002]], { col: c[0] }); q.fin([[0.5, 0.1, -0.14, 0.013], [0.97, -0.09, -0.19, 0.003]], { col: c[1] }); })); put(b, flat(1), [0, 0, -0.3], q => q.fin([[-0.14, -0.1, -0.2, 0.003], [0, 0.05, -0.12, 0.01], [0.14, -0.1, -0.2, 0.003]], { col: c[1] })); b.lathe([[0.03, 0], [0, 0.12]], { at: [0, 0, 0.38], dir: Z, col: [0.8, 0.5, 0.1], seg: 5 }); } },
+    { name: 'листокрылка', mode: 3, n: 7, size: 0.17, v: 0.5, lvl: [0.35, 1.3], amp: 1.1, hz: 15, life: 1, spread: 2.6, make(b, c) { b.tube([[0, 0, 0.35], [0, 0, 0], [0, 0, -0.35]], [0.03, 0.05, 0.02], { col: [0.05, 0.04, 0.04], seg: 5 }); sides(b, s => put(b, flat(s), [0, 0.02, 0], q => { q.fin([[0.02, 0.2, 0, 0.01], [0.4, 0.55, 0.05, 0.006], [0.75, 0.5, 0.2, 0.002]], { col: c[2], glow: 0.25 }); q.fin([[0.02, 0.02, -0.2, 0.01], [0.35, 0.03, -0.45, 0.006], [0.52, -0.2, -0.42, 0.002]], { col: c[1], glow: 0.25 }); })); } },
+    { name: 'небесный парус', mode: 2, n: 4, size: 1.6, v: 0.35, lvl: [5, 11], amp: 0.12, hz: 1.2, life: 3, spread: 6, make(b, c) { FISH[5].make(b, c); } }
+  ];
+
+  // Состав моря и неба: только seed и ступень жизни
+  function shoalSpecies(seed, life, sky) {
+    if (life < 1) return []; const r = new Rng(hash(seed, sky ? 31 : 30)), all = sky ? SKY : FISH;
+    const list = all.filter(s => s.life <= life), must = sky ? list : list.filter(s => ['серебрянка', 'медуза', 'левиафан'].includes(s.name)), rest = list.filter(s => !must.includes(s));
+    while (!sky && rest.length > [0, 1, 5, 8][life]) rest.splice(r.int(rest.length), 1);
+    return [...must, ...rest].map(s => { const h = new Rng(hash(seed, 700 + all.indexOf(s))), a = h.next(), d = h.range(0.12, 0.5); return { ...s, col: [hsl(a, h.range(0.55, 0.85), h.range(0.42, 0.6)), hsl(a + d, 0.8, h.range(0.45, 0.62)), hsl(a + d * 1.6 + 0.2, 0.85, 0.66)], seed: h.int(1e9) }; });
+  }
+
+  // Стаи планеты. env: { R, ground(d), sea() } — высота дна и радиус моря
+  const NEAR = 46;
+  class Shoals {
+    constructor(seed, life, env, sky) {
+      this.env = env; this.sky = sky; this.species = shoalSpecies(seed, life, sky); const N = this.N = sky ? 420 : 3000, small = this.species.filter(s => s.size < 5), big = this.species.find(s => s.size >= 5); this.home = []; if (!small.length) return;
+      for (let i = 0; i < N; i++) { const y = 1 - (i + 0.5) * 2 / N, a = i * 2.39996323, q = Math.sqrt(1 - y * y), h = hv(i, (seed & 0xffff) + (sky ? 7001 : 5003)); this.home.push({ d: V.norm([Math.cos(a) * q + (h[0] - 0.5) * 0.1, y + (h[1] - 0.5) * 0.1, Math.sin(a) * q + (h[2] - 0.5) * 0.1]), s: big && i % 23 === 5 ? big : small[Math.floor(h[1] * 0.999 * small.length)], h, i }); }
+      this.max = {}; for (const s of this.species) { s.max = Math.min(420, s.n * 24); s.buf = [0, 1].map(() => new Float32Array(s.max * 4)); s.count = 0; }
+    }
+    // где центр стаи в момент t: круги вокруг дома и медленное покачивание
+    center(o, t) {
+      const s = o.s, r = (3 + 6 * o.h[0]) * (s.size > 5 ? 2.2 : 1), w = s.v / r * (o.h[2] > 0.5 ? 1 : -1), a = o.h[1] * 40 + t * w; if (!o.x) { o.x = V.anyTangent(o.d); o.z = V.cross(o.d, o.x); }
+      return V.add(V.mul(o.x, Math.cos(a) * r + Math.sin(a * 2.3) * r * 0.25), V.mul(o.z, Math.sin(a) * r));
+    }
+    // разложить видимых рыб по буферам видов; ship — от чего шарахаться
+    update(t, eye, ship) {
+      const { env } = this, R = env.R, ed = V.norm(eye), lim = Math.cos(NEAR / R), sea = env.sea(); for (const s of this.species) s.count = 0; if (!this.sky && !sea) return 0; let total = 0;
+      for (const o of this.home) {
+        const s = o.s; if (o.d[0] * ed[0] + o.d[1] * ed[1] + o.d[2] * ed[2] < lim) continue;
+        const c = this.center(o, t), c1 = this.center(o, t + 0.12), mv = V.sub(c1, c), wob = Math.sin(t * 0.13 + o.h[0] * 30) * 0.16;
+        for (let k = 0; k < s.n && s.count < s.max; k++) {
+          const h = hv(o.i * 64 + k, s.seed & 0xffff), b = t * (0.35 + h[0] * 0.3) + h[1] * 20, off = [(h[0] - 0.5) * s.spread + Math.sin(b) * 0.22 * s.size, (h[2] - 0.5) * s.spread + Math.cos(b * 0.8) * 0.22 * s.size];
+          const flat = V.add(V.add(V.mul(o.d, R), c), V.add(V.mul(o.x, off[0]), V.mul(o.z, off[1]))), d = V.norm(flat), gr = env.ground(d); let r, sc = s.size * (this.sky ? 1 : s.size < 5 ? 1.3 : 1) * (0.75 + h[1] * 0.5);
+          if (this.sky) { const base = Math.max(gr, sea || 0); if (s.lvl[0] < 3 && gr < (sea || 0) + 0.2) continue; r = base + lerp(s.lvl[0], s.lvl[1], o.h[2]) + (h[1] - 0.5) * s.spread * 0.4 + Math.sin(b * 1.7) * 0.2; }
+          else { const dep = sea - gr; if (dep < s.need * 0.7) continue; sc *= smooth(s.need * 0.7, s.need, dep); const lo = gr + 0.22 + sc * 0.2, hi = sea - 0.3 - sc * 0.22; r = clamp(lerp(lo, hi, clamp(s.lvl + wob + (o.h[1] - 0.5) * 0.5, 0.03, 0.97)) + (h[1] - 0.5) * s.spread * 0.55, lo, Math.max(lo, hi)); }
+          let p = V.mul(d, r), f = V.tangent(V.add(mv, V.mul(o.x, Math.cos(b) * 0.01)), d);
+          if (ship) { const q = V.sub(p, ship), l = V.len(q), far = s.size > 3 ? 5.5 : 3.4; if (l < far) { const k2 = (1 - l / far); p = V.mad(p, V.mul(q, 1 / (l || 1)), k2 * far * 0.7); f = V.tangent(V.lerp(f, V.mul(q, 1 / (l || 1)), Math.min(1, k2 * 1.6)), d); const pr = V.len(p); if (!this.sky) p = V.mul(p, clamp(pr, gr + 0.2, sea - 0.2) / pr); } }
+          const j = s.count++ * 4; s.buf[0][j] = p[0]; s.buf[0][j + 1] = p[1]; s.buf[0][j + 2] = p[2]; s.buf[0][j + 3] = sc; s.buf[1][j] = f[0]; s.buf[1][j + 1] = f[1]; s.buf[1][j + 2] = f[2]; s.buf[1][j + 3] = t % 600 * s.hz * (0.9 + h[2] * 0.2) + h[0] * 6.28; total++;
+        }
+      }
+      return total;
+    }
+    build(s) { const b = new Builder(); s.make(b, s.col); s.mesh = KS.G.mesh(b.attrs(), null, { inst: [['iP', 4, s.max], ['iF', 4, s.max]] }); }
+    // модели готовятся заранее, по одной за раз, чтобы погружение не дёргалось
+    step() { const s = this.max && this.species.find(q => !q.mesh); if (!s) return false; this.build(s); return true; }
+    draw(cam, ctx) {
+      const { R } = KS; for (const s of this.species) { if (!s.count) continue; if (!s.mesh) this.build(s);
+        R.add('fish', s.mesh, { ...R.lit(cam), ...ctx, uMode: s.mode, uAmp: s.amp }, 'off', 'tw', s.count, s.buf.map(q => q.subarray(0, s.count * 4))); }
+    }
+    free() { for (const s of this.species) if (s.mesh) { s.mesh.free(); s.mesh = null; } }
+  }
+
+  // --- кораллы и водоросли. Высота модели около 1, цвет даёт экземпляр
+  const W = [0.92, 0.92, 0.92], DIMC = [0.5, 0.5, 0.5];
+  const CORAL = [
+    { name: 'олений рог', sway: 0, size: 1.3, make(b, r) { const grow = (p, d, l, w, k) => { const e = V.mad(p, d, l), m = V.mad(V.lerp(p, e, 0.5), r.dir(), l * 0.1); b.tube([p, m, e], [w, w * 0.85, w * 0.7], { col: V.lerp(DIMC, W, 1 - k / 3), seg: 5 }); if (!k) { b.ball(w * 0.95, { at: e, col: W, glow: 0.55, seg: 6, st: 4 }); return; } const n = k > 1 ? 3 : 2; for (let i = 0; i < n; i++) grow(e, V.norm(V.add(V.mad(d, r.dir(), 0.75), [0, 0.28, 0])), l * 0.74, w * 0.72, k - 1); }; for (let i = 0; i < 3; i++) { const a = i * 2.1; grow([0, -0.1, 0], V.norm([Math.cos(a) * 0.6, 1, Math.sin(a) * 0.6]), 0.36, 0.065, 2); } } },
+    { name: 'мозговик', sway: 0, size: 1, make(b, r) { const at = b.p.length; b.ball(0.55, { at: [0, 0.18, 0], scale: [1, 0.78, 1], col: W, seg: 26, st: 16 }); for (let i = at; i < b.p.length; i += 3) { const n = V.norm([b.p[i], b.p[i + 1], b.p[i + 2]]), k = Math.sin(gn(n[0] * 3.2 + 5, n[1] * 3.2, n[2] * 3.2) * 24), q = 1 + 0.055 * k; b.p[i] *= q; b.p[i + 1] *= q; b.p[i + 2] *= q; const c = 0.6 + 0.4 * smooth(-0.7, 0.6, k), j = i / 3 * 4; b.c[j] *= c; b.c[j + 1] *= c; b.c[j + 2] *= c; } } },
+    { name: 'веер', sway: 0.35, size: 1.7, make(b, r) { const rec = (x, y, a, l, w, k) => { const e = [x + Math.sin(a) * l, y + Math.cos(a) * l]; b.tube([[x, y, 0], [e[0], e[1], r.range(-0.03, 0.03)]], [w, w * 0.75], { col: k > 3 ? DIMC : W, glow: k < 2 ? 0.2 : 0, seg: 4 }); if (k) for (const s of [-1, 1]) rec(e[0], e[1], a + s * r.range(0.2, 0.42), l * r.range(0.72, 0.86), w * 0.72, k - 1); }; rec(0, -0.1, 0, 0.27, 0.05, 5); } },
+    { name: 'трубчатая губка', sway: 0, size: 1.2, make(b, r) { for (let i = 0; i < 6; i++) { const a = i * 2.4, l = i ? r.range(0.12, 0.3) : 0, h = r.range(0.45, 1), w = r.range(0.09, 0.15); b.lathe([[w * 0.7, -0.1], [w, h * 0.5], [w * 1.12, h], [w * 0.92, h + 0.02], [w * 0.7, h - 0.12], [0, h * 0.4]], { at: [Math.cos(a) * l, 0, Math.sin(a) * l], dir: [Math.cos(a) * l * 0.8, 1, Math.sin(a) * l * 0.8], col: W, seg: 11 }); b.lathe([[w * 0.85, h - 0.08], [0, h - 0.18]], { at: [Math.cos(a) * l, 0, Math.sin(a) * l], dir: [Math.cos(a) * l * 0.8, 1, Math.sin(a) * l * 0.8], col: W, glow: 0.8, seg: 9 }); } } },
+    { name: 'столовый', sway: 0, size: 1.5, make(b, r) { b.tube([[0, -0.15, 0], [0.03, 0.3, 0], [0, 0.6, 0.02]], [0.13, 0.08, 0.1], { col: DIMC, seg: 8 }); for (let i = 0; i < 3; i++) { const q = 0.72 - i * 0.16, a = i * 2.2, x = i ? Math.cos(a) * 0.28 : 0, z = i ? Math.sin(a) * 0.28 : 0; b.lathe([[0.05, 0], [q * 0.8, 0.05], [q, 0.11], [q * 0.95, 0.14], [q * 0.4, 0.09], [0, 0.1]], { at: [x, 0.6 - i * 0.22, z], dir: [r.range(-0.12, 0.12), 1, r.range(-0.12, 0.12)], col: V.lerp(W, DIMC, i * 0.25), seg: 18 }); for (let j = 0; j < 14; j++) { const c = r.next() * TAU, l = Math.sqrt(r.next()) * q * 0.88; b.ball(0.035, { at: [x + Math.cos(c) * l, 0.72 - i * 0.22, z + Math.sin(c) * l], col: W, glow: 0.3, seg: 5, st: 3 }); } } } },
+    { name: 'актиния', sway: 1, size: 0.75, make(b, r) { b.lathe([[0.26, -0.1], [0.22, 0.2], [0.3, 0.34], [0, 0.32]], { col: DIMC, seg: 14 }); for (let i = 0; i < 34; i++) { const a = i * 2.39996, l = Math.sqrt((i + 1) / 34), x = Math.cos(a), z = Math.sin(a), h = r.range(0.45, 0.65); b.tube([[x * l * 0.26, 0.3, z * l * 0.26], [x * l * 0.4, 0.3 + h * 0.55, z * l * 0.4], [x * l * 0.52, 0.3 + h, z * l * 0.52]], [0.032, 0.028, 0.018], { col: W, seg: 4 }); b.ball(0.036, { at: [x * l * 0.52, 0.3 + h, z * l * 0.52], col: W, glow: 1.1, seg: 5, st: 4 }); } } },
+    { name: 'светоросль', sway: 0.7, size: 1.4, make(b, r) { for (let i = 0; i < 6; i++) { const a = i * 1.9, x = Math.cos(a), z = Math.sin(a), h = r.range(0.6, 1.25), q = r.range(0.12, 0.42); b.tube([[x * 0.05, -0.1, z * 0.05], [x * q * 0.5, h * 0.5, z * q * 0.5], [x * q, h, z * q]], [0.022, 0.017, 0.013], { col: DIMC, seg: 4 }); b.lathe([[0, -0.03], [0.08, 0.04], [0.085, 0.12], [0.04, 0.2], [0, 0.22]], { at: [x * q, h, z * q], col: W, glow: 1.5, seg: 9 }); } } },
+    { name: 'спираль', sway: 0.25, size: 1.4, make(b, r) { for (let j = 0; j < 2; j++) { const p = [], q = [], s = j ? 0.62 : 1; for (let i = 0; i <= 34; i++) { const k = i / 34, a = k * 15 + j * 2; p.push([Math.cos(a) * 0.3 * (1 - k * 0.6) * s + j * 0.42, k * 1.15 * s - 0.08, Math.sin(a) * 0.3 * (1 - k * 0.6) * s]); q.push(0.055 * (1 - k * 0.72) * s); } b.tube(p, q, { col: W, glow: 0.12, seg: 6 }); } } },
+    { name: 'ламинария', sway: 1.5, size: 1, tall: true, make(b, r) { for (let j = 0; j < 3; j++) { const a = j * 2.1, x = Math.cos(a) * 0.09, z = Math.sin(a) * 0.09, h = [1, 0.8, 0.62][j], P = k => [x * (1 + k), h * k - 0.03, z * (1 + k)]; b.tube([0, 0.25, 0.5, 0.75, 1].map(P), [0.012, 0.01, 0.009, 0.007, 0.004], { col: DIMC, seg: 4 }); for (let i = 1; i < 11; i++) { const k = i / 11, c = i * 2.4 + j, p = P(k), l = 0.19 * (1.15 - k * 0.5), dx = Math.cos(c), dz = Math.sin(c), e = [p[0] + dx * l, p[1] + 0.07, p[2] + dz * l], m = V.lerp(p, e, 0.45), s = [-dz * 0.03, 0, dx * 0.03]; for (const t of [[p, V.add(m, s), e], [p, V.sub(m, s), e]]) for (const v of t) { b.p.push(...v); b.n.push(dx * 0.3, 0.9, dz * 0.3); b.c.push(...W, 0); } b.ball(0.012, { at: p, col: W, glow: 0.25, seg: 4, st: 3 }); } } } },
+    { name: 'морская трава', sway: 1.1, size: 0.6, grass: true, make(b, r) { for (let i = 0; i < 13; i++) { const a = i * 2.4, l = Math.sqrt(i / 13) * 0.5, x = Math.cos(a) * l, z = Math.sin(a) * l, h = r.range(0.55, 1.1), c = a * 1.7, w = 0.035, sx = Math.cos(c) * w, sz = Math.sin(c) * w, P = [[x - sx, -0.05, z - sz], [x + sx, -0.05, z + sz], [x * 1.2 + sx * 0.8, h * 0.6, z * 1.2 + sz * 0.8], [x * 1.2 - sx * 0.8, h * 0.6, z * 1.2 - sz * 0.8], [x * 1.5, h, z * 1.5]]; for (const k of [0, 1, 2, 0, 2, 3, 3, 2, 4]) { b.p.push(...P[k]); b.n.push(x * 0.4, 0.9, z * 0.4); const q = 0.45 + 0.6 * P[k][1] / h; b.c.push(q, q, q, 0); } } } },
+    { name: 'камень', sway: 0, size: 1.5, rock: true, make(b, r) { for (let i = 0; i < 3; i++) b.lathe([[0, -0.5], [0.5, -0.3], [0.62, 0.1], [0.4, 0.45], [0, 0.55]].map(p => [p[0] * r.range(0.7, 1.2), p[1] * r.range(0.8, 1.2)]), { at: [i * r.range(-0.4, 0.4), 0, i * r.range(-0.4, 0.4)], dir: [r.range(-0.4, 0.4), 1, r.range(-0.4, 0.4)], scale: V.mul([1, 1, 1], i ? 0.6 : 1), col: W, seg: 7, flat: true }); } }
+  ];
+  const FAR = 40, POINTS = 90000, CAP = 700;
+  class Reef {
+    constructor(seed, srf, env, life) {
+      this.seed = seed; this.env = env; this.life = life; const r = new Rng(hash(seed, 33)), hue = r.next(); this.at = null;
+      this.pal = [hsl(hue, 0.85, 0.6), hsl(hue + r.range(0.25, 0.45), 0.85, 0.58), hsl(hue + r.range(0.55, 0.75), 0.8, 0.62), hsl(0.95 + r.range(-0.06, 0.09), 0.85, 0.62)]; this.rock = V.lerp(srf.rockB, srf.rockA, 0.4); this.weed = V.lerp(srf.vegA, hsl(0.2 + r.range(-0.08, 0.12), 0.7, 0.42), 0.6);
+      const pool = CORAL.filter(c => !c.tall && !c.rock && !c.grass); while (pool.length > [0, 4, 6, 8][life]) pool.splice(r.int(pool.length), 1);
+      this.kinds = [...(life ? [...pool, CORAL.find(c => c.tall), CORAL.find(c => c.grass)] : []), CORAL.find(c => c.rock)].map(c => ({ c, n: 0, buf: [0, 1, 2].map(() => new Float32Array(CAP * 4)), out: [0, 1, 2].map(() => new Float32Array(CAP * 4)), mesh: null, next: [0, 1, 2].map(() => new Float32Array(CAP * 4)), m: 0 }));
+    }
+    // Пересобрать список вокруг камеры. Точки — золотая спираль по сфере, поэтому швов и повторов нет
+    // Новый список собирается порциями в запасные массивы, а потом они меняются местами с рабочими
+    refresh(d, stamp, now) {
+      if (this.stamp !== stamp) { this.at = this.job = null; this.stamp = stamp; }
+      if (!this.job) { if (this.at && V.dist(this.at, d) * this.env.R < 5) return; this.job = this.gather(d); this.goal = d; }
+      const end = performance.now() + 1.2; while (!this.job.next().done) if (!now && performance.now() > end) return;
+      this.job = null; this.at = this.goal; for (const k of this.kinds) { [k.buf, k.next] = [k.next, k.buf]; k.n = k.m; }
+    }
+    *gather(d) {
+      const { env } = this, R = env.R; for (const k of this.kinds) k.m = 0; const sea = env.sea(); if (!sea) return;
+      const lawn = this.kinds.find(k => k.c.grass), live = this.kinds.filter(k => !k.c.rock && !k.c.tall && !k.c.grass), tall = this.kinds.find(k => k.c.tall), rock = this.kinds.find(k => k.c.rock), n = POINTS, lim = (FAR + 6) / R, l2 = lim * lim, i0 = clamp(Math.floor((1 - d[1] - lim) * n / 2), 0, n), i1 = clamp(Math.ceil((1 - d[1] + lim) * n / 2), 0, n), S = (this.seed & 0xffff) + 9001;
+      for (let id = i0; id < i1; id++) {
+        if (!(id & 127)) yield; const y = 1 - (id + 0.5) * 2 / n, a = (Math.imul(id, 2654435769 | 0) >>> 0) * TAU / 4294967296, q = Math.sqrt(1 - y * y), x = Math.cos(a) * q, z = Math.sin(a) * q, dx = x - d[0], dy = y - d[1], dz = z - d[2]; if (dx * dx + dy * dy + dz * dz > l2) continue;
+        const h = hv(id, S), j = 1.7 / R, p = V.norm([x + (h[0] - 0.5) * j, y + (h[1] - 0.5) * j, z + (h[2] - 0.5) * j]), zone = gn(p[0] * 11 + 3, p[1] * 11, p[2] * 11), g = env.ground(p), dep = sea - g; if (dep < 0.7) continue;
+        const h2 = hv(id, S + 1); let k = null, sc = 1, col;
+        if (h2[0] < 0.07) { k = rock; sc = 0.3 + h2[1] * h2[1] * 1.3; col = V.mul(this.rock, 0.7 + h2[2] * 0.5); }
+        else if (!live.length) continue;
+        else if (tall && gn(p[0] * 17, p[1] * 17 + 8, p[2] * 17) > 0.16 && dep > 1.8) { if (h2[0] < 0.42) continue; k = tall; sc = Math.min(dep * (0.55 + 0.35 * h2[1]), 5.5); col = V.mul(this.weed, 0.7 + 0.6 * h2[2]); }
+        else { if (h2[0] > 0.66 + zone * 1.6) { if (gn(p[0] * 23, p[1] * 23, p[2] * 23 + 4) < -0.12) continue; k = lawn; sc = 0.45 + h2[1] * 0.6; col = V.mul(this.weed, 0.8 + 0.7 * h2[2]); } else { k = live[Math.floor(clamp(zone * 1.6 + 0.5 + (h2[1] - 0.5) * 0.7, 0, 0.999) * live.length)]; sc = (0.55 + h2[2] * h2[2] * 1.35) * k.c.size; sc = Math.min(sc, dep * 0.6); col = V.mul(this.pal[Math.floor(h[2] * 3.999)], 0.75 + 0.5 * h2[1]); } }
+        if (k.m >= CAP) continue; const o = k.m++ * 4; k.next[0].set([p[0] * g, p[1] * g, p[2] * g, sc], o); k.next[1].set([h[0] * TAU, h[1], (h2[1] - 0.5) * 0.35, (h2[2] - 0.5) * 0.35], o); k.next[2].set([col[0], col[1], col[2], 0], o);
+      }
+    }
+    build(k) { const b = new Builder(); k.c.make(b, new Rng(hash(this.seed, 800 + CORAL.indexOf(k.c)))); k.mesh = KS.G.mesh(b.attrs(), null, { inst: [['iP', 4, CAP], ['iS', 4, CAP], ['iT', 4, CAP]] }); }
+    step() { const k = this.kinds.find(q => !q.mesh); if (!k) return false; this.build(k); return true; }
+    draw(cam, ctx, dir) {
+      const { R } = KS, e = cam.eye, F = cam.fwd; this.refresh(dir, ctx.stamp, !this.at);
+      for (const k of this.kinds) {
+        if (!k.n) continue; let n = 0; for (let i = 0; i < k.n; i++) { const o = i * 4, x = k.buf[0][o] - e[0], y = k.buf[0][o + 1] - e[1], z = k.buf[0][o + 2] - e[2], f = x * F[0] + y * F[1] + z * F[2], q = x * x + y * y + z * z; if (q > FAR * FAR || f < -3 - k.buf[0][o + 3] || q > 90 && f * f < q * 0.3) continue; for (let b = 0; b < 3; b++) for (let c = 0; c < 4; c++) k.out[b][n * 4 + c] = k.buf[b][o + c]; k.out[2][n * 4 + 3] = 1 - smooth(FAR * 0.8, FAR, Math.sqrt(q)); n++; }
+        if (!n) continue; if (!k.mesh) this.build(k);
+        R.add('coral', k.mesh, { ...R.lit(cam), ...ctx, uSway: k.c.sway, uTall: k.c.tall ? 1 : 0 }, 'off', 'tw', n, k.out.map(q => q.subarray(0, n * 4)));
+      }
+    }
+    free() { for (const k of this.kinds) if (k.mesh) { k.mesh.free(); k.mesh = null; } }
+  }
+  KS.O = { FISH, SKY, CORAL, Shoals, Reef, shoalSpecies };
+})(typeof window !== 'undefined' ? window : globalThis);
