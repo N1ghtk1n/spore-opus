@@ -152,6 +152,12 @@
       if (!b) return toast('Здесь больше нечего собирать'); L.goal = { dir: b.dir, it: b }; toast(b.kind === 'crystal' ? `Летим к кристаллу: ${U.CRYSTALS[p.e.body.crystal].name}` : b.kind === 'pod' ? 'Летим к стручку' : 'Летим к первозерну');
     }
   }
+  // T: к ближайшему поселению. Если ты уже над ним — к следующему
+  function keyT() {
+    const L = g.pl, p = stream.planet; if (g.level !== 'planet') return; if (!p.civ) return toast('На этой планете никто не построил ни дома'); if (inSea()) return surface(keyT); if (L.mode !== 'fly') return toast('Сначала взлети: F'); if (g.beamOn) return;
+    let b = null, bd = 1e9; for (const t of p.civ.towns) { const d = V.dist(t.c, L.dir) * p.R; if (d > t.T + 12 && d < bd) { bd = d; b = t; } } if (!b) return toast('Ты уже на месте');
+    g.out = false; g.dive = null; L.goal = { dir: V.norm(V.mad(b.c, V.tangent(V.sub(L.dir, b.c), b.c), (b.T + 7) / p.R)), town: b }; toast(['Летим к стоянке племени', 'Летим к городу', 'Летим к фабричному городу', 'Летим к большому городу'][b.era] + `: ${p.civ.n.people}`);
+  }
   function keyF() {
     if (inSea()) return toast('Под водой не выйти. Сначала всплыви: V');
     g.out = false;
@@ -356,7 +362,7 @@
   function attitude(f, ref, roll) { let r = V.cross(ref, f); r = V.len(r) < 0.05 ? V.anyTangent(f) : V.norm(r); const u = V.cross(f, r); return roll ? V.norm(V.add(V.mul(u, Math.cos(roll)), V.mul(r, Math.sin(roll)))) : u; }
   const turn = (a, b, k) => { const v = V.lerp(a, b, k); return V.len(v) < 0.05 ? b : V.norm(v); };
   function drawShip(pos, fwd, up, size, sun, sky3, atm, flat, beam, upV) {
-    const sh = { mesh: craft.mesh, pos, up, fwd, size, beam: beam || 0, upV: upV || up }; R.ship(cam, sh, sun, sky3, atm, flat);
+    const sh = { mesh: craft.mesh, pos, up, fwd, size, beam: beam || 0, upV: upV || up }; R.ship(cam, sh, sun, sky3, atm, flat); g.again = () => R.ship(cam, { ...sh, beam: 0 }, sun, sky3, atm, flat);
     const m = R.shipMatrix(sh), at = q => [0, 1, 2].map(k => m[k] * q[0] + m[4 + k] * q[1] + m[8 + k] * q[2] + m[12 + k]), to = q => V.norm([0, 1, 2].map(k => m[k] * q[0] + m[4 + k] * q[1] + m[8 + k] * q[2]));
     // двигатели тихо светятся, пока корабль не стоит на земле
     const rest = g.level === 'planet' && g.pl.mode === 'foot' && !g.pl.call, power = rest ? 0 : Math.max(0.12, g.thrust), jets = craft.m.nozzles.map(n => ({ p: at(n.p), d: to(n.d), r: n.r, ion: n.ion }));
@@ -443,7 +449,8 @@
     const Rp = p.R, f = L.cf, r = V.cross(f, L.dir), y = inY(), x = inX(), lift = inZ(); let w = V.add(V.mul(f, y), V.mul(r, x)); const l = V.len(w); if (l > 1) w = V.mul(w, 1 / l);
     if (l || lift) { L.goal = null; if (g.out) { g.out = false; L.cdT = back(L); L.hT = Math.min(L.hT, L.h); L.cpT = 0.42; } }
     let boost = fast() ? 2.4 : 1;
-    if (L.goal) { const d = V.sub(L.goal.dir, L.dir), q = V.len(d) * Rp; if (q < 1.2 || L.goal.it && !alive(L.goal.it)) { L.goal = null; } else { w = V.mul(V.tangent(d, L.dir), clamp(q / 9, 0.12, 1)); boost = 2.4; L.hT = lerp(L.hT, clamp(q * 0.4, 4.5, 14), dt * 2); } }
+    if (L.goal) { const d = V.sub(L.goal.dir, L.dir), q = V.len(d) * Rp; const T = L.goal.town, c = T && V.tangent(V.sub(T.c, L.dir), L.dir); if (q < 1.2 && (!T || g.mouse.down || V.dot(L.cf, c) > 0.98) || L.goal.it && !alive(L.goal.it)) { L.goal = null; if (T) { L.hT = 7; L.cdT = back(L); } } else { w = V.mul(V.tangent(d, L.dir), clamp(q / 9, 0.12, 1)); boost = 2.4; L.hT = lerp(L.hT, T ? clamp(q * 0.3, 7, 30) : clamp(q * 0.4, 4.5, 14), Math.min(1, dt * 2));
+      if (T) { L.cdT = back(L); if (!g.mouse.down) L.cf = V.tangent(turn(L.cf, c, 1 - Math.exp(-dt * 1.8)), L.dir); } } } // к городу корабль подлетает лицом
     L.hT = clamp(L.hT + lift * dt * (3 + L.hT * 0.9) * (fast() ? 1.8 : 1), 1.8, Rp * 1.15);
     L.h = lerp(L.h, L.hT, 1 - Math.exp(-dt * 3));
     const speed = lerp(11, 78, smooth(3, Rp * 0.8, L.h)) * boost * craft.speed * (g.beamOn && L.target ? 0.3 : 1);
@@ -516,15 +523,15 @@
   // Звери: поза и матрица для каждого видимого
   const bones = new Float32Array(C.RULE.bones * 12);
   function drawFauna(p, sky3, atm, sunk) {
-    if (!p.fauna) return; const eye = cam.eye, shades = []; p.seen = [];
+    if (!p.fauna) return; const eye = cam.eye, shades = [], hz = R.horizon(V.len(eye), p.R); p.seen = [];
     for (const a of p.fauna.animals) {
-      const k = p.kinds.find(q => q.s === a.s); if (!k || !k.hi) continue; const gr = p.ground(a.dir), pos = V.mul(a.dir, gr), to = V.sub(pos, eye), d = V.len(to), s = UM * a.size; if (d > 150 || V.dot(to, cam.fwd) < -1.5) continue; a.wp = pos; a.far = d;
-      if (V.dot(a.dir, eye) < p.R * 0.94) continue; // за горизонтом
+      const k = p.kinds.find(q => q.s === a.s); if (!k || !k.hi) continue; const gr = p.ground(a.dir), pos = V.mul(a.dir, gr), to = V.sub(pos, eye), d = V.len(to), s = UM * a.size * (1 - smooth(125, 170, d)); if (d > 169 || V.dot(to, cam.fwd) < -1.5) continue; a.wp = pos; a.far = d;
+      if (V.dot(a.dir, eye) < hz) continue; // за горизонтом
       const up = d < 40 ? V.norm(V.lerp(a.dir, p.normal(a.dir), 0.45)) : a.dir, fw = V.tangent(a.fwd, up), rt = V.cross(up, fw), near = d < 13;
       const o = C.pose(k.sk, { phase: a.phase, gait: a.gait, run: a.run, yaw: a.yaw, pitch: a.pitch, graze: a.graze, bite: a.bite, dead: a.dead, t: g.t + a.q % 97, ground: near ? (x, z) => { const q = V.add(pos, V.add(V.mul(rt, x * s), V.mul(fw, z * s))), l = V.len(q), n = V.mul(q, 1 / l); return (p.ground(n) - V.dot(q, n)) / s; } : undefined }, bones);
-      R.creature(cam, d < 26 ? k.hi : k.lo, o, R.shipMatrix({ up, fwd: fw, pos, size: s }), a.dir, L0(), sky3, atm); shades.push([pos, up, fw, k, s]); p.seen.push(a);
+      R.creature(cam, d < 26 ? k.hi : k.lo, o, R.shipMatrix({ up, fwd: fw, pos, size: s }), a.dir, L0(), sky3, atm); shades.push([pos, up, fw, k, s, d]); p.seen.push(a);
     }
-    for (const [pos, up, fw, k, s] of shades) if (V.dist(pos, eye) < 60) R.blob(cam, V.mad(pos, up, 0.035), up, fw, Math.max(0.35, k.sk.box[1][0] * 1.1) * s, k.s.st.length * 0.55 * s, 0.42);
+    for (const [pos, up, fw, k, s, d] of shades) if (d < 70) R.blob(cam, V.mad(pos, up, 0.035), up, fw, Math.max(0.35, k.sk.box[1][0] * 1.1) * s, k.s.st.length * 0.55 * s, 0.42 * (1 - smooth(45, 70, d)));
   }
   const L0 = () => g.pl.sun;
   // упряжные и верховые звери: те же сетки, что у диких
@@ -586,12 +593,12 @@
     const c = R.climate(b, s, p.e.lo.srf), sea = c.uWet > 0.3 ? c.uSea : -9, sky3 = V.mul(c.uSky, 1), model = [0, 0, 0, Rp], nodes = R.selectNodes(cam, Rp), sd = V.norm(pos);
     // rc — расстояние до центра в радиусах; kd — доля подробностей: выше 2,7 радиуса планета рисуется так же, как в системе
     const rc = V.len(eye) / Rp, kd = 1 - smooth(1.6, 2.7, rc), ps = place()[g.body], Q = spinOf(e, ps), ks = b.radius / Rp, camS = R.outer(cam, Q, ks, ps), hot = M3.tv(Q, V.mul(ps, -1 / ks)), col1 = stream.sys.cls.col;
-    const o = { t: g.t, nodes, detail: kd, full: true, inside: rc < 1.6, surf: 1 - kd, Q, ship: kd > 0.01 ? [...sd, (1.25 + Math.max(0, V.len(pos) - gnd(p, sd)) * 0.04) / Rp * kd] : null, focus: at0, clear: foot ? 0 : L.cd * 1.05 * kd };
+    const o = { t: g.t, nodes, detail: kd, full: true, inside: rc < 1.6, surf: 1 - kd, Q, ship: kd > 0.01 ? [...sd, (1.25 + Math.max(0, V.len(pos) - gnd(p, sd)) * 0.04) / Rp * kd] : null, focus: pos, clear: foot ? 0 : Math.max(SHIP, shipSize(pos) * smooth(30, 90, V.dist(pos, eye))) * kd };
     const life = { uSun: L.sun, uSky: c.uSky, uAtm: s.atm, uTime: g.t, stamp: p.map };
     if (under) { // мир под водой: свой свет, своя даль; неба, облаков и леса отсюда не видно
       const day = smooth(-0.15, 0.3, V.dot(sd, L.sun)), beam = V.norm(V.mad(V.mad(nose, sd, L.pitch || 0), sd, -0.3)), wl = { ...life, uSky: V.lerp(c.uSky, gfx.srf.water, 0.5), uAtm: 0.6 };
       R.begin(); R.haze(Rp, 1 + c.uSea * R.AMP, 1); R.dive(gfx.srf.water, g.t, [...V.mad(pos, nose, 0.8), 0.25 + 0.75 * (1 - day * Math.exp(-(p.sea_ - V.len(eye)) * 0.12))], beam);
-      R.deep(cam, L.sun); R.drawPlanetOpaque(e, gfx, cam, model, L.sun, o); if (p.reef) p.reef.draw(cam, wl, V.norm(eye)); if (p.fish) { p.fish.update(g.t, eye, pos); p.fish.draw(cam, wl); }
+      R.deep(cam, L.sun); R.drawPlanetOpaque(e, gfx, cam, model, L.sun, o); if (p.reef) p.reef.draw(cam, wl, V.norm(eye)); if (p.fish) { p.fish.update(g.t, eye, pos, cam.fwd); p.fish.draw(cam, wl); }
       drawShip(pos, nose, up, SHIP, L.sun, wl.uSky, 0.6, false, 0, sd); R.drawPlanetSea(e, gfx, cam, model, L.sun, { ...o, ship: null }); R.shafts(cam, L.sun);
       const ctx = { uTime: g.t % 3000, uR: Rp, uAmp: R.AMP, uSeaR: p.sea_, uHeight: gfx.height.tex }; R.motes(cam, 0, [0.55, 0.85, 0.9], 0.1 + 0.3 * day, 0.028, 15, ctx); if (s.life > 0) R.motes(cam, 0, gfx.srf.flower, 0.5 * (1.15 - day), 0.045, 27, ctx);
       foam.draw(cam, dt, p.sea_, g.t, 0.35 + 0.65 * day); g.nearSite = false; return;
@@ -609,9 +616,9 @@
       }
       s.postV = lerp(s.postV === undefined ? (s.post ? 1 : 0) : s.postV, s.post ? 1 : 0, 1 - Math.exp(-dt * 1.5)); pr.post.set(0, srf.siteDir, 0, [1, 1, 1], 1, s.postV * 1.1 * kd, 0.6, 0);
       for (const q in pr) pr[q].draw(cam, ctx);
-      p.grove.draw(cam, ctx, kd); if (V.len(eye) - gnd(p, V.norm(eye)) < 9) R.cover(cam, V.norm(eye), ctx, srf, b.seed, p.civ && p.civ.near(V.norm(eye))[1] < p.civ.n.size + 40 ? d => p.civ.paved(d) : null);
-      drawFauna(p, sky3, s.atm); if (p.folk) p.folk.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_ }, { t: g.t, dt, sun: L.sun, sky: sky3, atm: s.atm, pull: kd, beast: (q, a) => drawBeast(p, sky3, s.atm, q, a) }); const eh = V.len(eye) - gnd(p, V.norm(eye));
-      if (p.birds && eh < 60) { p.birds.update(g.t, eye, foot ? null : pos); p.birds.draw(cam, life); }
+      p.grove.draw(cam, ctx, kd); const eh0 = V.len(eye) - gnd(p, V.norm(eye)); if (eh0 < 24) R.cover(cam, V.norm(eye), ctx, srf, b.seed, p.civ && p.civ.ready && p.civ.near(V.norm(eye))[1] < p.civ.n.size + 40 ? d => p.civ.paved(d) : null, eh0);
+      drawFauna(p, sky3, s.atm); if (p.folk) p.folk.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_ }, { t: g.t, dt, sun: L.sun, sky: sky3, atm: s.atm, pull: kd, beast: (q, a) => drawBeast(p, sky3, s.atm, q, a) });
+      if (p.birds) { p.birds.update(g.t, eye, foot ? null : pos, cam.fwd); p.birds.draw(cam, life); }
     }
     const hAbove = V.len(pos) - gnd(p, sd); if (!b.gas && hAbove < 14) R.blob(cam, V.mad(V.mul(sd, gnd(p, sd)), sd, 0.05), sd, nose, 1.15, 1.25, 0.4 * (1 - hAbove / 14));
     const S = glide(pos, up, nose, [0, 0, 0], dt); drawShip(S[0], S[2], S[1], Math.max(SHIP, shipSize(S[0]) * smooth(30, 90, V.dist(S[0], eye))), L.sun, sky3, s.atm, false, on ? hAbove + 0.5 : 0, sd);
@@ -622,11 +629,12 @@
       if (L.flash > 0) R.glow(cam, V.mad(fp, foot.dir, pilot.tall), 2 + (1 - L.flash) * 14, V.mul([1, 0.95, 0.75], L.flash), 1, false);
     }
     R.drawPlanetSea(e, gfx, cam, model, L.sun, o); if (p.folk && kd > 0.01) p.folk.after(); R.drawPlanetAir(e, gfx, cam, model, L.sun, o);
+    if (!foot && !b.gas && rc > 1.1 && kd > 0) g.again(); // облако рисуется целым столбом: то, что позади корабля, ложилось и на него
     if (kd > 0.5 && !b.gas) {
       foam.draw(cam, dt, p.sea_, g.t, 0.3 + 0.7 * smooth(-0.15, 0.3, V.dot(sd, L.sun))); const night = 1 - smooth(-0.2, 0.08, V.dot(sd, L.sun));
-      if (s.life > 0 && night > 0.02 && V.len(eye) - gnd(p, V.norm(eye)) < 16) R.motes(cam, 1, gfx.srf.flower, night * 1.3, 0.055, 30, { uTime: g.t % 3000, uR: Rp, uAmp: R.AMP, uSeaR: p.sea_, uHeight: gfx.height.tex }); // светляки
+      if (s.life > 0 && night > 0.02 && V.len(eye) - gnd(p, V.norm(eye)) < 20) R.motes(cam, 1, gfx.srf.flower, night * 1.3 * (1 - smooth(9, 20, V.len(eye) - gnd(p, V.norm(eye)))), 0.055, 30, { uTime: g.t % 3000, uR: Rp, uAmp: R.AMP, uSeaR: p.sea_, uHeight: gfx.height.tex }); // светляки
     }
-    if (p.vents && gfx.ready && kd > 0.15 && s.temp > U.HOT) for (const v of p.vents) { const q = V.mul(v.dir, p.ground(v.dir) + 0.05), d = V.dist(q, eye); if (V.dot(v.dir, eye) < p.R * 0.8 || d > (v.kind === 'volcano' ? 420 : 110) || v.kind === 'geyser' && p.sea_ && V.len(q) < p.sea_) continue; R.erupt(cam, v, q, g.t); }
+    if (p.vents && gfx.ready && kd > 0.15 && s.temp > U.HOT) for (const v of p.vents) { const q = V.mul(v.dir, p.ground(v.dir) + 0.05), d = V.dist(q, eye), lim = v.kind === 'volcano' ? 480 : 190; if (V.dot(v.dir, eye) < p.R * 0.8 || d > lim || v.kind === 'geyser' && p.sea_ && V.len(q) < p.sea_) continue; R.erupt(cam, v, q, g.t, 1 - smooth(lim * 0.7, lim, d)); }
     g.nearSite = !b.gas && V.dist(gfx.srf.siteDir, me) * Rp < (foot ? 3 : 9);
     const cd = canDive(); if (cd !== g.canDive) { g.canDive = cd; UI.level(); }
     if (g.out && L.mode === 'fly' && rc > 3) leavePlanet();
@@ -655,7 +663,7 @@
       if (e.repeat) return; g.keys[e.code] = true; KS.A.start(); const k = e.code;
       if (k === 'Escape') up(); else if (k === 'Enter' && e.target.tagName !== 'BUTTON') { if (g.sel >= 0) launch(); else if (g.level !== 'planet') down(); }
       else if (g.level === 'galaxy' && /^(Key[WASDQE]|Arrow)/.test(k)) toast('Между звёздами летают только от звезды к звезде: нажми на звезду, затем ещё раз');
-      else if (k === 'KeyR') keyR(); else if (k === 'KeyF') keyF(); else if (k === 'KeyG') keyG(); else if (k === 'KeyX') flash(); else if (k === 'KeyV') keyV();
+      else if (k === 'KeyR') keyR(); else if (k === 'KeyF') keyF(); else if (k === 'KeyG') keyG(); else if (k === 'KeyX') flash(); else if (k === 'KeyV') keyV(); else if (k === 'KeyT') keyT();
       else if (k === 'KeyB') openShip(); else if (k === 'KeyN') openBeast(); else if (k === 'KeyM') UI.toggleMem(); else if (k === 'KeyU') UI.openShop(); else if (k === 'KeyH') UI.help();
       else if (k === 'KeyE' && onFoot()) useNear(); else if (k === 'Space' && onFoot()) g.pl.foot.jump = true;
       else if (k === 'Space' && g.level === 'planet' && !g.pl.target && g.nearSite && cur().live.post) harvest();
@@ -704,7 +712,7 @@
   function visit(star, body) { if (stream.sys) stream.collapseSystem(g.t); g.star = star; g.body = body; g.gp = starP(star); stream.expandSystem(star, g.t); cam = null; g.blend = g.glide = g.jump = g.travel = null; enterPlanet(); }
   const loop = now => { frame(now); requestAnimationFrame(loop); };
 
-  KS.game = { g, frame, visit, up, down, zoom, nudge, select, launch, flyTo, tool, harvest, buy, reset, save, screen, range, maxEnergy, holdCap, jumpCost, grainCount, nextGrain, canPay, starP, cur, alive, onFoot, keyR, keyF, keyG, land, board, flash, keyV, inSea, canDive, useNear, findSpot, openShip, openBeast, canRelease, UM, TOOLS, DRIVE, BATTERY, HOLD, POST,
+  KS.game = { g, frame, visit, up, down, zoom, nudge, select, launch, flyTo, tool, harvest, buy, reset, save, screen, range, maxEnergy, holdCap, jumpCost, grainCount, nextGrain, canPay, starP, cur, alive, onFoot, keyR, keyF, keyG, keyT, land, board, flash, keyV, inSea, canDive, useNear, findSpot, openShip, openBeast, canRelease, UM, TOOLS, DRIVE, BATTERY, HOLD, POST,
     get stream() { return stream; }, get store() { return store; }, get cam() { return cam; }, get canvas() { return canvas; }, get pilot() { return pilot; }, get craft() { return craft; } };
 
   addEventListener('DOMContentLoaded', () => {
@@ -715,7 +723,9 @@
     stream = new KS.Stream(store, g.designs); stream.expandSystem(g.star, g.t); R.resize(canvas); UI.init(); KS.E.init(); input();
     if (g.body >= stream.bodies.length) g.body = 0;
     if (cur()) enterPlanet(); else { stream.collapseSystem(g.t); go('galaxy'); }
-    if (!had) UI.help();
+    // Адрес вида #звезда:тело открывает планету для просмотра. Сохранение игрока при этом не меняется
+    const q = /^#(\d+):(\d+)$/.exec(location.hash); addEventListener('hashchange', () => location.reload());
+    if (q && +q[1] < U.STARS && U.system(+q[1]).bodies[+q[2]]) { save(); g.noSave = true; visit(+q[1], +q[2]); toast('Просмотр по ссылке: полёт отсюда не сохраняется', 'gold'); } else if (!had) UI.help();
     requestAnimationFrame(loop);
   });
 })();

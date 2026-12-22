@@ -178,13 +178,14 @@
     // облака после воздуха: дымку перед собой они учитывают сами
     if (!e.body.gas && gfx.ready && c.uAtm > 0.1) {
       // снаружи луч входит через верх слоя, с земли — через низ, внутри слоя нужны обе сферы
-      const r = V.dist(cam.eye, model) / model[3], tops = r > CHI ? [1] : r < CLO ? [0] : [0, 1], fine = o.detail || 0;
+      const r = V.dist(cam.eye, model) / model[3], tops = r > CHI ? [1] : r < CLO ? [] : [0, 1], fine = o.detail || 0;
       const look = { uVP: cam.vp, uModel: model, uCam: cam.eye, uSun: sun, uTime: o.t, ...c, uAmp: 1, uLo: CLO, uHi: CHI, uSteps: Math.round(lerp(9, 22, fine)), uDetail: fine, uWeather: gfx.weather.tex, uAir: air, uFocus: o.focus, uClear: o.clear };
-      if (r < CLO && cur === front) { // корабль под облаками
+      if (cur === front && r < 1.55) { // облака за просветом: снизу это всё небо, сверху — только даль у горизонта
         const w = Math.max(1, view.w >> 1), h = Math.max(1, view.h >> 1); if (!cloudT || cloudT.width !== w || cloudT.height !== h) { if (cloudT) cloudT.dispose(); cloudT = G.target(w, h, false); }
-        side.begin(); side.add(P.cloudlow, G.tri, { ...look, uTop: 0, uRayX: cam.uRayX, uRayY: cam.uRayY, uRayZ: cam.uRayZ }, 'off', ''); side.render(cloudT, 0, [0, 0, 0], 0);
+        side.begin(); side.add(P.cloudlow, G.tri, { ...look, uTop: 2, uRayX: cam.uRayX, uRayY: cam.uRayY, uRayZ: cam.uRayZ }, 'off', ''); side.render(cloudT, 0, [0, 0, 0], 0);
         cur.add(P.sheet, G.tri, { uTex: cloudT.texture }, 'pre', 't');
-      } else for (const top of tops) planet(P.clouds, { ...look, uLevel: (top ? CHI : CLO) - 1, uTop: top }, {}, 'alpha', 't');
+      }
+      for (const top of tops) planet(P.clouds, { ...look, uLevel: (top ? CHI : CLO) - 1, uTop: top }, {}, 'alpha', 't');
     }
   }
 
@@ -227,20 +228,26 @@
     cur.add(P.skin, mesh, { uVP: cam.vp, uM: mat, uB: bones, uUpV: up, uSun: sun, uSky: sky3, uCam: cam.eye, uAtm: atm, uGlow: 0, uFlat: flat ? 1 : 0, uShade: 0, uAir: air, uTintBad: [0, 0, 0], uDye: dye, uTone: tone }, 'off', SOLID);
   }
   function blob(cam, pos, n, f, sx, sz, al) { cur.add(P.blob, G.quad, { uVP: cam.vp, uC: pos, uN: n, uF: f, uS: [sx, sz], uAl: al }, 'alpha', 't'); }
-  function erupt(cam, v, pos, t) {
+  function erupt(cam, v, pos, t, size) {
     const base = { uVP: cam.vp, uO: pos, uUpD: v.dir, uRight: cam.right, uUp: cam.up, uTime: t % 5000, uPhase: v.phase + Math.floor(t / 5000) * 5000 % v.period, uPeriod: v.period, uSh: [1, 2, 3].map(k => KS.hash01(v.seed, k)) };
-    const burst = (kind, scale, n, blend) => cur.add(P.erupt, sparks, { ...base, uKind: kind, uScale: scale }, blend, 't', n, sparks.h.map(a => a.subarray(0, n * 3)));
+    const burst = (kind, scale, n, blend) => cur.add(P.erupt, sparks, { ...base, uKind: kind, uScale: scale * size }, blend, 't', n, sparks.h.map(a => a.subarray(0, n * 3)));
     if (v.kind === 'volcano') { burst(1, 3.1, 80, 'alpha'); burst(0, 2.6, 190, 'add'); } else burst(2, 1, 130, 'add');
   }
+  // Порог горизонта: направление d видно, если dot(d, глаз) не меньше. Цель сама стоит на возвышенности, поэтому видна из-за изгиба планеты раньше ровного места
+  const horizon = (el, Rp) => Math.cos(Math.min(3, Math.acos(Math.min(1, Rp * 0.975 / el)) + 0.4)) * el;
   // Трава и камни: только клетки перед камерой, ближе предела видимости
-  function cover(cam, d, ctx, srf, seed, bare) {
+  function cover(cam, d, ctx, srf, seed, bare, eh) { // bare(направление) — где травы нет; eh — высота камеры над землёй
+    let left = 900; // мощёные клетки помним: проверка дорогая, а за кадр новых немного
     const [f, s, t] = faceUV(d), e = cam.eye, Rg = V.len(e), hs = f + (seed & 0xffff);
     for (const L of COVER) {
       if (!L.stone && ctx.uLife < 0.05) continue; const cells = Math.round(2 * ctx.uR / L.cell), ci = Math.floor((s * 0.5 + 0.5) * cells), cj = Math.floor((t * 0.5 + 0.5) * cells), at = (i, j) => V.mul(FACE(f, (i + 0.5) / cells * 2 - 1, (j + 0.5) / cells * 2 - 1), Rg);
-      const o = V.sub(at(ci, cj), e), du = V.sub(at(ci + 1, cj), at(ci, cj)), dv = V.sub(at(ci, cj + 1), at(ci, cj)), F = cam.fwd, cs = view.asp > 1 ? 0.62 : 0.75, m2 = L.max * L.max * 1.1; let n = 0;
+      const o = V.mad(V.sub(at(ci, cj), e), d, -eh), du = V.sub(at(ci + 1, cj), at(ci, cj)), dv = V.sub(at(ci, cj + 1), at(ci, cj)), F = cam.fwd, cs = view.asp > 1 ? 0.62 : 0.75, m2 = L.max * L.max, S = 256, stamp = hs + cells * 7; let n = 0;
+      if (bare && L.stamp !== stamp) { L.stamp = stamp; L.key = L.key || new Float64Array(S * S); L.key.fill(-1); L.off = L.off || new Uint8Array(S * S); }
       for (let j = -L.n; j <= L.n; j++) for (let i = -L.n; i <= L.n; i++) {
         const x = o[0] + du[0] * i + dv[0] * j, y = o[1] + du[1] * i + dv[1] * j, z = o[2] + du[2] * i + dv[2] * j, q = x * x + y * y + z * z; if (q > m2) continue;
-        if (q > 4 && x * F[0] + y * F[1] + z * F[2] < cs * Math.sqrt(q) - 1.4) continue; if (bare && bare(V.norm([e[0] + x, e[1] + y, e[2] + z]))) continue; const a = ci + i, b = cj + j, k = n++ * 4; let h = KS.h3(a, b, hs);
+        if (q > 4 && x * F[0] + y * F[1] + z * F[2] < cs * Math.sqrt(q) - 1.4) continue; const a = ci + i, b = cj + j;
+        if (bare) { const c = (a & 255) * S + (b & 255), id = a * 65536 + b; if (L.key[c] !== id) { if (!left--) { left = 0; continue; } L.key[c] = id; L.off[c] = bare(V.norm([e[0] + x, e[1] + y, e[2] + z])) ? 1 : 0; } if (L.off[c]) continue; }
+        const k = n++ * 4; let h = KS.h3(a, b, hs);
         L.buf[k] = a; L.buf[k + 1] = b; L.buf[k + 2] = h[0]; L.buf[k + 3] = h[1]; L.rnd[k] = h[2]; h = KS.h3(b, a, hs + 77); L.rnd[k + 1] = h[0]; L.rnd[k + 2] = h[1]; L.rnd[k + 3] = h[2];
       }
       if (!n) continue;
@@ -306,7 +313,7 @@
     draw(cam, ctx, grow) { // grow — рост деревьев: издалека они плавно уходят в ноль
       const e = cam.eye, el = V.len(e), hor = this.R / el - 0.3, m = cam.vp, pl = [];
       for (const [i, s] of [[0, 1], [0, -1], [1, 1], [1, -1]]) { const q = [0, 1, 2, 3].map(k => m[k * 4 + 3] + s * m[k * 4 + i]), l = Math.hypot(q[0], q[1], q[2]); pl.push(q.map(x => x / l)); }
-      const base = { ...ctx, uVP: cam.vp, uCam: e, uCamP: e, uGlow: 0, uFlat: 0, uAir: air, uTintBad: [0, 0, 0] }, pass = (g, mesh, cnt, shade, d, r) => { if (cnt) cur.add(P.flora, mesh, { ...base, uShade: shade, uScale: g.scale * grow, uKind: g.type, uZone: [g.slot * 3.7, g.lo, g.hi] }, shade ? 'alpha' : 'off', shade ? 't' : SOLID, cnt, [d.subarray(0, cnt * 3), r.subarray(0, cnt * 3)]); };
+      const base = { ...ctx, uVP: cam.vp, uCam: e, uCamP: e, uGlow: 0, uFlat: 0, uAir: air, uTintBad: [0, 0, 0] }, pass = (g, mesh, cnt, shade, d, r) => { if (cnt) cur.add(P.flora, mesh, { ...base, uShade: shade, uScale: g.scale * grow, uFar: g.type === 3 ? 36 : g.type === 1 ? 90 : 0, uKind: g.type, uZone: [g.slot * 3.7, g.lo, g.hi] }, shade ? 'alpha' : 'off', shade ? 't' : SOLID, cnt, [d.subarray(0, cnt * 3), r.subarray(0, cnt * 3)]); };
       const absent = g => g.type !== 2 && ctx.uLife < (g.life ? g.life - 0.98 : 0.02), ex = e[0], ey = e[1], ez = e[2], hl = hor * el, [A, B, C, D] = pl;
       // Один проход по точкам: каждая попадает к ближним или дальним, а ближе 90 — ещё и в тени
       for (const g of this.k) {
@@ -333,6 +340,6 @@
     const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n); for (let y = 0; y < n; y++) im.data.set(px.subarray((n - 1 - y) * n * 4, (n - y) * n * 4), y * n * 4); x.putImageData(im, 0, 0); return c;
   }
 
-  const R = KS.R = { add, lit, dive, motes, deep, shafts, AMP, WAVE, FLORA, creature, blob, erupt, cover, thumb, sampleWet, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove,
+  const R = KS.R = { add, lit, dive, motes, deep, shafts, AMP, WAVE, FLORA, creature, blob, erupt, horizon, cover, thumb, sampleWet, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove,
     drawPlanetOpaque, drawPlanetSea, drawPlanetAir, starPos: null };
 })();

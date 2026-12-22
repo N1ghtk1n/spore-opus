@@ -122,7 +122,17 @@ test('растения: у каждой планеты 7 разных форм, 
   for (let s = 1; s < 60; s++) { const f = KS.Mesh.forms(s * 77); assert.equal(new Set(f.slice(0, 5)).size, 5); assert.notEqual(f[5], f[6]); for (let k = 0; k < 7; k++) { const b = KS.Mesh.plant(s * 77, k, srf); assert(b.p.length && b.c.length / 4 === b.p.length / 3 && ![...b.p, ...b.n, ...b.c].some(isNaN)); } }
 });
 test('море: рыбы держатся между дном и поверхностью и повторяются из seed, на мёртвой планете их нет', () => {
-  const env = { R: 150, sea: () => 150, ground: () => 142 }, at = K => { const f = new K.O.Shoals(12345, 3, env, false); let c = 0; for (const t of [0, 40, 400]) { c += f.update(t, [0, 148, 0], [0, 147, 2]); for (const s of f.species) for (let i = 0; i < s.count; i++) { const r = Math.hypot(s.buf[0][i * 4], s.buf[0][i * 4 + 1], s.buf[0][i * 4 + 2]); assert(r > 142 && r < 150, s.name + ' ' + r); } } return [c, J(f.species.map(s => [s.name, s.count]))]; };
+  const K0 = KS, env = { R: 150, sea: () => 150, ground: () => 142 }, at = K => { const f = new K.O.Shoals(12345, 3, env, false); let c = 0; for (const t of [0, 40, 400]) { c += f.update(t, [0, 148, 0], [0, 147, 2]); for (const s of f.species) for (let i = 0; i < s.count; i++) { const r = Math.hypot(s.buf[0][i * 4], s.buf[0][i * 4 + 1], s.buf[0][i * 4 + 2]); assert(r > 142 && r < 150, s.name + ' ' + r); } } return [c, J(f.species.map(s => [s.name, s.count]))]; };
+  // в полёте никто не возникает рывком: видимый размер каждой особи меняется от кадра к кадру плавно
+  for (const sky of [true, false]) {
+    const f = new K0.O.Shoals(777, 3, sky ? { R: 150, sea: () => 0, ground: () => 150 } : env, sky), seen = [new Map()]; let worst = 0, n = 0;
+    for (let i = 0; i < 260; i++) { // полёт со скоростью 30 единиц в секунду, время стоит: двигается только камера
+      const r = sky ? 162 : 147, w = i * 0.5 / r, eye = [Math.sin(w) * r, Math.cos(w) * r, 0], now = new Map(); f.update(5, eye, null, [Math.cos(w), -Math.sin(w), 0]);
+      for (const s of f.species) { assert(s.count < s.max, s.name + ': не хватило места'); for (let k = 0; k < s.count; k++) { const b = s.buf[0].subarray(k * 4, k * 4 + 4), l = [0, 1, 2].map(j => b[j] - eye[j]); L = Math.hypot(...l), m = -(eye[0] * l[0] + eye[1] * l[1]) / L, hid = sky && m > 0 && m < L && r * r - m * m < 150 * 150; /* за горизонтом не видно */ now.set(s.name + [0, 1, 2].map(j => b[j].toFixed(2)), hid || l[0] * Math.cos(w) - l[1] * Math.sin(w) < 0 ? 0 : b[3] / L); } }
+      if (i) for (const [k, v] of now) { n++; if (!seen[0].has(k)) worst = Math.max(worst, v); } seen[0] = now;
+    }
+    assert(n > 1000 && worst * 900 < 1.5, `${sky ? 'небо' : 'море'}: рывок ${(worst * 900).toFixed(2)} пикселя, особей ${n}`);
+  }
   const a = at(KS); assert(a[0] > 100, 'рыб ' + a[0]); assert.deepEqual(a, at(KS2)); assert.equal(new KS.O.Shoals(12345, 0, env, false).species.length, 0);
 });
 group = 'fauna';

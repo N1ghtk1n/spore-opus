@@ -47,23 +47,25 @@
   }
 
   // Стаи планеты. env: { R, ground(d), sea() } — высота дна и радиус моря
-  const NEAR = 46;
+  // Дальше s.far стаю не видно: к этой границе размер плавно сходит в ноль, поэтому никто не возникает рывком. В небе видно дальше, чем в воде
+  const reach = (s, sky) => sky ? clamp(s.size * 200, 42, 190) : s.size > 5 ? 64 : 52;
   class Shoals {
     constructor(seed, life, env, sky) {
       this.env = env; this.sky = sky; this.species = shoalSpecies(seed, life, sky); const N = this.N = sky ? 420 : 3000, small = this.species.filter(s => s.size < 5), big = this.species.find(s => s.size >= 5); this.home = []; if (!small.length) return;
       for (let i = 0; i < N; i++) { const y = 1 - (i + 0.5) * 2 / N, a = i * 2.39996323, q = Math.sqrt(1 - y * y), h = hv(i, (seed & 0xffff) + (sky ? 7001 : 5003)); this.home.push({ d: V.norm([Math.cos(a) * q + (h[0] - 0.5) * 0.1, y + (h[1] - 0.5) * 0.1, Math.sin(a) * q + (h[2] - 0.5) * 0.1]), s: big && i % 23 === 5 ? big : small[Math.floor(h[1] * 0.999 * small.length)], h, i }); }
-      this.max = {}; for (const s of this.species) { s.max = Math.min(420, s.n * 24); s.buf = [0, 1].map(() => new Float32Array(s.max * 4)); s.count = 0; }
+      this.max = {}; for (const s of this.species) { s.far = reach(s, sky); s.max = s.n * Math.min(110, this.home.filter(o => o.s === s).length + 1); s.buf = [0, 1].map(() => new Float32Array(s.max * 4)); s.count = 0; }
     }
     // где центр стаи в момент t: круги вокруг дома и медленное покачивание
     center(o, t) {
       const s = o.s, r = (3 + 6 * o.h[0]) * (s.size > 5 ? 2.2 : 1), w = s.v / r * (o.h[2] > 0.5 ? 1 : -1), a = o.h[1] * 40 + t * w; if (!o.x) { o.x = V.anyTangent(o.d); o.z = V.cross(o.d, o.x); }
       return V.add(V.mul(o.x, Math.cos(a) * r + Math.sin(a * 2.3) * r * 0.25), V.mul(o.z, Math.sin(a) * r));
     }
-    // разложить видимых рыб по буферам видов; ship — от чего шарахаться
-    update(t, eye, ship) {
-      const { env } = this, R = env.R, ed = V.norm(eye), lim = Math.cos(NEAR / R), sea = env.sea(); for (const s of this.species) s.count = 0; if (!this.sky && !sea) return 0; let total = 0;
+    // разложить видимых рыб по буферам видов; ship — от чего шарахаться, fwd — куда смотрит камера (стаи за спиной не считаются)
+    update(t, eye, ship, fwd) {
+      const { env } = this, R = env.R, el = V.len(eye), low = R * 0.97, hor = this.sky ? Math.cos(Math.acos(Math.min(1, low / el)) + Math.acos(low / (R + 22)) + 14 / R) * el : 0, up = R + (this.sky ? 8 : -3), sea = env.sea(); for (const s of this.species) s.count = 0; if (!this.sky && !sea) return 0; let total = 0;
       for (const o of this.home) {
-        const s = o.s; if (o.d[0] * ed[0] + o.d[1] * ed[1] + o.d[2] * ed[2] < lim) continue;
+        const s = o.s, D = o.d; if (D[0] * eye[0] + D[1] * eye[1] + D[2] * eye[2] < hor) continue;
+        const X = D[0] * up - eye[0], Y = D[1] * up - eye[1], Z0 = D[2] * up - eye[2], far = s.far + (s.size > 5 ? 32 : 22); if (X * X + Y * Y + Z0 * Z0 > far * far || fwd && X * fwd[0] + Y * fwd[1] + Z0 * fwd[2] < -26) continue;
         const c = this.center(o, t), c1 = this.center(o, t + 0.12), mv = V.sub(c1, c), wob = Math.sin(t * 0.13 + o.h[0] * 30) * 0.16;
         for (let k = 0; k < s.n && s.count < s.max; k++) {
           const h = hv(o.i * 64 + k, s.seed & 0xffff), b = t * (0.35 + h[0] * 0.3) + h[1] * 20, off = [(h[0] - 0.5) * s.spread + Math.sin(b) * 0.22 * s.size, (h[2] - 0.5) * s.spread + Math.cos(b * 0.8) * 0.22 * s.size];
@@ -72,6 +74,7 @@
           else { const dep = sea - gr; if (dep < s.need * 0.7) continue; sc *= smooth(s.need * 0.7, s.need, dep); const lo = gr + 0.22 + sc * 0.2, hi = sea - 0.3 - sc * 0.22; r = clamp(lerp(lo, hi, clamp(s.lvl + wob + (o.h[1] - 0.5) * 0.5, 0.03, 0.97)) + (h[1] - 0.5) * s.spread * 0.55, lo, Math.max(lo, hi)); }
           let p = V.mul(d, r), f = V.tangent(V.add(mv, V.mul(o.x, Math.cos(b) * 0.01)), d);
           if (ship) { const q = V.sub(p, ship), l = V.len(q), far = s.size > 3 ? 5.5 : 3.4; if (l < far) { const k2 = (1 - l / far); p = V.mad(p, V.mul(q, 1 / (l || 1)), k2 * far * 0.7); f = V.tangent(V.lerp(f, V.mul(q, 1 / (l || 1)), Math.min(1, k2 * 1.6)), d); const pr = V.len(p); if (!this.sky) p = V.mul(p, clamp(pr, gr + 0.2, sea - 0.2) / pr); } }
+          sc *= 1 - smooth(s.far * 0.68, s.far, V.dist(p, eye)); if (sc < 0.004) continue;
           const j = s.count++ * 4; s.buf[0][j] = p[0]; s.buf[0][j + 1] = p[1]; s.buf[0][j + 2] = p[2]; s.buf[0][j + 3] = sc; s.buf[1][j] = f[0]; s.buf[1][j + 1] = f[1]; s.buf[1][j + 2] = f[2]; s.buf[1][j + 3] = t % 600 * s.hz * (0.9 + h[2] * 0.2) + h[0] * 6.28; total++;
         }
       }
