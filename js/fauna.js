@@ -9,11 +9,11 @@
   // Состав видов планеты: только seed и ступень жизни. released — вид, выпущенный игроком.
   function species(b, life, released) {
     if (b.gas || life < 1) return [];
-    const r = new Rng(hash(b.seed, 21)), herb = C.PRESETS.filter(g => C.diet(g) === 'herb'), pred = C.PRESETS.filter(g => C.diet(g) === 'pred'), out = [];
+    const r = new Rng(hash(b.seed, 21)), all = [...C.PRESETS, ...C.WILD], herb = all.filter(g => C.diet(g) === 'herb'), pred = all.filter(g => C.diet(g) === 'pred'), kin = C.kin(b.seed), out = [];
     const deal = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = r.int(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }, H = deal(herb), P = deal(pred); // виды на планете не повторяются
     const list = [H[0], P[0], H[1], H[2], P[1], H[3], H[4], P[2]];
     const need = [1, 2, 1, 2, 3, 3, 3, 3]; // с какой ступени жизни вид появляется
-    list.forEach((g, i) => { if (life >= need[i]) out.push({ id: i, g: C.variant(g, hash(b.seed, 60 + i)) }); });
+    list.forEach((g, i) => { if (life >= need[i]) out.push({ id: i, g: C.native(g, hash(b.seed, 60 + i), kin) }); });
     if (released) out.push({ id: 9, g: released, own: true });
     for (const s of out) { s.st = C.stats(s.g); s.pred = s.st.diet === 'pred'; s.seed = hash(b.seed, 80 + s.id); }
     return out;

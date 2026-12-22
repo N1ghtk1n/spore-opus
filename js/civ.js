@@ -88,7 +88,8 @@
     }
     *industry() {
       const r = this.r, T = this.T, sd = this.side = this.civ.sideOf(this), xs = [-8.6, 0, 8.6], zs = [-12.4, -4.2, 4.2, 12.4], w = (v, h) => !h && v === 0 ? 1.7 : 1.35, P = this.civ.pal;
-      this.rail = 14.3 * sd; this.rect(this.rail, 0, 0, 1, 1.5, this.half * 2, k => { this.occ[k] = KEEP; }); // железная дорога
+      this.rail = 14.3 * sd; const keep = k => { this.occ[k] = KEEP; }; this.rect(15.2 * sd, (this.half - 11) / 2, 0, 1, 3.4, this.half + 11, keep); // железная дорога: два пути, ближний у платформы
+      { const p = this.turnback(); for (let i = 0; i + 1 < p.length; i++) { const x = p[i + 1][0] - p[i][0], z = p[i + 1][1] - p[i][1], l = Math.hypot(x, z) || 1; this.rect(p[i][0], p[i][1], x / l, z / l, 1.7, 1.2, keep); } }
       this.grid(xs, zs, w, 2); this.road([[0, 12.4], [0, T + 6]], 1.7, 2, { car: true }); this.road([[0, -12.4], [0, -T - 2]], 1.1, 2, { foot: true }); this.gates.push([0, T + 0.5], [0, -T - 0.5], [-sd * (T + 0.5), 4.2]); this.road([[-sd * 8.6, 4.2], [-sd * (T + 1.5), 4.2]], 0.9, 2, { foot: true }); this.road([[sd * 8.6, 0], [sd * 12.6, 0]], 1.4, 2, { foot: true });
       if (this.link) { this.put('station', sd * 11.7, 0, sd, 0, { force: true, tint: P.wall[1] }); this.put('platform', sd * 13.15, 0, sd, 0, { force: true }); this.put('platform', sd * 13.15, 4.6, sd, 0, { force: true }); this.put('platform', sd * 13.15, -4.6, sd, 0, { force: true }); }
       // площадь
@@ -98,6 +99,12 @@
       const shops = (x, z) => Math.abs(x) < 1 ? r.next() < 0.5 ? ['shop', 'tenement', 'row'] : ['tenement', 'shop', 'row'] : r.next() < 0.22 ? ['tenement', 'row'] : ['row', 'shop'];
       for (const x of [0, 8.6, -8.6]) { for (let i = 0; i < 3; i++) this.row([x, zs[i]], [x, zs[i + 1]], w(x, 0), shops, { walk: PATH, space: 0.02, gap: 0, lim: T + 1 }); yield; } for (const z of zs) { this.row([-8.6, z], [0, z], 1.35, shops, { walk: PATH, space: 0.02, gap: 0, lim: T + 1 }); this.row([0, z], [8.6, z], 1.35, shops, { walk: PATH, space: 0.02, gap: 0, lim: T + 1 }); yield; }
       this.alleys(xs, zs, w, () => 'gaslamp', 3.4, 0.2); this.put('scaffold', -sd * 3, 14.6, 0, -1, { lim: T + 3 }); this.scatter('scaffold', 1, 12, T); this.scatter('crates', 4, 4, T); this.scatter('tree', 16, 9, T + 1); this.scatter('wood', 3, 8, T); this.scatter('field', 3, T + 1.6, T + 5); this.scatter('barn', 1, T + 1.5, T + 5); this.scatter('fence', 4, T + 1, T + 5.5);
+    }
+    // петля за городом: с ближнего пути поезд, не меняя направления, выходит на дальний
+    turnback() {
+      const o = [], q = 3.4, y = -11.5, c = y - 6 - q * 0.4226, a0 = 155 / 180 * Math.PI, Q = [q * Math.cos(a0), c + q * Math.sin(a0)], D = [-Math.sin(a0) * 2.5, Math.cos(a0) * 2.5], P = [[-0.9, y], [-0.9, y - 2.5], [Q[0] - D[0], Q[1] - D[1]], Q];
+      const bez = k => [0, 1].map(i => P[0][i] * (1 - k) ** 3 + 3 * P[1][i] * k * (1 - k) ** 2 + 3 * P[2][i] * k * k * (1 - k) + P[3][i] * k ** 3), side = []; for (let i = 0; i < 12; i++) side.push(bez(i / 12));
+      o.push(...side); for (let i = 0; i <= 32; i++) { const a = a0 + i / 32 * (230 / 180 * Math.PI); o.push([q * Math.cos(a), c + q * Math.sin(a)]); } o.push(...side.reverse().map(p => [-p[0], p[1]])); return o.map(p => [this.side * (15.2 + p[0]), p[1]]);
     }
     *modern() {
       const r = this.r, T = this.T, xs = [-16.6, -8.8, 0, 8.8, 16.6], zs = xs, w = v => v === 0 ? 2.3 : 1.5; this.grid(xs, zs, w, 3); this.road([[0, 16.6], [0, T + 6]], 2.3, 3, { car: true }); this.road([[0, -16.6], [0, -T - 3]], 0.9, 4, { foot: true }); this.road([[-16.6, 0], [-T - 3, 0]], 0.9, 4, { foot: true }); this.road([[16.6, 0], [T + 3, 0]], 0.9, 4, { foot: true }); this.gates.push([0, T + 0.5], [0, -T - 0.5], [T + 0.5, 0], [-T - 0.5, 0]);
@@ -207,7 +214,7 @@
     near(d) { let b = null, bd = 1e9; for (const t of this.towns) { const q = V.dist(t.c, d) * this.R; if (q < bd) { bd = q; b = t; } } return [b, bd]; }
     // нельзя расти деревьям: город, поля и дороги между городами
     bare(d) { for (const t of this.towns) { const q = V.dist(t.c, d) * this.R; if (q < t.T + 1.2) return true; if (q < t.half * 1.3) { if (!t.ready) return true; const [x, z] = t.loc(d); for (const [i, j] of [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) if (t.get(x + i, z + j)) return true; } } return this.onLink(d, 1.9); }
-    onLink(d, w) { for (const [a, b] of this.links) { const A = this.towns[a], B = this.towns[b], n = V.norm(V.cross(A.c, B.c)); if (Math.abs(V.dot(n, d)) * this.R > 17) continue; const m = V.norm(V.add(A.c, B.c)); if (V.dist(m, d) > V.dist(A.c, m)) continue; const off = V.dot(n, d) * this.R; if (Math.abs(off) < w) return true; if (this.n.era === 2 && this.trackPts && this.trackPts.some(q => V.dist(q, d) * this.R < w)) return true; } return false; }
+    onLink(d, w) { for (const [a, b] of this.links) { const A = this.towns[a], B = this.towns[b], n = V.norm(V.cross(A.c, B.c)); if (Math.abs(V.dot(n, d)) * this.R > 19) continue; const m = V.norm(V.add(A.c, B.c)); if (V.dist(m, d) > V.dist(A.c, m)) continue; const off = V.dot(n, d) * this.R; if (Math.abs(off) < w) return true; if (this.n.era === 2 && this.trackPts && this.trackPts.some(q => V.dist(q, d) * this.R < w)) return true; } return false; }
     // трава и камни не лезут на мостовую и в дома
     paved(d) { for (const t of this.towns) if (V.dist(t.c, d) * this.R < t.half * 1.35) { const [x, z] = t.loc(d), o = t.get(x, z); if (o) return true; } return this.onLink(d, this.n.era > 1 ? 1.2 : 0.6); }
     roof(d) { for (const t of this.towns) if (V.dist(t.c, d) * this.R < t.half * 1.3) { const [x, z] = t.loc(d), k = t.cell(x, z); return k < 0 ? 0 : t.top[k] / 10; } return 0; }
@@ -227,7 +234,11 @@
       }
       const W = [0.9, 1.2, 1.7, 2.3][this.n.era];
       for (const [a, b] of this.links) { const A = this.towns[a], B = this.towns[b], z = A.T + (this.n.era ? 6 : 5.5), arc = (p, q) => { const n = Math.max(2, Math.ceil(V.dist(p, q) * R / 1.2)), o = []; for (let i = 0; i <= n; i++) o.push(V.norm(V.lerp(p, q, i / n))); return o; }; const p = arc(this.n.era ? A.at(0, z) : A.at(0, 3.6), this.n.era ? B.at(0, z) : B.at(0, 3.6)); edge(p, W, true); this.roads = (this.roads || []).concat({ pts: arc(A.at(0, z - 0.3), B.at(0, z - 0.3)), w: W, kind: this.n.era });
-        if (this.n.era === 2) { const e = A.half, pts = [...arc(A.at(A.rail, -e), A.at(A.rail, e)), ...arc(A.at(A.rail, e), B.at(B.rail, e)).slice(1), ...arc(B.at(B.rail, e), B.at(B.rail, -e)).slice(1)], cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + V.dist(pts[i], pts[i - 1]) * R); this.tracks = (this.tracks || []).concat({ pts, cum, len: cum[cum.length - 1], a: A, b: B, sa: e, sb: cum[cum.length - 1] - e }); this.trackPts = (this.trackPts || []).concat(pts); } }
+        if (this.n.era === 2) { // кольцо: по ближнему пути к соседу, разворот за городом, по дальнему назад и снова разворот. Направление одно, стороны — правые
+          const e = A.half, y = -11.5, line = k => [...arc(A.at(A.side * k, y), A.at(A.side * k, e)), ...arc(A.at(A.side * k, e), B.at(B.side * k, e)).slice(1), ...arc(B.at(B.side * k, e), B.at(B.side * k, y)).slice(1)], near = line(14.3), far = line(16.1), turn = t => t.turnback().map(p => t.at(...p)).slice(1, -1);
+          let pts = [...near, ...turn(B), ...far.slice().reverse(), ...turn(A).reverse(), near[0]]; const mid = near.length >> 1, right = V.cross(V.sub(near[mid + 1], near[mid]), near[mid]); if (V.dot(right, V.sub(near[mid], far[mid])) < 0) pts = pts.reverse();
+          const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + V.dist(pts[i], pts[i - 1]) * R); const len = cum[cum.length - 1], stop = t => { const p = t.at(t.rail, 0); let b = 0, bd = 9; pts.forEach((q, i) => { const d = V.dist(p, q); if (d < bd) { bd = d; b = i; } }); return { t, s: (cum[b] + 5.6) % len }; }; // у платформы стоят пассажирские вагоны
+          this.tracks = (this.tracks || []).concat({ pts, cum, len, a: A, b: B, stops: [stop(A), stop(B)] }); this.trackPts = (this.trackPts || []).concat(pts); } }
     }
     along(L, s) { const c = L.cum; let i = 0, j = c.length - 1; s = clamp(s, 0, L.len); while (j - i > 1) { const m = i + j >> 1; if (c[m] <= s) i = m; else j = m; } const k = (s - c[i]) / (c[i + 1] - c[i] || 1), d = V.norm(V.lerp(L.pts[i], L.pts[i + 1], k)); return { d, f: V.tangent(V.sub(L.pts[i + 1], L.pts[i]), d) }; }
     // выбрать тягловое животное: местный травоядный вид подходящего роста
@@ -237,7 +248,7 @@
       const near = (a, b) => { const o = this.towns.filter((t, i) => i === a || i === b); return G.edges.filter(q => q.link ? o.length > 1 && o.some(t => V.dist(t.c, q.pts[0]) * this.R < t.half + 2) : o.some(t => V.dist(t.c, q.pts[0]) * this.R < t.half + 2)); }, groups = this.links.slice(); this.towns.forEach((t, i) => { if (!groups.some(l => l.includes(i))) groups.push([i, i]); });
       for (const [a, b] of groups) { const E = near(a, b); if (!E.length) continue;
         if (e === 0) add('travois', 2, E, { top: 0.75, beast: 1, walk: 1 }); else if (e === 1) { add('cart', 4, E, { top: 0.85, beast: 1, drive: 1 }); add('wagon', 2, E, { top: 0.8, beast: 1, drive: 1 }); add('rider', 3, E, { top: 1.25, beast: 2, drive: 1, kind: 2 }); } else if (e === 2) { add('steamcar', 6, E, { top: 1.7, drive: 1, kind: 3 }); add('tram', 2, E, { top: 1.5 }); add('wagon', 3, E, { top: 0.9, beast: 1, drive: 1, kind: 0 }); } else { add('sedan', 15, E, { top: 2.6 }); add('van', 5, E, { top: 2.4 }); add('bus', 3, E, { top: 2.1 }); add('truck', 4, E, { top: 2.1 }); } }
-      for (const k of this.tracks || []) for (const s of [0.18]) this.trains.push({ L: k, s: k.sa + 0.1, v: 0, way: 1, stop: 4, at: k.a, cars: [['loco', 0], ['tender', 2.35], ['coach', 4.4], ['coach', 6.85], ['freight', 9.15], ['freight', 11.3]], tint: [P.flag2, P.flag2, V.lerp(P.flag, [0.3, 0.2, 0.1], 0.4), V.lerp(P.flag, [0.3, 0.2, 0.1], 0.4), [1, 1, 1], [1, 1, 1]] });
+      for (const k of this.tracks || []) k.stops.forEach((p, i) => { const c = [P.flag, P.flag2][i], cars = i ? [['loco', 0], ['tender', 2.35], ['freight', 4.4], ['freight', 6.55], ['coach', 8.85]] : [['loco', 0], ['tender', 2.35], ['coach', 4.4], ['coach', 6.85], ['freight', 9.15], ['freight', 11.3]]; this.trains.push({ L: k, s: p.s, v: 0, stop: 4 + i * 5, at: p.t, cars, tint: cars.map(x => x[0] === 'coach' ? V.lerp(c, [0.3, 0.2, 0.1], 0.4) : x[0] === 'freight' ? [1, 1, 1] : c) }); });
     }
     // лодки ходят кругами в ближайшей бухте
     water() {
@@ -304,7 +315,7 @@
       const go = (s, dur, o) => a.plan.push({ x: s.x, z: s.z, fx: s.fx, fz: s.fz, act: s.act, dur, spot: s, ...o }), shuffle = l => { l = l.slice(); for (let i = l.length - 1; i > 0; i--) { const j = r.int(i + 1); [l[i], l[j]] = [l[j], l[i]]; } return l; };
       const enter = (b, dur, act) => a.plan.push({ x: b.door[0], z: b.door[1], act: act || 'inside', dur }), indoor = k => { const l = T.b.filter(b => INDOOR[k][b.k]); if (!l.length) return null; return l[r.int(l.length)]; }, stroll = (dur, act, sp) => { const l = this.anywhere(T, r); if (l) a.plan.push({ x: l[0], z: l[1], act: act || 'idle', dur, sp }); };
       a.plan = []; const night = h < 0.25 || h > late;
-      if (night) { if (a.role === 'guard' && a.id % 2 === 0) return stroll(0.5, 'patrol'); if (e === 3 && a.role === 'worker' && a.id % 4 === 0 && h > 0.5) return stroll(3, 'idle'); enter(a.home, clamp(((0.27 + a.shift * 2 - h + 1) % 1) * TAU / 0.018, 8, 60), 'sleep'); a.plan[0].sp = a.kid ? 0.8 : 0.78; return; }
+      if (night) { if (a.role === 'guard' && a.id % 2 === 0) return stroll(0.5, 'patrol'); if (e === 3 && a.role === 'worker' && a.id % 4 === 0 && h > 0.5) return stroll(3, 'idle'); enter(a.home, clamp(((0.27 + a.shift * 2 - h + 1) % 1) * TAU / 0.018, 8, 60), 'sleep'); a.plan[0].sp = a.kid ? 1 : 1.05; return; }
       if (a.kid) { const k = r.next(); if (e === 3 && k < 0.3) { const s = spot(['swing'], 2); if (s) return go(s, r.range(9, 16)); } if (k < 0.55) { const b = T.agents.find(q => q.kid && q !== a && !q.trip && !q.hide && !(q.plan[0] && q.plan[0].act === 'ball')); const p = b && this.anywhere(T, r, true); if (p) { const dx = p[0] + 1.5, z = p[1]; if (T.get(dx, z) !== WALL && T.get(dx, z) !== ROAD) { a.pair = b.pair = hash(a.q, Math.floor(t)); a.mate = b; b.mate = a; const d = r.range(14, 24); a.plan.push({ x: p[0], z, fx: 1, fz: 0, act: 'ball', dur: d, sp: 1.1 }); if (!b.spot) { b.path = null; b.until = 0; b.started = false; b.act = 'idle'; b.plan = [{ x: dx, z, fx: -1, fz: 0, act: 'ball', dur: d, sp: 1.1 }]; } return; } } } for (let i = 0; i < 3; i++) stroll(0.3, 'tag', 1.25); return; }
       if (h < 0.32) { const s = spot([['cook', 'warm'], ['draw', 'buy'], ['bench', 'look'], ['cup', 'bench']][e].concat('bench')); if (s && r.next() < 0.7) return go(s, r.range(6, 13)); return stroll(3); }
       const work = h < 0.5 || h > 0.56 && h < 0.72;
@@ -373,10 +384,10 @@
       }
     }
     beastSize(s) { return clamp(1.75 / s.st.height, 0.6, 1.5); }
-    rail(q, dt) {
-      const L = q.L, tail = 12.6; if (q.stop > 0) { q.stop -= dt; q.v = 0; if (q.stop <= 0) { q.way = q.s > L.len / 2 ? -1 : 1; q.at = null; } return; }
-      // паровоз всегда со стороны города b: туда тянет, обратно толкает
-      const goal = q.way > 0 ? L.sb + 5 : L.sa + 5, left = Math.abs(goal - q.s), want = Math.min(4.6, 0.25 + left * 0.55); q.v = want < q.v ? want : Math.min(want, q.v + dt * 0.7); q.s += q.way * q.v * dt; if ((goal - q.s) * q.way <= 0.02) { q.s = goal; q.stop = 11; q.at = q.way > 0 ? L.b : L.a; } q.s = clamp(q.s, tail - 7.4, L.len - 0.5);
+    rail(q, dt) { // поезд идёт по кольцу только вперёд: стоит у платформ и не догоняет соседа
+      const L = q.L, ahead = s => ((s - q.s) % L.len + L.len) % L.len; if (q.stop > 0) { q.stop -= dt; q.v = 0; if (q.stop > 0) return; q.left = q.at; q.at = null; }
+      let left = 1e9, to = null; for (const p of L.stops) { const d = ahead(p.s); if (p.t === q.left && (d < 0.5 || d > L.len - 0.5)) continue; if (d < left) { left = d; to = p; } } let want = Math.min(4.6, 0.25 + left * 0.55); for (const o of this.trains) if (o !== q && o.L === L) want = Math.min(want, Math.max(0, ahead(o.s) - 17) * 0.5);
+      q.v = want < q.v ? want : Math.min(want, q.v + dt * 0.7); const go = Math.min(q.v * dt, left); q.s = (q.s + go) % L.len; if (left - go < 0.02) { q.s = to.s; q.stop = 11; q.at = to.t; }
     }
   }
 

@@ -177,15 +177,16 @@
     if (c.uAtm > 0.03) cur.add(P.atmo, G.quad, { uRayX: cam.uRayX, uRayY: cam.uRayY, uRayZ: cam.uRayZ, uVP: cam.vp, uModel: model, uCam: cam.eye, uRight: cam.right, uUp: cam.up, uFullscreen: o.inside ? 1 : 0, uSurf: o.surf === undefined ? 1 : o.surf, uSun: sun, uSky: c.uSky, uAtm: c.uAtm, uTop: 1.17, uSeaR: 1 + c.uSea * (e.body.gas ? 0 : AMP) }, 'pre', 't');
     // облака после воздуха: дымку перед собой они учитывают сами
     if (!e.body.gas && gfx.ready && c.uAtm > 0.1) {
-      // снаружи луч входит через верх слоя, с земли — через низ, внутри слоя нужны обе сферы
-      const r = V.dist(cam.eye, model) / model[3], tops = r > CHI ? [1] : r < CLO ? [] : [0, 1], fine = o.detail || 0;
-      const look = { uVP: cam.vp, uModel: model, uCam: cam.eye, uSun: sun, uTime: o.t, ...c, uAmp: 1, uLo: CLO, uHi: CHI, uSteps: Math.round(lerp(9, 22, fine)), uDetail: fine, uWeather: gfx.weather.tex, uAir: air, uFocus: o.focus, uClear: o.clear };
-      if (cur === front && r < 1.55) { // облака за просветом: снизу это всё небо, сверху — только даль у горизонта
-        const w = Math.max(1, view.w >> 1), h = Math.max(1, view.h >> 1); if (!cloudT || cloudT.width !== w || cloudT.height !== h) { if (cloudT) cloudT.dispose(); cloudT = G.target(w, h, false); }
-        side.begin(); side.add(P.cloudlow, G.tri, { ...look, uTop: 2, uRayX: cam.uRayX, uRayY: cam.uRayY, uRayZ: cam.uRayZ }, 'off', ''); side.render(cloudT, 0, [0, 0, 0], 0);
-        cur.add(P.sheet, G.tri, { uTex: cloudT.texture }, 'pre', 't');
-      }
-      for (const top of tops) planet(P.clouds, { ...look, uLevel: (top ? CHI : CLO) - 1, uTop: top }, {}, 'alpha', 't');
+      const r = V.dist(cam.eye, model) / model[3], fine = o.detail || 0, close = !!o.full && fine > 0, fade = close ? 1 : smooth(28, 80, view.px / r); if (fade <= 0) return; // у крошечного шарика на небе облака только рябят
+     
+      const look = { uVP: cam.vp, uModel: model, uCam: cam.eye, uSun: sun, uTime: o.t, ...c, uAmp: 1, uLo: CLO, uHi: CHI, uSteps: close ? 30 : 16, uDetail: fine, uWeather: gfx.weather.tex, uAir: air, uFocus: o.focus, uClear: o.clear, uFade: fade };
+      if (close) {
+        const w = Math.max(1, view.w >> 1), h = Math.max(1, view.h >> 1); if (!cloudT || cloudT[0].width !== w || cloudT[0].height !== h) { if (cloudT) cloudT.forEach(q => q.dispose()); cloudT = [0, 1].map(() => G.target(w, h, false)); }
+        for (const [i, top] of r < CLO ? [[0, 2]] : [[0, 2], [1, 3]]) {
+          side.begin(); side.add(P.cloudlow, G.tri, { ...look, uTop: top, uRayX: cam.uRayX, uRayY: cam.uRayY, uRayZ: cam.uRayZ }, 'off', ''); side.render(cloudT[i], 0, [0, 0, 0], 0);
+          cur.add(P.sheet, G.tri, { uTex: cloudT[i].texture, uTexel: [1 / w, 1 / h] }, 'pre', i ? '' : 't');
+        }
+      } else planet(P.clouds, { ...look, uLevel: CHI - 1, uTop: 1 }, {}, 'alpha', 't');
     }
   }
 

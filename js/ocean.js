@@ -32,17 +32,10 @@
     { name: 'панцирник', mode: 1, n: 1, size: 1.3, v: 0.5, lvl: 0.5, amp: 0.45, hz: 2.6, need: 2, life: 3, spread: 1, make(b, c) { b.lathe([[0.3, -0.03], [0.31, 0.02], [0.24, 0.11], [0.1, 0.17], [0, 0.18]], { scale: [0.88, 1, 1.15], col: c[0], seg: 9, flat: true }); b.lathe([[0.3, -0.03], [0.2, -0.08], [0, -0.09]], { scale: [0.88, 1, 1.15], col: [0.72, 0.66, 0.45], seg: 9 }); b.tube([[0, 0, 0.26], [0, 0.03, 0.4], [0, 0.05, 0.5]], [0.06, 0.07, 0.045], { col: c[1], seg: 8 }); b.ball(0.07, { at: [0, 0.055, 0.5], col: c[1], seg: 9, st: 6 }); eyes(b, 0.05, 0.08, 0.53, 0.016); sides(b, s => { put(b, flat(s), [0.2 * s, -0.02, 0.18], q => q.fin([[0, 0.09, -0.06, 0.02], [0.24, 0.05, -0.08, 0.014], [0.5, -0.16, -0.21, 0.003]], { col: c[1] })); put(b, flat(s), [0.18 * s, -0.02, -0.25], q => q.fin([[0, 0.05, -0.05, 0.016], [0.2, -0.1, -0.17, 0.003]], { col: c[1] })); }); } },
     { name: 'левиафан', mode: 4, n: 1, size: 6.5, v: 1, lvl: 0.5, amp: 0.2, hz: 1.1, need: 5, life: 2, spread: 0, make(b, c) { body(b, [[0, -0.46], [0.02, -0.42], [0.05, -0.28], [0.1, -0.06], [0.125, 0.14], [0.115, 0.3], [0.07, 0.43], [0, 0.49]], 0.95, 1, c[0], { seg: 22 }); paint(b, 0, V.mul(c[0], 0.6), [0.62, 0.68, 0.72], c[2], 0); for (let i = 0; i < 9; i++) sides(b, s => b.ball(0.007 + 0.003 * (i % 3), { at: [0.108 * s * Math.sin(0.9 + i * 0.16), 0.03, 0.34 - i * 0.075], col: c[2], glow: 2, seg: 6, st: 4 })); sides(b, s => { put(b, flat(s), [0.09 * s, -0.05, 0.2], q => q.fin([[0, 0.05, -0.05, 0.012], [0.13, 0, -0.08, 0.008], [0.27, -0.13, -0.16, 0.002]], { col: c[0] })); put(b, flat(s), [0, 0, -0.4], q => q.fin([[0, 0.03, -0.06, 0.01], [0.1, -0.02, -0.09, 0.006], [0.19, -0.1, -0.13, 0.002]], { col: c[0] })); }); b.fin([[0.09, 0, -0.1, 0.01], [0.15, -0.08, -0.12, 0.002]], { col: c[0] }); eyes(b, 0.095, -0.005, 0.37, 0.011); } }
   ];
-  const SKY = [
-    { name: 'крылан', mode: 3, n: 8, size: 0.62, v: 2.6, lvl: [6, 14], amp: 0.75, hz: 7, life: 1, spread: 4.5, make(b, c) { body(b, [[0, -0.42], [0.05, -0.3], [0.085, 0], [0.05, 0.24], [0.06, 0.32], [0, 0.42]], 0.9, 1, c[0], { seg: 9 }); paint(b, 0, c[0], [0.85, 0.82, 0.75], c[1], 0); sides(b, s => put(b, flat(s), [0, 0.02, 0], q => { q.fin([[0.04, 0.16, -0.14, 0.02], [0.42, 0.2, -0.12, 0.012], [0.95, -0.08, -0.16, 0.002]], { col: c[0] }); q.fin([[0.5, 0.1, -0.14, 0.013], [0.97, -0.09, -0.19, 0.003]], { col: c[1] }); })); put(b, flat(1), [0, 0, -0.3], q => q.fin([[-0.14, -0.1, -0.2, 0.003], [0, 0.05, -0.12, 0.01], [0.14, -0.1, -0.2, 0.003]], { col: c[1] })); b.lathe([[0.03, 0], [0, 0.12]], { at: [0, 0, 0.38], dir: Z, col: [0.8, 0.5, 0.1], seg: 5 }); } },
-    { name: 'листокрылка', mode: 3, n: 7, size: 0.17, v: 0.5, lvl: [0.35, 1.3], amp: 1.1, hz: 15, life: 1, spread: 2.6, make(b, c) { b.tube([[0, 0, 0.35], [0, 0, 0], [0, 0, -0.35]], [0.03, 0.05, 0.02], { col: [0.05, 0.04, 0.04], seg: 5 }); sides(b, s => put(b, flat(s), [0, 0.02, 0], q => { q.fin([[0.02, 0.2, 0, 0.01], [0.4, 0.55, 0.05, 0.006], [0.75, 0.5, 0.2, 0.002]], { col: c[2], glow: 0.25 }); q.fin([[0.02, 0.02, -0.2, 0.01], [0.35, 0.03, -0.45, 0.006], [0.52, -0.2, -0.42, 0.002]], { col: c[1], glow: 0.25 }); })); } },
-    { name: 'небесный парус', mode: 2, n: 4, size: 1.6, v: 0.35, lvl: [5, 11], amp: 0.12, hz: 1.2, life: 3, spread: 6, make(b, c) { FISH[5].make(b, c); } }
-  ];
-
-  // Состав моря и неба: только seed и ступень жизни
-  function shoalSpecies(seed, life, sky) {
-    if (life < 1) return []; const r = new Rng(hash(seed, sky ? 31 : 30)), all = sky ? SKY : FISH;
-    const list = all.filter(s => s.life <= life), must = sky ? list : list.filter(s => ['серебрянка', 'медуза', 'левиафан'].includes(s.name)), rest = list.filter(s => !must.includes(s));
-    while (!sky && rest.length > [0, 1, 5, 8][life]) rest.splice(r.int(rest.length), 1);
+  function shoalSpecies(seed, life, sky, folk) {
+    if (sky) return KS.Birds.flock(seed, life, folk); if (life < 1) return []; const r = new Rng(hash(seed, 30)), all = FISH;
+    const list = all.filter(s => s.life <= life), must = list.filter(s => ['серебрянка', 'медуза', 'левиафан'].includes(s.name)), rest = list.filter(s => !must.includes(s));
+    while (rest.length > [0, 1, 5, 8][life]) rest.splice(r.int(rest.length), 1);
     return [...must, ...rest].map(s => { const h = new Rng(hash(seed, 700 + all.indexOf(s))), a = h.next(), d = h.range(0.12, 0.5); return { ...s, col: [hsl(a, h.range(0.55, 0.85), h.range(0.42, 0.6)), hsl(a + d, 0.8, h.range(0.45, 0.62)), hsl(a + d * 1.6 + 0.2, 0.85, 0.66)], seed: h.int(1e9) }; });
   }
 
@@ -51,7 +44,7 @@
   const reach = (s, sky) => sky ? clamp(s.size * 200, 42, 190) : s.size > 5 ? 64 : 52;
   class Shoals {
     constructor(seed, life, env, sky) {
-      this.env = env; this.sky = sky; this.species = shoalSpecies(seed, life, sky); const N = this.N = sky ? 420 : 3000, small = this.species.filter(s => s.size < 5), big = this.species.find(s => s.size >= 5); this.home = []; if (!small.length) return;
+      this.env = env; this.sky = sky; this.species = shoalSpecies(seed, life, sky, env.folk); const N = this.N = sky ? 420 : 3000, small = this.species.filter(s => s.size < 5), big = this.species.find(s => s.size >= 5); this.home = []; if (!small.length) return;
       for (let i = 0; i < N; i++) { const y = 1 - (i + 0.5) * 2 / N, a = i * 2.39996323, q = Math.sqrt(1 - y * y), h = hv(i, (seed & 0xffff) + (sky ? 7001 : 5003)); this.home.push({ d: V.norm([Math.cos(a) * q + (h[0] - 0.5) * 0.1, y + (h[1] - 0.5) * 0.1, Math.sin(a) * q + (h[2] - 0.5) * 0.1]), s: big && i % 23 === 5 ? big : small[Math.floor(h[1] * 0.999 * small.length)], h, i }); }
       this.max = {}; for (const s of this.species) { s.far = reach(s, sky); s.max = s.n * Math.min(110, this.home.filter(o => o.s === s).length + 1); s.buf = [0, 1].map(() => new Float32Array(s.max * 4)); s.count = 0; }
     }
@@ -147,5 +140,5 @@
     }
     free() { for (const k of this.kinds) if (k.mesh) { k.mesh.free(); k.mesh = null; } }
   }
-  KS.O = { FISH, SKY, CORAL, Shoals, Reef, shoalSpecies };
+  KS.O = { kit: { body, put, sides, flat, eyes, paint }, FISH, CORAL, Shoals, Reef, shoalSpecies };
 })(typeof window !== 'undefined' ? window : globalThis);

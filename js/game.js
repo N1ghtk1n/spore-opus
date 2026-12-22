@@ -403,12 +403,14 @@
 
   // Все тела системы. o.k — их размер (у далёкой системы уходит в ноль), o.lines — яркость орбит, o.sun — размер солнца,
   // o.skip — планета, которую рисует сам уровень планеты, o.ship — нарисовать корабль между твёрдым и воздухом
+  // o.near — насколько мы у поверхности: там соседние тела сходят до размера луны на небе, а из космоса они обычные
   function drawSystem(camS, o) {
+    const size = i => { const b = es[i].body, r = b.radius * o.k; return o.near ? r * lerp(1, Math.min(1, (b.gas ? 0.085 : 0.034) * V.dist(pos[i], camS.eye) / r), o.near) : r; };
     const sys = stream.sys, es = stream.bodies, pos = g.bodyPos, P = stream.planet, near = g.level !== 'galaxy';
     R.sun(camS, sys, g.t, o.k * o.sun); if (sys.belt) R.belt(camS, sys, g.t, o.k);
     if (o.lines > 0.01) es.forEach((e, i) => { const b = e.body, own = b.parent < 0; R.orbit(camS, b.orbitR, b.incl, own ? [0, 0, 0] : pos[b.parent], [0.62, 0.7, 0.5, o.lines * (!own ? 0.22 : near && (i === g.dock || i === g.hover) ? 0.95 : 0.5)], own ? b.phase + g.t / b.period * 6.2832 : 0); });
     const list = es.map((e, i) => i).filter(i => i !== o.skip).sort((a, b) => V.dist(pos[b], camS.eye) - V.dist(pos[a], camS.eye)).map(i => {
-      const e = es[i], full = P && P.e === e, r = full ? P.R : 1, Q = spinOf(e, pos[i]), c = R.inner(camS, Q, e.body.radius * o.k / r, pos[i]);
+      const e = es[i], full = P && P.e === e, r = full ? P.R : 1, Q = spinOf(e, pos[i]), c = R.inner(camS, Q, size(i) / r, pos[i]);
       return { e, gfx: full ? stream.gfx : e.lo, c, m: [0, 0, 0, r], sun: sunDir(e.body, e.lo.srf), o: { t: g.t, Q, full, nodes: full ? R.selectNodes(c, r) : 0 } };
     });
     for (const q of list) R.drawPlanetOpaque(q.e, q.gfx, q.c, q.m, q.sun, q.o);
@@ -603,7 +605,7 @@
       const ctx = { uTime: g.t % 3000, uR: Rp, uAmp: R.AMP, uSeaR: p.sea_, uHeight: gfx.height.tex }; R.motes(cam, 0, [0.55, 0.85, 0.9], 0.1 + 0.3 * day, 0.028, 15, ctx); if (s.life > 0) R.motes(cam, 0, gfx.srf.flower, 0.5 * (1.15 - day), 0.045, 27, ctx);
       foam.draw(cam, dt, p.sea_, g.t, 0.35 + 0.65 * day); g.nearSite = false; return;
     }
-    R.begin(); R.sky(camS, stream.sys, 1); drawSystem(camS, { k: 1, lines: 1 - kd, sun: lerp(0.3, 1, 1 - kd), skip: g.body });
+    R.begin(); R.sky(camS, stream.sys, 1); drawSystem(camS, { k: 1, lines: 1 - kd, sun: lerp(0.3, 1, 1 - kd), near: 1 - smooth(1.95, 2.95, rc), skip: g.body });
     if (kd > 0.01) R.glow(cam, hot, V.dist(hot, eye) * 0.35, V.mul(V.lerp(col1, [1, 1, 1], 0.3), kd), 1.4);
     if (o.inside) R.split(); if (!b.gas) R.haze(Rp, 1 + c.uSea * R.AMP, kd);
     R.drawPlanetOpaque(e, gfx, cam, model, L.sun, o);

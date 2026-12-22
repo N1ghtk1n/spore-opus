@@ -202,9 +202,10 @@ void main(){
   // Объёмные облака: луч идёт сквозь слой между двумя сферами и на каждом шаге спрашивает плотность.
   // Сетка сферы нужна только чтобы запустить луч и чтобы деревья и горы заслоняли облака.
   S.clouds = [PATCH, COMMON + CLIMATE + NZ + VEIL + `
-varying vec3 vDir,vWorld; uniform samplerCube uWeather; uniform vec3 uFocus; uniform float uCover,uClear,uLo,uHi,uDetail; uniform int uSteps,uTop;
+varying vec3 vDir,vWorld; uniform samplerCube uWeather; uniform vec3 uFocus; uniform float uCover,uClear,uFade,uLo,uHi,uDetail; uniform int uSteps,uTop;
 float weather(vec3 d,vec2 w){ d.xz=vec2(d.x*w.x-d.z*w.y,d.x*w.y+d.z*w.x); float f=textureCube(uWeather,d).r*1.3-.15; return smoothstep(.8-uCover*.8,1.12-uCover*.8,f); }
-float shape(float w,float h){ return w*smoothstep(0.,.14,h)*(1.-smoothstep(.25+.5*w,.45+.6*w,h)); } // плоское дно, пышный верх
+float shape(float w,float h){ float b=.02+.3*(1.-w); return w*smoothstep(b,b+.24,h)*(1.-smoothstep(.2+.44*w,.38+.46*w,h)); } // дно чашей, пышный верх
+float lift(vec3 d,float h){ return h-.09-.09*nz(d*8.).w; } // дно у каждого облака на своей высоте: ровный срез на уровне глаз смотрелся обрезанным
 float puff(vec3 p,float s,float k){ float t=uTime*.02; float e=nz(p*17.+t).w*.62+nz(p*43.-t).x*.34; if(k>0.) e+=nz(p*110.+t*2.).y*.17*k; return clamp((s-.2+e*.55)*1.7,0.,1.); }
 float haze(vec3 p,float s){ return clamp((s-.2+nz(p*17.+uTime*.02).w*.34)*1.7,0.,1.); } // то же облако без мелочей: для тени хватает
 void main(){
@@ -212,27 +213,27 @@ void main(){
   float A=b*b-rr+uHi*uHi, B=b*b-rr+uLo*uLo; if(A<=0.) discard; float a1=-b+sqrt(A), a0=-b-sqrt(A), b0=B>0.?-b-sqrt(B):-1., b1=B>0.?-b+sqrt(B):-1.;
   float t0,t1;
   if(uTop==2){ if(B<=0.||r0>=uLo&&b>0.) discard; t0=b1; t1=a1; }
-  else if(r0>uHi){ if(dot(vDir,rd)>0.) discard; t0=a0; t1=b0>0.&&B>.008?b0:a1; }
-  else { bool down=b0>0.; if((down&&B>.006)==(uTop==1)||uTop==0&&dot(vDir,rd)>0.) discard; /* касательные лучи берёт верхняя сфера: у нижней край гранёный, и на стыке темнела дуга */ t0=0.; t1=down&&B>.008?b0:a1; }
-  float th=uHi-uLo, len=min(t1-t0,th*16.); if(len<=0.) discard; float n=max(floor(float(uSteps)*mix(.4,1.25,smoothstep(1.,11.,len/th))+.5),5.), near=.45*(1.-smoothstep(0.,th*3.,t0)), tm=0.; // отвесный луч короткий: ему хватает меньшего числа шагов
+  else { if(r0<uLo||r0>uHi&&(b>0.||dot(vDir,rd)>0.)) discard; t0=max(a0,0.); t1=b0>0.&&(uTop==3?B>.0035:b*b-rr+.95>0.)?b0:a1; /* листы заходят друг на друга на пару точек, иначе на стыке видна нитка */ }
+  float th=uHi-uLo, len=t1-t0; if(len<=0.) discard; float n=max(floor(float(uSteps)*mix(.4,1.25,smoothstep(1.,11.,len/th))+.5),5.), near=.45*(1.-smoothstep(0.,th*3.,t0)), tm=0.; // отвесный луч короткий: ему хватает меньшего числа шагов
   vec3 ax=uFocus-uCam; float fl=max(length(ax),.001), gap=uClear; ax/=fl; // просвет вдоль взгляда на корабль
   float jit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), T=1.; vec3 sum=vec3(0.);
-  for(int i=0;i<28;i++){ if(float(i)>=n||T<.04) break;
+  for(int i=0;i<40;i++){ if(float(i)>=n||T<.04) break;
     float x=(float(i)+jit)/n, t=t0+len*x*(1.-near+near*x), dt=len/n*(1.-near+2.*near*x); vec3 p=ro+rd*t; float r=length(p); vec3 d=p/r; float w=weather(d,wind); if(w<.02) continue;
-    float h=(r-uLo)/th, s=shape(w,h); if(s<.02) continue; float den=puff(p,s,uDetail*(1.-smoothstep(.4,1.3,t)))*mix(1.,smoothstep(-.012,.095,t),step(.001,uDetail)); /* у самой камеры облако редеет до дымки: иначе внутри слоя экран белый */
+    float h=(r-uLo)/th, s=shape(w,lift(d,h)); if(s<.01) continue; float den=smoothstep(0.,.22,s)*puff(p,s,uDetail*(1.-smoothstep(.4,1.3,t)))*mix(1.,smoothstep(-.012,.095,t),step(.001,uDetail)); /* у самой камеры облако редеет до дымки: иначе внутри слоя экран белый */
     if(uClear>0.){ vec3 k=p*uModel.w+uModel.xyz-uCam; float z=dot(k,ax); den*=1.-.985*(1.-smoothstep(gap*1.2,gap*4.,length(k-ax*z)))*(1.-smoothstep(fl,fl+gap*2.,z)); } if(den<.01) continue;
-    vec3 q=p+uSun*th*.55; float hq=(length(q)-uLo)/th, sh=hq<1.?haze(q,shape(w,hq)):0.; // сколько облака между точкой и солнцем
+    vec3 q=p+uSun*th*.55; float hq=(length(q)-uLo)/th, sh=hq<1.?haze(q,shape(w,lift(d,hq))):0.; // сколько облака между точкой и солнцем
     float m=dot(d,uSun), day=smoothstep(-.2,.3,m), sun=exp(-sh*1.9)*(.55+.45*h);
     vec3 warm=mix(vec3(1.35,.72,.42),vec3(1.3,1.25,1.18),smoothstep(0.,.4,m)); vec3 c=(warm*sun*1.05+uSky*.35*(.4+.6*h)+.1)*day+vec3(.035,.045,.07)*(.5+.5*h);
     float a=1.-exp(-den*dt/th*7.); sum+=c*a*T; tm+=t*a*T; T*=1.-a; }
-  float al=1.-T; if(al<.01) discard; tm/=al; if(uTop==2) al*=(r0<uLo?1.:smoothstep(.003,.008,B))*(1.-smoothstep(th*14.,th*40.,t0)*.8)*(1.-smoothstep(1.35,1.55,r0));
+  float al=1.-T; if(al<.01) discard; tm/=al; al*=uFade; if(uTop==2) al*=1.-smoothstep(th*12.,th*40.,r0<uLo?t0:b1-b0)*.8;
   gl_FragColor=veil(outc(sum/(1.-T),al),uCam+rd*tm*uModel.w,uCam,uSun,uSky,uAtm);
 }`];
 
-  // Те же облака по ту сторону просвета под слоем (uTop 2): всё небо для взгляда снизу и даль у горизонта для взгляда сверху. Рисуются в картинку половинного размера, затем одним листом ложатся на небо позади всего
+  // Вблизи луч делится там, где выходит из слоя вниз. uTop 2 — всё за этим просветом (небо для взгляда снизу, даль у горизонта для взгляда сверху), лист лежит позади гор.
+  // uTop 3 — всё до просвета, лист лежит поверх земли. Оба считаются одинаково в картинку половинного размера, поэтому на стыке нет границы
   S.cloudlow = [`attribute float aV; uniform vec3 uCam,uRayX,uRayY,uRayZ; varying vec3 vDir,vWorld; void main(){ vec2 p=vec2(aV==1.?3.:-1.,aV==2.?3.:-1.); vDir=vec3(0.); vWorld=uCam+uRayZ+uRayX*p.x+uRayY*p.y; gl_Position=vec4(p,0,1); }`,
-    S.clouds[1].replace('if(A<=0.) discard;', 'if(A<=0.||b<0.&&b*b-rr+.95>0.) discard;').replace(/}$/, 'gl_FragColor.rgb*=gl_FragColor.a; }')];
-  S.sheet = [`attribute float aV; varying vec2 vQ; void main(){ vec2 p=vec2(aV==1.?3.:-1.,aV==2.?3.:-1.); vQ=p*.5+.5; gl_Position=vec4(p,.99999,1); }`, `varying vec2 vQ; uniform sampler2D uTex; void main(){ gl_FragColor=texture2D(uTex,vQ); if(gl_FragColor.a<.004) discard; }`];
+    S.clouds[1].replace('if(A<=0.) discard;', 'if(A<=0.||b<0.&&b*b-rr+.95>0.) discard;').replace(/jit=fract\(.*?\)\)\)\)/, 'jit=bay(gl_FragCoord.xy*.5)*.25+bay(gl_FragCoord.xy)+.03').replace('void main(){', 'float bay(vec2 a){ a=floor(a); return fract(a.x*.5+a.y*a.y*.75); }\nvoid main(){').replace(/}$/, 'gl_FragColor.rgb*=gl_FragColor.a; }')];
+  S.sheet = [`attribute float aV; varying vec2 vQ; void main(){ vec2 p=vec2(aV==1.?3.:-1.,aV==2.?3.:-1.); vQ=p*.5+.5; gl_Position=vec4(p,.99999,1); }`, `varying vec2 vQ; uniform sampler2D uTex; uniform vec2 uTexel; void main(){ vec2 a=uTexel*.5,b=vec2(a.x,-a.y); /* шаги соседних лучей сдвинуты узором 2×2: четыре точки через полшага гасят его начисто */ gl_FragColor=(texture2D(uTex,vQ+a)+texture2D(uTex,vQ-a)+texture2D(uTex,vQ+b)+texture2D(uTex,vQ-b))*.25; if(gl_FragColor.a<.004) discard; }`];
 
   S.gas = [PATCH, COMMON + CLIMATE + NZ + `
 varying vec3 vDir,vWorld; uniform vec3 uGA,uGB,uGC,uSeed; uniform float uRing;

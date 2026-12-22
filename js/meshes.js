@@ -91,18 +91,18 @@
 
   // Растения: три дерева, два куста и две мелкие травы на планету. Формы не повторяются, выбор и цвет — из seed'а.
   // slot — номер вида в KS.R.FLORA: 0–2 деревья, 3–4 кусты, 5–6 мелочь под ногами
-  const FORMS = 14, SMALL = 6;
-  function forms(seed) { const r = new Rng(hash(seed, 39)), mix = n => { const a = Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const j = r.int(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }; const big = mix(FORMS), low = mix(SMALL); return [...big.slice(0, 5), low[0], low[1]]; }
   function thin(b) { const q = k => Math.max(3, Math.round(k * 0.45)); for (const f of ['lathe', 'tube', 'ball']) { const o = b[f].bind(b); b[f] = (a, c, d) => f === 'tube' ? a.length > 3 || d.seg > 5 ? o(a, c, { ...d, seg: 3 }) : b : o(a, { ...c, seg: q(c.seg || 8), st: c.st ? 3 : c.st }, d); } return b; }
   // low — та же форма втрое меньшим числом треугольников, для дальнего плана
-  function plant(seed, slot, srf, low) {
-    const kind = slot > 2 ? 1 : 0, t = forms(seed)[slot], r = new Rng(hash(seed, 40 + slot)), b = low ? thin(new Builder()) : new Builder(), bark = V.lerp(srf.rockB, hsl(0.07, 0.4, 0.22), 0.55), up = (c, k) => c.map(x => Math.min(1, x * k));
-    const leaf = V.lerp(srf.vegA, srf.flower, [0, 0.1, 0.86, 0.06, 0.9, 0.12, 0.9][slot]), dark = srf.vegB, h = r.range(1.2, 1.9), bx = r.range(-0.22, 0.22), bz = r.range(-0.22, 0.22);
+  function plant(seed, slot, srf, low) { const s = KS.Flora.style(seed); return KS.Flora.shape(grow(seed, slot, srf, low, s), s); }
+  function grow(seed, slot, srf, low, st) {
+    const t = KS.Flora.forms(seed)[slot], r = new Rng(hash(seed, 40 + slot)), b = low ? thin(new Builder()) : new Builder(), bark = V.lerp(srf.rockB, hsl(0.07, 0.4, 0.22), 0.55), up = (c, k) => c.map(x => Math.min(1, x * k));
+    const leaf = V.lerp(srf.vegA, srf.flower, st.tone[slot]), dark = srf.vegB, h = r.range(1.2, 1.9), bx = r.range(-0.22, 0.22), bz = r.range(-0.22, 0.22);
     // ствол с изгибом и корнями; at(k) — точка на стволе
     const at = (H, k) => [bx * Math.sin(k * 2.6) * H * 0.5, H * k, bz * Math.sin(k * 3.1) * H * 0.5];
     if (slot > 4) return sprout(b, t, r, leaf, dark, srf.flower, bark);
     const trunk = (H, w) => { b.tube([[0, -0.3, 0], at(H, 0.08), at(H, 0.4), at(H, 0.75), at(H, 1)], [w * 1.7, w * 1.05, w * 0.8, w * 0.62, w * 0.4], { col: bark, seg: 7 }); for (let i = 0; i < 3; i++) { const a = i * 2.1 + h * 5; b.tube([[Math.cos(a) * w * 3, -0.16, Math.sin(a) * w * 3], [Math.cos(a) * w * 1.1, 0.03, Math.sin(a) * w * 1.1], at(H, 0.16)], [w * 0.25, w * 0.45, w * 0.3], { col: bark, seg: 5 }); } };
-    if (t === 0) { // ярусы: юбки с опущенным краем
+    if (t > 13) KS.Flora.BIG[t](b, { h, at, trunk, leaf, dark, bark, flower: srf.flower, bx, bz, fat: st.fat }, r);
+    else if (t === 0) { // ярусы: юбки с опущенным краем
       trunk(h * 1.5, 0.085); for (let i = 0; i < 5; i++) { const k = 1 - i * 0.17, p = at(h * 1.5, 0.3 + i * 0.16); b.lathe([[k * 0.62, -0.06], [k * 0.74, -0.02], [k * 0.4, 0.2], [0.03, 0.46 - i * 0.02]], { at: p, dir: [r.range(-0.12, 0.12), 1, r.range(-0.12, 0.12)], col: up(V.lerp(dark, leaf, i / 4), 1), seg: 10 }); b.lathe([[0.02, 0.05], [k * 0.62, -0.06]], { at: p, col: up(dark, 0.55), seg: 10 }); }
     } else if (t === 1) { // зонтики на ветвях
       trunk(h, 0.1); const crowns = [[0, h * 1.12, 0, 0.92]]; for (let i = 0; i < 3; i++) { const a = i * 2.09 + r.range(-0.4, 0.4), l = r.range(0.55, 0.85); crowns.push([Math.cos(a) * l, h * r.range(0.72, 1.0), Math.sin(a) * l, r.range(0.38, 0.6)]); }
@@ -145,6 +145,7 @@
     else if (t === 2) ring(9, (a, k, i) => { const l = 0.08 + k * 0.45, h = r.range(0.45, 0.95), p = [Math.cos(a) * l * 1.3, h, Math.sin(a) * l * 1.3]; b.tube([[p[0] * 0.5, -0.05, p[2] * 0.5], [p[0] * 0.8, h * 0.5, p[2] * 0.8], p], [0.018, 0.015, 0.012], { col: dark, seg: 4 }); for (let j = 0; j < 5; j++) { const c = j * 1.257 + i; b.lathe([[0, 0], [0.045, 0.07], [0, 0.15]], { at: p, dir: [Math.cos(c), 0.45, Math.sin(c)], scale: [0.25, 1, 1], col: i % 3 ? flower : V.lerp(flower, [1, 1, 1], 0.5), seg: 4 }); } b.ball(0.035, { at: p, col: [1, 0.75, 0.2], glow: 0.4, seg: 5, st: 3 }); });
     else if (t === 3) ring(11, (a, k, i) => { const l = k * 0.3, h = r.range(0.8, 1.5), x = Math.cos(a) * l, z = Math.sin(a) * l; b.tube([[x, -0.05, z], [x * 1.3, h * 0.6, z * 1.3], [x * 1.9, h, z * 1.9]], [0.02, 0.016, 0.01], { col: i % 2 ? leaf : dark, seg: 4 }); if (i % 2) b.lathe([[0, 0], [0.045, 0.04], [0.045, 0.2], [0, 0.25]], { at: [x * 1.9, h - 0.05, z * 1.9], col: V.lerp(bark, flower, 0.5), glow: 0.15, seg: 7 }); });
     else if (t === 4) { ring(16, (a, k) => { b.lathe([[0.03, 0], [0.07, 0.25], [0, 0.75 - k * 0.3]], { dir: [Math.cos(a) * (1.05 - k), 0.3 + k * 1.3, Math.sin(a) * (1.05 - k)], scale: [0.35, 1, 1], col: V.lerp(dark, leaf, k), seg: 5 }); }); b.ball(0.09, { at: [0, 0.22, 0], col: flower, glow: 0.4, seg: 8, st: 5 }); }
+    else if (t > 5) KS.Flora.LOW[t](b, { leaf, dark, flower, bark }, r, ring);
     else ring(6, (a, k, i) => { const l = i ? 0.3 : 0, q = r.range(0.13, 0.26), p = [Math.cos(a) * l, q + (i % 2) * 0.22, Math.sin(a) * l]; b.tube([[p[0] * 0.7, -0.05, p[2] * 0.7], [p[0], p[1] * 0.5, p[2]], p], [0.02, 0.02, 0.02], { col: dark, seg: 4 }); b.ball(q, { at: p, col: V.lerp(leaf, flower, k), glow: 0.12, seg: 10, st: 7 }); b.ball(q * 0.35, { at: V.add(p, [0, q * 0.9, 0]), col: flower, glow: 0.6, seg: 6, st: 4 }); });
     return b;
   }
@@ -155,5 +156,5 @@
   function stone(seed) { const b = new Builder(), r = new Rng(seed), pr = [[0, -0.3], [0.5, -0.2], [0.62, 0.12], [0.42, 0.42], [0, 0.52]]; b.lathe(pr.map(p => [p[0] * r.range(0.8, 1.2), p[1]]), { scale: [r.range(0.8, 1.3), 1, r.range(0.7, 1.1)], col: [1, 1, 1], seg: 7, flat: true }); return b; }
   function boulder(seed, srf) { const b = new Builder(), r = new Rng(hash(seed, 44)); for (let i = 0; i < 3; i++) b.lathe([[0, -0.6], [0.7, -0.4], [0.95, 0.2], [0.6, 0.85], [0, 1.1]].map(p => [p[0] * r.range(0.75, 1.2), p[1] * r.range(0.8, 1.2)]), { at: [i * r.range(-0.6, 0.6), 0, i * r.range(-0.6, 0.6)], dir: [r.range(-0.4, 0.4), 1, r.range(-0.4, 0.4)], scale: V.mul([1, 1, 1], i ? 0.6 : 1), col: V.lerp(srf.rockB, srf.rockA, r.range(0.2, 0.8)), seg: 7, flat: true }); return b; }
   KS.Builder = Builder;
-  KS.Mesh = { beam, crystal, pod, grain, post, plant, forms, FORMS, SMALL, shade, tuft, stone, boulder };
+  KS.Mesh = { beam, crystal, pod, grain, post, plant, shade, tuft, stone, boulder };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -29,7 +29,7 @@
     }
     // Море и небо: стаи и кораллы. Сами сетки строятся, только когда их впервые видно
     settle(life) {
-      this.unsettle(); this.seaLife = life; const b = this.e.body, env = { R: this.R, ground: d => this.ground(d), sea: () => this.sea_ };
+      this.unsettle(); this.seaLife = life; const b = this.e.body, env = { R: this.R, ground: d => this.ground(d), sea: () => this.sea_, folk: !!this.e.lo.srf.nation };
       this.fish = new KS.O.Shoals(b.seed, life, env, false); this.birds = new KS.O.Shoals(b.seed, life, env, true); this.reef = new KS.O.Reef(b.seed, this.e.lo.srf, env, life);
     }
     unsettle() { for (const k of ['fish', 'birds', 'reef']) if (this[k]) { this[k].free(); this[k] = null; } }

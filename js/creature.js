@@ -107,10 +107,11 @@
     return (Math.sqrt(x2 * c.a2 * c.il) + y * c.rr) * c.il - c.r1;
   }
   const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
-  function field(sk) {
+  function field(sk, min) { // min — не тоньше этого: у грубой сетки тонкая нога иначе распадается на капли
+    const w = r => Math.max(r, min || 0);
     const body = [], arms = [];
     for (let i = 0; i + 1 < sk.n; i++) body.push(cone(sk.S[i], sk.S[i + 1], sk.r[i], sk.r[i + 1]));
-    for (const l of sk.limbs) { const c = []; for (let i = 0; i < 3; i++) c.push(cone(l.j[i], l.j[i + 1], l.r[i], l.r[i + 1])); arms.push(c); }
+    for (const l of sk.limbs) { const c = []; for (let i = 0; i < 3; i++) c.push(cone(l.j[i], l.j[i + 1], w(l.r[i]), w(l.r[i + 1]))); arms.push(c); }
     return (x, y, z) => {
       x = Math.abs(x); let d = 1e3; for (const c of body) d = smin(d, dCone(c, x, y, z), 0.05);
       for (const q of arms) { let e = 1e3; for (const c of q) e = smin(e, dCone(c, x, y, z), 0.025); d = smin(d, e, 0.09); } return d;
@@ -119,12 +120,13 @@
   const grad = (f, p) => { const e = 0.004; return V.norm([f(p[0] + e, p[1], p[2]) - f(p[0] - e, p[1], p[2]), f(p[0], p[1] + e, p[2]) - f(p[0], p[1] - e, p[2]), f(p[0], p[1], p[2] + e) - f(p[0], p[1], p[2] - e)]); };
 
   // Поверхностные сети: сетка считается только справа, левая половина — отражение
-  function* surfaceNet(f, box, h) {
+  // fat — та же форма с утолщёнными ногами: по ней строится связность, а вершины ложатся на настоящую поверхность f
+  function* surfaceNet(f, box, h, fat) {
     const cx = Math.ceil((box[1][0] + h * 2) / h), nx = cx * 2 + 1, y0 = box[0][1] - h * 2, z0 = box[0][2] - h * 2, ny = Math.ceil((box[1][1] - y0) / h) + 3, nz = Math.ceil((box[1][2] - z0) / h) + 3;
     const F = new Float32Array(nx * ny * nz).fill(1), id = (i, j, k) => i + nx * (j + ny * k), B = 4, lim = B * h * 0.95;
     for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) { yield; for (let i = cx; i < nx; i += B) {
-      const d = f((i - cx + 1.5) * h, y0 + (j + 1.5) * h, z0 + (k + 1.5) * h), far = Math.abs(d) > lim;
-      for (let c = k; c < Math.min(nz, k + B); c++) for (let b = j; b < Math.min(ny, j + B); b++) for (let a = i; a < Math.min(nx, i + B); a++) { const v = far ? d : f((a - cx) * h, y0 + b * h, z0 + c * h); F[id(a, b, c)] = v; F[id(2 * cx - a, b, c)] = v; }
+      const d = fat((i - cx + 1.5) * h, y0 + (j + 1.5) * h, z0 + (k + 1.5) * h), far = Math.abs(d) > lim;
+      for (let c = k; c < Math.min(nz, k + B); c++) for (let b = j; b < Math.min(ny, j + B); b++) for (let a = i; a < Math.min(nx, i + B); a++) { const v = far ? d : fat((a - cx) * h, y0 + b * h, z0 + c * h); F[id(a, b, c)] = v; F[id(2 * cx - a, b, c)] = v; }
     } }
     const pos = [], idx = [], map = new Int32Array(nx * ny * nz).fill(-1), st = [1, nx, nx * ny], off = [0, 1, nx, nx + 1, nx * ny, nx * ny + 1, nx * ny + nx, nx * ny + nx + 1];
     for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
@@ -132,7 +134,7 @@
       let x = 0, y = 0, z = 0, c = 0;
       for (let q = 0; q < 8; q++) for (let ax = 0; ax < 3; ax++) if (!(q >> ax & 1)) { const p = q | 1 << ax; if ((m >> q & 1) === (m >> p & 1)) continue; const a = F[o + off[q]], b = F[o + off[p]], t = a / (a - b); x += (q & 1) + (ax === 0 ? t : 0); y += (q >> 1 & 1) + (ax === 1 ? t : 0); z += (q >> 2 & 1) + (ax === 2 ? t : 0); c++; }
       map[o] = pos.length; let p = [(i - cx + x / c) * h, y0 + (j + y / c) * h, z0 + (k + z / c) * h];
-      const g = grad(f, p); p = V.mad(p, g, -clamp(f(p[0], p[1], p[2]), -h, h)); pos.push([p, g]);
+      const g = grad(f, p); p = V.mad(p, g, -clamp(f(p[0], p[1], p[2]), -h, h)); p = V.mad(p, g, -clamp(f(p[0], p[1], p[2]), -h, h) * 0.9); pos.push([p, g]);
     }
     for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
       const o = id(i, j, k), s = F[o] < 0;
@@ -208,7 +210,7 @@
   function mesh(g, cell, shift) { const it = meshSteps(g, cell, shift); let r; do r = it.next(); while (!r.done); return r.value; }
   // То же порциями: yield — место, где работу можно отложить до следующего кадра
   function* meshSteps(g, cell, shift) {
-    const sk = skeleton(g, shift), f = field(sk), C = colors(g), net = yield* surfaceNet(f, sk.box, cell), out = newOut(), pat = g.pat || 0, top = sk.box[1][1], nb = sk.bones.length;
+    const sk = skeleton(g, shift), f = field(sk), C = colors(g), net = yield* surfaceNet(f, sk.box, cell, field(sk, cell * 0.72)), out = newOut(), pat = g.pat || 0, top = sk.box[1][1], nb = sk.bones.length;
     let done = 0; for (const [p, n] of net.pos) {
       if (!(++done & 63)) yield; out.p.push(...p); out.n.push(...n);
       let bz = 1e9, ty = 0; for (let i = 0; i < sk.n; i++) { const d = V.dist([0, p[1], p[2]], sk.S[i]); if (d < bz) { bz = d; ty = p[1] - sk.S[i][1]; } }
@@ -391,5 +393,5 @@
   // Компактная запись генома: числа округлены до миллиметра
   const pack = g => JSON.stringify(g, (k, v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
 
-  KS.C = { RULE, PARTS, TIPS, PRESETS, PILOT, FOLK, folk, clone, relax, mass, problem, skeleton, field, anchorPos, anchorFrom, mesh, meshSteps, pose, IDENT, fix, resize, variant, stats, diet, pack, place, newOut, frameAt, footH, colors, surfFrame };
+  KS.C = { make, eyeAt, RULE, PARTS, TIPS, PRESETS, PILOT, FOLK, folk, clone, relax, mass, problem, skeleton, field, anchorPos, anchorFrom, mesh, meshSteps, pose, IDENT, fix, resize, variant, stats, diet, pack, place, newOut, frameAt, footH, colors, surfFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

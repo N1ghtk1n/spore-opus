@@ -11,7 +11,7 @@ if (!only) {
 let group = 'universe';
 const load = () => {
   const ctx = vm.createContext({ Math, btoa, atob, console, performance });
-  for (const f of ['core', 'universe', 'delta', 'meshes', 'ocean', 'creature', 'ships', 'fauna', 'town', 'civ']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
+  for (const f of ['core', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'wild', 'ships', 'fauna', 'town', 'civ']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
   return ctx.KS;
 };
 const KS = load(), KS2 = load(), { U, D, V } = KS;
@@ -107,8 +107,14 @@ test('пресеты и 300 местных видов годны, без NaN, в
   const r = new Rng(9), o = new Float32Array(C.RULE.bones * 12);
   for (let k = 0; k < 300; k++) { const g = C.variant(C.PRESETS[k % C.PRESETS.length], r.int(1e9)); assert.equal(C.problem(g), null); okSpine(g); if (k % 10) continue; const m = C.mesh(g, .1); assert(m.sk.bones.length < C.RULE.bones); const w = m.attrs[4][2]; for (let i = 0; i < w.length; i += 4) assert(Math.abs(w[i] + w[i + 1] + w[i + 2] + w[i + 3] - 1) < 1e-4); assert(!m.pos.some(isNaN)); for (const d of [0, 1]) { C.pose(m.sk, { phase: k * .13, gait: 1, run: .7, graze: .5, bite: .4, dead: d, t: k }, o); assert(!o.some(isNaN)); } }
 });
+test('порода планеты: 60 видов целы, ступни стоят, тонкие ноги не рвутся и на грубой сетке', () => {
+  const o = new Float32Array(C.RULE.bones * 12);
+  for (let k = 0; k < 60; k++) { const all = [...C.PRESETS, ...C.WILD], g = C.native(all[k % all.length], k * 7919, C.kin(k * 31)); assert.equal(C.problem(g), null); okSpine(g); const m = C.mesh(g, .13); assert(m.sk.bones.length < C.RULE.bones && !m.pos.some(isNaN));
+    for (const d of [0, 1]) { C.pose(m.sk, { phase: k * .13, gait: 1, run: .7, graze: .5, bite: .4, dead: d, t: k }, o); assert(!o.some(isNaN)); }
+    for (const l of m.sk.legs) { const p = V.lerp(l.j[1], l.j[2], .5); let near = 9; for (let i = 0; i < m.skinTris * 3; i++) { const q = m.idx[i] * 3; near = Math.min(near, Math.hypot(m.pos[q] - p[0], m.pos[q + 1] - p[1], m.pos[q + 2] - p[2])); } assert(near < .2, 'нога оборвана: ' + near.toFixed(2)); } }
+});
 test('кожа замкнута и симметрична', () => {
-  for (const g of C.PRESETS) { const m = C.mesh(g, .08), e = new Map(); for (let i = 0; i < m.skinTris * 3; i += 3) for (let k = 0; k < 3; k++) { const a = m.idx[i + k], b = m.idx[i + (k + 1) % 3], q = a < b ? a * 65536 + b : b * 65536 + a; e.set(q, (e.get(q) || 0) + 1); } let bad = 0; for (const n of e.values()) if (n % 2) bad++; assert.equal(bad, 0, g.name); let s = 0; const nv = m.attrs[0][2]; for (let i = 0; i < m.skinTris * 3; i++) s += nv[m.idx[i] * 3]; assert(Math.abs(s / m.skinTris) < .01); }
+  for (const g of [...C.PRESETS, ...C.WILD]) { const m = C.mesh(g, .08), e = new Map(); for (let i = 0; i < m.skinTris * 3; i += 3) for (let k = 0; k < 3; k++) { const a = m.idx[i + k], b = m.idx[i + (k + 1) % 3], q = a < b ? a * 65536 + b : b * 65536 + a; e.set(q, (e.get(q) || 0) + 1); } let bad = 0; for (const n of e.values()) if (n % 2) bad++; assert.equal(bad, 0, g.name); let s = 0; const nv = m.attrs[0][2]; for (let i = 0; i < m.skinTris * 3; i++) s += nv[m.idx[i] * 3]; assert(Math.abs(s / m.skinTris) < .01); }
 });
 test('ступня стоит на земле, кости не растягиваются', () => {
   for (const g of C.PRESETS.filter(g => g.limbs.length)) { const sk = C.skeleton(g), o = new Float32Array(C.RULE.bones * 12); C.pose(sk, { t: 1 }, o); for (const l of sk.legs) { const b = l.base[0], at = (k, p) => { const i = k * 12; return [0, 1, 2].map(r => o[i + r * 4] * p[0] + o[i + r * 4 + 1] * p[1] + o[i + r * 4 + 2] * p[2] + o[i + r * 4 + 3]); }; const foot = at(b + 3, l.j[3]), ank = at(b + 2, l.j[2]), end = at(b + 2, l.j[3]); assert(Math.abs(foot[1] - C.footH(l)) < .06, g.name + ' ступня ' + foot[1]); assert(Math.abs(V.dist(ank, end) - V.dist(l.j[2], l.j[3])) < 1e-3); assert(V.dist(foot, end) < .02, g.name); } }
@@ -119,7 +125,20 @@ test('деталь ложится на кожу и после изменения
 group = 'universe';
 test('растения: у каждой планеты 7 разных форм, сетки без NaN, проверка столкновений читает ту же таблицу', () => {
   const srf = U.surface(U.system(U.home()).bodies[1]);
-  for (let s = 1; s < 60; s++) { const f = KS.Mesh.forms(s * 77); assert.equal(new Set(f.slice(0, 5)).size, 5); assert.notEqual(f[5], f[6]); for (let k = 0; k < 7; k++) { const b = KS.Mesh.plant(s * 77, k, srf); assert(b.p.length && b.c.length / 4 === b.p.length / 3 && ![...b.p, ...b.n, ...b.c].some(isNaN)); } }
+  for (let s = 1; s < 60; s++) { const f = KS.Flora.forms(s * 77); assert.equal(new Set(f.slice(0, 5)).size, 5); assert.notEqual(f[5], f[6]); for (let k = 0; k < 7; k++) { const b = KS.Mesh.plant(s * 77, k, srf); assert(b.p.length && b.c.length / 4 === b.p.length / 3 && ![...b.p, ...b.n, ...b.c].some(isNaN)); } }
+});
+test('планеты не похожи: леса, звери и птицы разного строения, медузы в небе редки и не бывают над народом', () => {
+  const O = KS.O, F = KS.F, same = (a, b) => a.filter(x => b.includes(x)).length, U2 = KS.U; let wood = 0, sky = 0, drift = 0, rich = 0, pairs = 0;
+  for (let s = 1; s < 300; s++) {
+    const a = KS.Flora.forms(s * 977).slice(0, 5), b = KS.Flora.forms(s * 977 + 1).slice(0, 5); wood += same(a, b); pairs++;
+    const A = O.shoalSpecies(s * 977, 3, true).map(q => q.name), B = O.shoalSpecies(s * 977 + 1, 3, true).map(q => q.name); sky += same(A, B) / A.length; rich++; if (O.shoalSpecies(s * 977, 3, true).some(q => q.mode === 2)) drift++;
+    assert(!O.shoalSpecies(s * 977, 3, true, true).some(q => q.mode === 2), 'медузы над народом');
+    for (const q of O.shoalSpecies(s * 977, 3, true)) { if (s > 40) break; const m = new KS.Builder(); q.make(m, q.col); assert(m.p.length && ![...m.p, ...m.n, ...m.c].some(x => !isFinite(x)), q.name); }
+  }
+  assert(wood / pairs < 1.6, 'одинаковых деревьев у соседей: ' + wood / pairs); assert(sky / pairs < 0.6, 'одинаковых птиц: ' + sky / pairs); assert(drift > rich * 0.1 && drift < rich * 0.45, 'медузы: ' + drift + ' из ' + rich);
+  const C2 = KS.C, bodies = new Set(); for (const g of C2.WILD) { assert.equal(C2.problem(g), null, g.name); assert(C2.stats(g).stable, g.name); }
+  for (let s = 1; s < 60; s++) { const l = F.species({ seed: s * 977 }, 3); for (const q of l) { assert.equal(C2.problem(q.g), null, q.g.name); bodies.add([q.g.spine.length, q.st.legs, q.st.diet, q.g.limbs.length].join()); } assert.equal(JSON.stringify(l.map(q => q.g)), JSON.stringify(F.species({ seed: s * 977 }, 3).map(q => q.g))); }
+  assert(bodies.size > 45, 'строений тела: ' + bodies.size); console.log(`      медузы в небе у ${drift} из ${rich} пышных планет, строений тела ${bodies.size}`);
 });
 test('море: рыбы держатся между дном и поверхностью и повторяются из seed, на мёртвой планете их нет', () => {
   const K0 = KS, env = { R: 150, sea: () => 150, ground: () => 142 }, at = K => { const f = new K.O.Shoals(12345, 3, env, false); let c = 0; for (const t of [0, 40, 400]) { c += f.update(t, [0, 148, 0], [0, 147, 2]); for (const s of f.species) for (let i = 0; i < s.count; i++) { const r = Math.hypot(s.buf[0][i * 4], s.buf[0][i * 4 + 1], s.buf[0][i * 4 + 2]); assert(r > 142 && r < 150, s.name + ' ' + r); } } return [c, J(f.species.map(s => [s.name, s.count]))]; };
@@ -209,7 +228,7 @@ group = 'editor';
       t += 1 / 30; fauna.update(1 / 30, t, null); civ.update(1 / 30, t, sunAt(1000, a0, t), T.c, 20); if (f % 15) continue; const h = T.day, q = h < 0.2 || h > 0.96 ? seen.night : h > 0.35 && h < 0.7 ? seen.day : null;
       for (const a of T.agents) { assert(isFinite(a.x + a.z + a.h + a.phase + a.sit + a.arm[0]), a.name + ' сломался'); assert(civ.label(a).length > 4 || a.hide, a.act); seen.all++; acts.add(a.act); if (q) { q[1]++; if (a.act === 'sleep') q[0]++; } if (a.hide) continue; assert(height(a.dir) > -0.1, a.name + ' в воде'); if (a.path && T.get(a.x, a.z) === Civ.WALL) seen.wall++; if (Math.hypot(a.x, a.z) > T.T + 3) { seen.wild++; if (!a.ride && wood.some(k => !k.off && V.dist(k.dir, a.dir) * R < k.r)) seen.wood++; } }
       civ.cars.forEach((c, i) => { assert(isFinite(c.d[0] + c.f[0] + c.s)); if (V.dist(c.d, T.c) * civ.R < 150) roads.set(i, (roads.get(i) || 0) + (c.v > 0.1 ? 1 : 0)); }); // дальние машины ждут, пока к ним прилетят
-      for (const q of civ.trains) if (q.stop > 0) stop |= q.at === q.L.a ? 1 : 2;
+      for (const q of civ.trains) { if (q.stop > 0) stop |= q.at === q.L.a ? 1 : 2; const go = ((q.s - (q.was === undefined ? q.s : q.was)) % q.L.len + q.L.len) % q.L.len; assert(go < 4, 'поезд пятится: ' + go); q.was = q.s; for (const o of civ.trains) if (o !== q && o.L === q.L) assert(((o.s - q.s) % q.L.len + q.L.len) % q.L.len > 13, 'поезда столкнулись'); }
     }
     const near = ['feed', 'heal', 'pat', 'lure', 'butcher', 'throw', 'sketch', 'photo', 'tend', 'watch', 'drive'].filter(k => acts.has(k)); assert(near.length >= 3, 'со зверями почти не имеют дела: ' + near); assert(seen.wild > 200, 'никто не выходит за околицу'); assert(seen.wood < seen.wild * 0.01, 'ходят сквозь деревья: ' + seen.wood + ' из ' + seen.wild);
     assert(acts.size >= 18, 'мало дел: ' + acts.size); assert(seen.wall < seen.all * 0.03, 'ходят сквозь стены: ' + seen.wall); assert(seen.night[0] / seen.night[1] > 0.6, 'ночью не спят'); assert(seen.day[0] / seen.day[1] < 0.05, 'днём спят');
