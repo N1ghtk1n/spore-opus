@@ -2,9 +2,9 @@
    Сначала планета снимается сеткой высот, по ней ищутся берега, водные и сухие пути. Корабли и самолёты едут по расписанию:
    место каждого — функция времени, все идут по одному кольцу друг за другом, поэтому встретиться не могут, а в памяти лежит только кольцо. */
 (root => {
-  const KS = root.KS, { V, U, Rng, hash, clamp, lerp, smooth } = KS, { Civ } = KS.Civ, { WHEELS } = KS.Town, TAU = 6.28318531;
+  const KS = root.KS, { V, U, Rng, hash, clamp, lerp, smooth } = KS, { Civ, LOOP } = KS.Civ, { WHEELS } = KS.Town, TAU = 6.28318531;
   // --- сетка: шесть граней куба по N×N клеток; соседи считаются один раз на всю игру
-  const N = 64, CN = N * N * 6; let _grid = null;
+  const N = 64, CN = N * N * 6, BEND = 6; let _grid = null; // BEND — самый крутой поворот рельсов между городами
   const cellOf = d => { const a = Math.abs(d[0]), b = Math.abs(d[1]), c = Math.abs(d[2]); let f, m, u, v; if (a >= b && a >= c) { f = d[0] > 0 ? 0 : 1; m = a; u = d[1]; v = d[2]; } else if (b >= c) { f = d[1] > 0 ? 2 : 3; m = b; u = d[0]; v = d[2]; } else { f = d[2] > 0 ? 4 : 5; m = c; u = d[0]; v = d[1]; } const i = clamp(Math.floor((Math.atan(u / m) / 0.78539816 + 1) * N / 2), 0, N - 1), j = clamp(Math.floor((Math.atan(v / m) / 0.78539816 + 1) * N / 2), 0, N - 1); return f * N * N + j * N + i; };
   const dirOf = (f, i, j) => { const u = Math.tan(((i + 0.5) / N * 2 - 1) * 0.78539816), v = Math.tan(((j + 0.5) / N * 2 - 1) * 0.78539816), s = f % 2 ? -1 : 1; return V.norm(f < 2 ? [s, u, v] : f < 4 ? [u, s, v] : [u, v, s]); };
   function grid() {
@@ -19,6 +19,30 @@
     const push = (k, f) => { let i = H.length; H.push([f, k]); while (i) { const p = i - 1 >> 1; if (H[p][0] <= H[i][0]) break; [H[p], H[i]] = [H[i], H[p]]; i = p; } }, pop = () => { const o = H[0], l = H.pop(); if (H.length) { H[0] = l; let i = 0; for (;;) { let c = i * 2 + 1; if (c >= H.length) break; if (c + 1 < H.length && H[c + 1][0] < H[c][0]) c++; if (H[i][0] <= H[c][0]) break; [H[c], H[i]] = [H[i], H[c]]; i = c; } } return o; };
     W.g[a] = 0; W.seen[a] = st; W.from[a] = -1; push(a, h(a)); while (H.length) { const [f, k] = pop(); if (f > (limit || 1e9)) return null; if (k === b) { const o = []; for (let q = b; q >= 0; q = W.from[q]) o.push(q); return { cells: o.reverse(), cost: W.g[b] }; } if (W.done[k] === st) continue; W.done[k] = st; for (let q = 0; q < 8; q++) { const n = nb[k * 8 + q]; if (W.done[n] === st) continue; const c = cost(n, k); if (!c && n !== b) continue; const w = W.g[k] + V.dist(d[k], d[n]) * (c || 1); if (W.seen[n] === st && W.g[n] <= w) continue; W.seen[n] = st; W.g[n] = w; W.from[n] = k; push(n, w + h(n)); } } return null;
   }
+  // Путь для рельсов: ищем не только клетку, но и откуда в неё въехали. За клетку можно повернуть не больше чем на полчетверти,
+  // поэтому линия не складывается вдвое ни у города, ни посреди степи. fa — куда смотрит выезд, fb — куда смотрит въезд
+  let _track = null;
+  function* seekTrack(a, fa, b, fb, cost, limit) {
+    const { d, nb } = grid(), n = CN * 8 + 1, W = _track || (_track = { g: new Float32Array(n), from: new Int32Array(n), seen: new Int32Array(n), done: new Int32Array(n), st: 0 }), st = ++W.st, H = [], B = d[b], S0 = CN * 8, TURN = 0.6; let c = 0;
+    const push = (k, f) => { let i = H.length; H.push([f, k]); while (i) { const p = i - 1 >> 1; if (H[p][0] <= H[i][0]) break; [H[p], H[i]] = [H[i], H[p]]; i = p; } }, pop = () => { const o = H[0], l = H.pop(); if (H.length) { H[0] = l; let i = 0; for (;;) { let c = i * 2 + 1; if (c >= H.length) break; if (c + 1 < H.length && H[c + 1][0] < H[c][0]) c++; if (H[i][0] <= H[c][0]) break; [H[c], H[i]] = [H[i], H[c]]; i = c; } } return o; };
+    W.g[S0] = 0; W.seen[S0] = st; W.from[S0] = -1; push(S0, 0); const cell = s => s === S0 ? a : s >> 3;
+    while (H.length) {
+      const [f, s] = pop(); if (f > limit) return null; if (W.done[s] === st) continue; W.done[s] = st; const k = cell(s), P = d[k], p = W.from[s], F = p < 0 ? fa : V.norm(V.sub(P, d[cell(p)])); if (k === b && V.dot(F, fb) > TURN) { const o = []; for (let q = s; q >= 0; q = W.from[q]) o.push(cell(q)); return { cells: o.reverse(), cost: W.g[s] }; }
+      if (++c % 1500 === 0) yield; for (let q = 0; q < 8; q++) { const m = nb[k * 8 + q], z = m * 8 + q; if (W.done[z] === st) continue; const x = V.sub(d[m], P), l = V.len(x), t = V.dot(x, F) / l; if (t < TURN) continue; const u = cost(m, k); if (!u && m !== b) continue; const w = W.g[s] + l * ((u || 1) + (1 - t) * 1.6); if (W.seen[z] === st && W.g[z] <= w) continue; W.seen[z] = st; W.g[z] = w; W.from[z] = s; push(z, w + V.dist(d[m], B)); } } return null;
+  }
+  // Рельс не гнётся круче радиуса r: где излом острее, вершина отходит внутрь, а соседи — наружу, и шпилька раскрывается в дугу.
+  // Концы и направления в них (f0, f1) держатся; точки каждые десять шагов встают на равных расстояниях l. ok(d) — можно ли там быть
+  const steer = (p, f0, f1, R, l, r, n, ok) => {
+    for (let k = 0; k < n; k++) {
+      p = spread(p, R, l); const m = p.length; if (m < 6) return p; const q = V.dist(p[0], p[1]) * R, lim = q * q / 2 / r / R; p[1] = step(p[0], f0, q, R); p[m - 2] = step(p[m - 1], f1, -q, R);
+      const go = (i, v, w) => { if (i < 2 || i > m - 3) return; const d = V.norm(V.mad(p[i], v, w)); if (!ok || ok(d) || !ok(p[i])) p[i] = d; };
+      for (let j = 0; j < 10; j++) for (let e = 0; e + 2 < m; e++) { const i = j % 2 ? m - 2 - e : e + 1, v = V.sub(V.lerp(p[i - 1], p[i + 1], 0.5), p[i]), s = V.len(v); if (s <= lim) continue; const w = 1 - lim / s; go(i, v, w * 0.5); go(i - 1, v, -w * 0.35); go(i + 1, v, -w * 0.35); }
+    } return p;
+  };
+  // самый крутой поворот линии: радиус в единицах мира
+  const tight = (p, R) => { let r = 1e9; for (let i = 1; i + 1 < p.length; i++) { const u = V.sub(p[i], p[i - 1]), v = V.sub(p[i + 1], p[i]), a = V.len(u), b = V.len(v); if (a * R < 0.05 || b * R < 0.05) continue; const t = Math.acos(clamp(V.dot(u, v) / a / b, -1, 1)); if (t > 1e-4) r = Math.min(r, (a + b) * R / 2 / t); } return r; };
+  // не подходит ли линия слишком близко к самой себе: первые n точек сверяются со всеми, кроме соседних по ходу
+  const crowd = (p, R, n) => { for (let i = 0; i < n; i += 2) for (let j = i + 10; j < p.length; j += j < n ? 2 : 1) { const l = V.dist(p[i], p[j]) * R; if (l < (j < n ? 4.2 : 2.6) && !(j >= n && (i < 14 || i > n - 14))) return true; else if (l > 12) j += Math.floor((l - 8) / 1.3 / 2) * 2; } return false; };
   const length = (p, R) => { let l = 0; for (let i = 1; i < p.length; i++) l += V.dist(p[i], p[i - 1]) * R; return l; };
   const spread = (p, R, step) => { const L = KS.Traffic.poly(p, R), n = Math.max(2, Math.round(L.len / step)), o = []; for (let i = 0; i <= n; i++) o.push(V.norm(KS.Traffic.at(L, L.len * i / n))); return o; };
   // сгладить линию, концы и пометка keep на месте; ok(d) — можно ли там быть
@@ -91,20 +115,27 @@
     // --- железная дорога: кольцо из двух путей. Обычно оно обходит все города планеты, а если между парами не пройти — у каждой пары своё
     *rails() {
       const R = this.R, G = grid(), H = this.H, nav = this.nav, L = this.links.map(([a, b]) => [this.towns[a], this.towns[b]]), rc = era(this, [0, 0, 15.2, 22.35]), arc = (p, q) => { const n = Math.max(2, Math.ceil(V.dist(p, q) * R / 1.2)), o = []; for (let i = 0; i <= n; i++) o.push(V.norm(V.lerp(p, q, i / n))); return o; }; if (!L.length) return;
-      for (const [A, B] of L) A.rc = B.rc = rc; let mid = null;
-      if (L.length > 1) { // между парами: по суше, полого, мосты только через проливы
-        const B = L[0][1], C = L[1][0], e = B.half + 1.5, p0 = B.at(B.side * rc, -e), p1 = C.at(C.side * rc, -e), f0 = B.vec(0, -1, p0), f1 = C.vec(0, 1, p1), a = step(p0, f0, 9, R), b = step(p1, f1, -9, R), no = new Uint8Array(CN); for (let k = 0; k < CN; k++) for (const t of this.towns) if (V.dist(t.c, G.d[k]) * R < t.T + (t.kind ? 5 : 8.5)) { no[k] = 1; break; } yield;
-        for (let k = 0; k < CN; k++) if (!no[k] && (this.onLink(G.d[k], 4) || V.dist(G.d[k], this.siteDir) * R < 11)) no[k] = 1; yield;
-        const way = seek(cellOf(a), cellOf(b), (n, k) => no[n] || nav && nav[n] ? 0 : (H[n] < 0.1 ? 3.2 : 1) + Math.abs(Math.max(0, H[n]) - Math.max(0, H[k])) * 2.6 + Math.max(0, H[n] - 5) * 0.4, 9); yield;
-        if (way) { let p = relax(spread([p0, step(p0, f0, 4, R), a, ...way.cells.slice(1, -1).map(k => G.d[k]), b, step(p1, f1, -4, R), p1], R, 3), 26, d => !this.onLink(d, 2), 2, 2); mid = spread(p, R, 1.2); if (mid.some(d => this.onLink(d, 1.4))) mid = null; }
-      }
-      const off = (p, k) => p.map((d, i) => { const f = V.tangent(V.sub(p[Math.min(p.length - 1, i + 1)], p[Math.max(0, i - 1)]), d); return V.norm(V.mad(d, V.cross(f, d), k / R)); }), pair = (A, B) => { const e = A.half; return [...arc(A.at(A.side * rc, mid && A === L[1][0] ? -e - 1.5 : -11.5), A.at(A.side * rc, e)), ...arc(A.at(A.side * rc, e), B.at(B.side * rc, e)).slice(1), ...arc(B.at(B.side * rc, e), B.at(B.side * rc, mid && B === L[0][1] ? -e - 1.5 : -11.5)).slice(1)]; };
-      const ring = (line, A, B, towns) => { // near — путь у платформ, он слева по ходу от A к B
-        const near = off(line, -0.9), far = off(line, 0.9), turn = t => t.turnback().map(p => t.at(...p)).slice(1, -1), tb = turn(B), ta = turn(A).reverse(), no = q => q.map(() => -1), up = line.map((_, i) => i); let pts = [...near, ...tb, ...far.slice().reverse(), ...ta, near[0]], li = [...up, ...no(tb), ...up.slice().reverse(), ...no(ta), 0]; const m = near.length >> 1, right = V.cross(V.sub(near[m + 1], near[m]), near[m]); if (V.dot(right, V.sub(near[m], far[m])) < 0) { pts = pts.reverse(); li = li.reverse(); } // li — какой точке осевой линии отвечает точка кольца
+      for (const [A, B] of L) A.rc = B.rc = rc; const gone = t => { const e = t.half + 1.5, p = t.at(t.side * rc, -e); return { t, p, f: t.vec(0, -1, p) }; };
+      const pair = (A, B, a, b) => { const e = A.half, end = (t, open) => open ? -e - 1.5 : -LOOP.y, on = (t, z) => t.at(t.side * rc, z); return [...arc(on(A, end(A, a)), on(A, e)), ...bend(on(A, e), A.vec(0, 1, on(A, e)), on(B, e), B.vec(0, -1, on(B, e)), R, 0.34).slice(1), ...arc(on(B, e), on(B, end(B, b))).slice(1)]; }; // a, b — уходит ли путь за город
+      const off = (p, k) => p.map((d, i) => { const f = V.tangent(V.sub(p[Math.min(p.length - 1, i + 1)], p[Math.max(0, i - 1)]), d); return V.norm(V.mad(d, V.cross(f, d), k / R)); });
+      const ring = (line, towns) => { // два пути по сторонам от оси и петли на концах. По каждому пути ездят только в одну сторону, правую
+        const left = off(line, -0.9), right = off(line, 0.9), n = line.length - 1, turn = (t, from) => { const p = t.turnback().map(q => t.at(...q)); return (V.dist(p[0], from) < V.dist(p[p.length - 1], from) ? p : p.reverse()).slice(1, -1); }, tb = turn(towns[towns.length - 1], right[n]), ta = turn(towns[0], left[0]), no = q => q.map(() => -1), up = line.map((_, i) => i);
+        let pts = [...right, ...tb, ...left.slice().reverse(), ...ta]; for (let k = 0; k < 4; k++) pts = pts.map((d, i, p) => V.norm(V.add(V.mul(d, 0.5), V.mul(V.add(p[(i + p.length - 1) % p.length], p[(i + 1) % p.length]), 0.25)))); pts.push(pts[0]); const li = [...up, ...no(tb), ...up.slice().reverse(), ...no(ta), 0]; // li — какой точке осевой линии отвечает точка кольца
         const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + V.dist(pts[i], pts[i - 1]) * R); const len = cum[cum.length - 1], stop = t => { const p = t.at((rc - 0.9) * t.side, 0); let b = 0, bd = 9; pts.forEach((q, i) => { const d = V.dist(p, q); if (d < bd) { bd = d; b = i; } }); return { t, s: (cum[b] + 5.6) % len }; }; // у платформы стоят пассажирские вагоны
-        this.tracks.push({ pts, li, line, cum, len, a: towns[0], b: towns[1], stops: towns.map(stop), v: this.n.era > 2 ? 7 : 4.8 }); this.lay(pts, 1.3);
+        this.tracks.push({ pts, li, line, cum, len, a: towns[0], b: towns[1], stops: towns.map(stop).sort((x, y) => x.s - y.s), v: this.n.era > 2 ? 7 : 4.8 }); this.lay(pts, 1.3);
       };
-      if (mid) { const [[A, B], [C, D]] = L; B.through = C.through = true; ring([...pair(A, B), ...mid.slice(1), ...pair(C, D).slice(1)], A, D, [A, B, C, D]); } else for (const [A, B] of L) ring(pair(A, B), A, B, [A, B]);
+      if (L.length > 1) { // между парами: по суше, полого, мосты только через проливы. Какими концами соединить пары — как ближе
+        const no = new Uint8Array(CN); for (let k = 0; k < CN; k++) for (const t of this.towns) if (V.dist(t.c, G.d[k]) * R < t.T + (t.kind ? 5 : 8.5)) { no[k] = 1; break; } yield;
+        for (let k = 0; k < CN; k++) if (!no[k] && (this.onLink(G.d[k], 4) || V.dist(G.d[k], this.siteDir) * R < 11)) no[k] = 1; yield;
+        const ok = d => !this.onLink(d, 2) && this.towns.every(t => V.dist(t.c, d) * R > t.T + 3), J = []; for (const b of [0, 1]) for (const c of [0, 1]) { const B = gone(L[0][b]), C = gone(L[1][c]); J.push([V.dist(B.p, C.p), L[0][1 - b], B, C, L[1][1 - c]]); } J.sort((x, y) => x[0] - y[0]);
+        for (const [, A, B, C, D] of J) {
+          const f1 = V.mul(C.f, -1), a = step(B.p, B.f, 4, R), b = step(C.p, f1, -4, R), way = yield* seekTrack(cellOf(a), B.f, cellOf(b), f1, (n, k) => no[n] || nav && nav[n] ? 0 : (H[n] < 0.1 ? 3.2 : 1) + Math.abs(Math.max(0, H[n]) - Math.max(0, H[k])) * 2.6 + Math.max(0, H[n] - 5) * 0.4, 9); yield; if (!way) continue;
+          let p = relax(spread([B.p, a, ...way.cells.slice(1, -1).map(k => G.d[k]), b, C.p], R, 3), 16, ok, 2, 2); yield; for (const [l, n] of [[4, 16], [2.4, 16], [1.2, 6]]) { p = steer(p, B.f, f1, R, l, BEND * 1.5, n, ok); yield; } if (tight(p, R) < BEND || p.some(d => this.onLink(d, 1.4))) continue;
+          const line = [...pair(A, B.t, 0, 1), ...p.slice(1), ...pair(C.t, D, 1, 0).slice(1)], all = [...line, ...[A, D].flatMap(t => t.turnback().filter((q, i) => i % 3 === 1).map(q => t.at(...q)))]; if (crowd(all, R, line.length)) continue;
+          B.t.through = C.t.through = true; ring(line, [A, B.t, C.t, D]); return;
+        }
+      }
+      for (const [A, B] of L) ring(pair(A, B, 0, 0), [A, B]);
     },
     // профиль пути: рельсы не повторяют каждую кочку. Уклон не круче GR, переломы скруглены; base(d) — верх земли или воды.
     // L.Y — радиус полотна в точках кольца, L.spans — мосты и опоры, L.bank — где под полотном насыпь, а не мост
@@ -121,7 +152,7 @@
       const G = grid(), H = this.H, R = this.R, e = this.n.era, outs = []; for (const t of this.cities) for (let g = 1; g < t.turns.length; g++) if (!t.next[g]) outs.push([t, g]); if (!outs.length) return; const no = new Uint8Array(CN); for (let k = 0; k < CN; k++) { if (H[k] < 0.15) no[k] = 1; else for (const t of this.towns) if (V.dist(t.c, G.d[k]) * R < t.T + 8) { no[k] = 1; break; } } yield; for (let k = 0; k < CN; k++) if (!no[k] && (this.onLink(G.d[k], 3) || V.dist(G.d[k], this.siteDir) * R < 10)) no[k] = 1; yield;
       const mate = t => this.links.find(l => l.includes(t.i)), end = ([t, g]) => { const x = t.exit(g), p = t.at(x.x, x.z), f = t.vec(x.fx, x.fz, p); return { t, g, p, f, a: step(p, f, 5, R) }; }, E = outs.map(end); let best = null; let n = 0; const L = []; for (const a of E) for (const b of E) if (a.t.i < b.t.i && mate(a.t) !== mate(b.t)) L.push([V.dist(a.a, b.a), a, b]); L.sort((x, y) => x[0] - y[0]);
       for (const [l, a, b] of L.slice(0, 5)) { if (best && l > best.cost) break; const w = seek(cellOf(a.a), cellOf(b.a), (m, k) => no[m] ? 0 : 1 + Math.abs(H[m] - H[k]) * 1.2 + Math.max(0, H[m] - 5) * 0.4, best ? best.cost : 7); if (w) best = { ...w, a, b }; yield; } if (!best) return; const { a, b } = best;
-      const p = relax(spread([a.p, step(a.p, a.f, 2.5, R), a.a, ...best.cells.slice(1, -1).map(k => G.d[k]), b.a, step(b.p, b.f, 2.5, R), b.p], R, 3), 14, d => this.env.height(d) > 0.2, 2, 2), s = { a: a.t, g: a.g, b: b.t, w: era(this, [1.3, 1.8]), kind: 0, pts: spread(p, R, 1.2), tract: true }; a.t.next[a.g] = b.t; b.t.next[b.g] = a.t; this.spurs.push(s); this.lay(s.pts, s.w);
+      const dry = d => this.env.height(d) > 0.2 && !this.towns.some(t => V.dist(t.c, d) * R < t.T + 4), p = relax(spread([a.p, step(a.p, a.f, 2.5, R), a.a, ...best.cells.slice(1, -1).map(k => G.d[k]), b.a, step(b.p, b.f, 2.5, R), b.p], R, 3), 14, d => this.env.height(d) > 0.2, 2, 2), s = { a: a.t, g: a.g, b: b.t, w: era(this, [1.3, 1.8]), kind: 0, pts: spread(steer(p, a.f, V.mul(b.f, -1), R, 1.5, 4, 40, dry), R, 1.2), tract: true }; a.t.next[a.g] = b.t; b.t.next[b.g] = a.t; this.spurs.push(s); this.lay(s.pts, s.w);
     },
 
     // --- небо: самолёты между аэропортами, дирижабли между мачтами, воздушные шары

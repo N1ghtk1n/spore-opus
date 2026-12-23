@@ -40,7 +40,7 @@
       const G = this.graph, R = this.R, era = this.n.era, node = d => { let k = G.nodes.find(q => V.dist(q.d, d) * R < 0.33); if (!k) G.nodes.push(k = { d, out: [], hold: [] }); return k; };
       const edge = (pts, w, o) => { const len = poly(pts, R).len; if (len < 0.2) return; const a = node(pts[0]), b = node(pts[pts.length - 1]); if (a !== b || pts.length > 2) join({ a, b, pts, w, len, link: !!o.link, one: !!o.one }); }, join = e => { G.edges.push(e); e.a.out.push([e, 1]); e.b.out.push([e, -1]); };
       for (const t of this.towns) { // разрезать улицы в местах пересечений
-        const seg = []; for (const q of t.roads) if (q.car) for (let i = 0; i + 1 < q.pts.length; i++) seg.push({ a: q.pts[i], b: q.pts[i + 1], w: q.w, one: q.one, cut: [0, 1] });
+        const seg = []; for (const q of t.roads) if (q.lane) { const n = node(t.at(...q.from)), pts = q.lane.map(p => t.at(...p)); join({ a: n, b: n, pts, w: q.w, len: poly(pts, R).len, link: false, one: true }); } else if (q.car) for (let i = 0; i + 1 < q.pts.length; i++) seg.push({ a: q.pts[i], b: q.pts[i + 1], w: q.w, one: q.one, cut: [0, 1] });
         for (let i = 0; i < seg.length; i++) for (let j = i + 1; j < seg.length; j++) { const p = seg[i], q = seg[j], rx = p.b[0] - p.a[0], rz = p.b[1] - p.a[1], sx = q.b[0] - q.a[0], sz = q.b[1] - q.a[1], D = rx * sz - rz * sx; if (Math.abs(D) < 1e-6) continue; const ux = q.a[0] - p.a[0], uz = q.a[1] - p.a[1], u = (ux * sz - uz * sx) / D, v = (ux * rz - uz * rx) / D; if (u > -0.001 && u < 1.001 && v > -0.001 && v < 1.001) { p.cut.push(clamp(u, 0, 1)); q.cut.push(clamp(v, 0, 1)); } }
         for (const s of seg) { s.cut.sort((a, b) => a - b); for (let i = 0; i + 1 < s.cut.length; i++) { const [u, v] = [s.cut[i], s.cut[i + 1]]; if (v - u < 1e-3) continue; const p = k => t.at(lerp(s.a[0], s.b[0], k), lerp(s.a[1], s.b[1], k)); edge([p(u), p(v)], s.w, s); } }
       }
@@ -83,8 +83,8 @@
       kinds.forEach((k, i) => { const N = next[i]; for (let go = true; go;) { go = false; for (const [a, l] of N) { const m = l.filter(t => N.has(t.to.id)); if (m.length < l.length) go = true; if (m.length) N.set(a, m); else N.delete(a); } } this.net[k] = N; });
     },
     // выбрать тягловое животное: местный травоядный вид подходящего роста
-    beast() { if (this._b !== undefined || !this.fauna) return this._b || null; const l = this.fauna.list.filter(s => !s.pred && s.st.legs > 0 && s.st.height > 0.7 && !s.own).sort((a, b) => b.st.mass * (b.st.legs > 1 ? 2 : 1) - a.st.mass * (a.st.legs > 1 ? 2 : 1)); return this._b = l[0] || null; },
-    beastSize(s) { return Math.min(clamp(1.75 / s.st.height, 0.6, 1.5), PULL / UM / s.st.length); },
+    beast() { if (this._b !== undefined || !this.fauna) return this._b || null; const l = this.fauna.list.filter(s => !s.pred && s.st.legs > 0 && s.st.height > 0.45 && !s.own).sort((a, b) => b.st.mass * (b.st.legs > 1 ? 2 : 1) - a.st.mass * (a.st.legs > 1 ? 2 : 1)); return this._b = l[0] || null; },
+    beastSize(s) { return Math.min(clamp(2.3 / s.st.height, 0.7, 2.2), PULL / UM / s.st.length); },
     traffic() {
       const r = new Rng(hash(this.n.seed, 77)), e = this.n.era, P = this.pal, G = this.graph, busy = new Map(); const add = (k, n, E, o) => { for (let i = 0; i < n; i++) {
         const K = WHEELS[k] || { l: 0.9, w: 0.5 }, len = shape(k, o.beast ? PULL : 0).len, N = this.net[k], S = G.lanes.filter(l => N.has(l.id) && E.has(l.e) && l.len > len + 2.6), c = { k, v: 0, len: K.l, wd: K.w, top: 2.1, tint: r.pick([P.flag, P.flag2, ...P.cloth, P.wall[0], [0.6, 0.6, 0.62], [0.05, 0.05, 0.06]]), wait: 0, q: hash(this.n.seed, 7000 + this.cars.length + busy.size * 64), kind: r.int(4), phase: 0, gait: 0, run: 0, ...o };

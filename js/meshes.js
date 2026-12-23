@@ -7,9 +7,9 @@
     // lod меньше 1 — та же фигура из меньшего числа граней, для предметов вдали
     constructor(lod) { this.p = []; this.n = []; this.c = []; this.lod = lod || 1; }
     cut(n, min) { return this.lod < 1 ? Math.max(Math.min(n, min), Math.round(n * this.lod)) : n; }
-    // profile: [[радиус, высота]...]; o: at, dir (ось Y), scale, col, glow, seg, flat, lit {номер пояска: цвет свечения}
+    // profile: [[радиус, высота]...]; o: at, dir (ось Y), scale, arc [начало, сколько] — не весь оборот, col, glow, seg, flat, lit {номер пояска: цвет свечения}
     lathe(profile, o) {
-      const seg = this.cut(o.seg || 8, o.seg > 13 ? 12 : 4), y = V.norm(o.dir || [0, 1, 0]), x = V.anyTangent(y), z = V.cross(x, y), s = o.scale || [1, 1, 1], at = o.at || [0, 0, 0];
+      const seg = this.cut(o.seg || 8, o.seg > 13 ? 12 : 4), y = V.norm(o.dir || [0, 1, 0]), x = V.anyTangent(y), z = V.cross(x, y), s = o.scale || [1, 1, 1], at = o.at || [0, 0, 0], arc = o.arc || [0, 6.28318531];
       const pt = (r, h, a) => {
         const l = [Math.cos(a) * r * s[0], h * s[1], Math.sin(a) * r * s[2]];
         return [0, 1, 2].map(i => at[i] + x[i] * l[0] + y[i] * l[1] + z[i] * l[2]);
@@ -20,7 +20,7 @@
         return V.norm([0, 1, 2].map(i => x[i] * l[0] + y[i] * l[1] + z[i] * l[2]));
       };
       for (let k = 0; k + 1 < profile.length; k++) for (let j = 0; j < seg; j++) {
-        const a0 = j / seg * 6.28318531, a1 = (j + 1) / seg * 6.28318531, [r0, h0] = profile[k], [r1, h1] = profile[k + 1];
+        const a0 = arc[0] + j / seg * arc[1], a1 = arc[0] + (j + 1) / seg * arc[1], [r0, h0] = profile[k], [r1, h1] = profile[k + 1];
         const v = [[pt(r0, h0, a0), nrm(k, a0)], [pt(r1, h1, a0), nrm(k + 1, a0)], [pt(r1, h1, a1), nrm(k + 1, a1)], [pt(r0, h0, a1), nrm(k, a1)]];
         const fn = o.flat ? nrm(k, 0) && V.norm(V.add(V.add(v[0][1], v[1][1]), V.add(v[2][1], v[3][1]))) : null;
         for (const t of [r1 > 1e-5 ? [0, 1, 2] : null, r0 > 1e-5 ? [0, 2, 3] : null]) if (t) for (const q of t) {

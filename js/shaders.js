@@ -348,7 +348,7 @@ void main(){ vec3 u=normalize(iU.xyz),r=normalize(cross(u,iF.xyz)),f=cross(r,u),
   S.road = [COMMON + `attribute vec3 aP; attribute vec4 aC;` + DRAPE + `uniform vec3 uCam; varying vec3 vP; varying vec4 vQ;
 void main(){ float q=length(aP); vec3 d=aP/q; float r=land(d); if(aC.w<0.&&uSeaR>0.) r=max(r,uSeaR+.32); r+=(q-1.)*50.; vQ=vec4(aC.xyz,abs(aC.w)); vP=d*(r+.045+(aC.z>7.5&&aC.z<9.5?.05:0.)); float l=distance(uCam,vP); gl_Position=uVP*vec4(vP+d*l*.0016+normalize(uCam-vP)*(.015+l*.013),1); }`,
   COMMON + VEIL + NZ + `varying vec3 vP; varying vec4 vQ; uniform vec3 uCam,uSun,uSky; uniform float uAtm;
-void main(){ vec3 d=normalize(vP); float l=distance(uCam,vP),near=1.-smoothstep(10.,38.,l),k=vQ.z,a=1.,e=abs(vQ.x); vec2 q=vec2(vQ.x*vQ.w*.5,vQ.y); vec4 n1=nz(vP*1.9),n2=nz(vP*9.); vec3 c;
+void main(){ vec3 d=normalize(vP); float l=distance(uCam,vP),near=1.-smoothstep(10.,38.,l),k=vQ.z,a=1.,e=abs(vQ.x); if(k<4.&&fract(k)>.2) e=1.-(1.-e)*max(1.,vQ.w/1.4); vec2 q=vec2(vQ.x*vQ.w*.5,vQ.y); vec4 n1=nz(vP*1.9),n2=nz(vP*9.); vec3 c;
   if(k<.5){ c=mix(vec3(.2,.13,.075),vec3(.29,.2,.12),n1.w*.5+.5)*(1.+n2.w*.22*near); a=1.-smoothstep(.55,1.,e+n1.w*.4); }
   else if(k<2.5){ float z=k<1.5?4.2:6.5; vec2 p=q*z; p.x+=mod(floor(p.y),2.)*.5; vec2 g=abs(fract(p)-.5),id=floor(p); float h=fract(sin(dot(id,vec2(12.9,78.2)))*437.5),m=smoothstep(.5,.38,max(g.x,g.y)); c=(k<1.5?vec3(.24,.215,.19):vec3(.125,.12,.125))*(.75+.5*h*near)*mix(1.,.45+.55*m,near); c*=1.+n1.w*.25; if(k<1.5) a=1.-smoothstep(.86,1.,e+n1.w*.12); }
   else if(k<3.5) c=vec3(.052,.053,.058)*(1.+n1.w*.3+n2.w*.25*near);
@@ -363,9 +363,9 @@ void main(){ vec3 d=normalize(vP); float l=distance(uCam,vP),near=1.-smoothstep(
   float day=smoothstep(-.18,.25,dot(d,uSun)),dif=max(dot(d,uSun)*.8+.2,0.); vec3 amb=mix(vec3(.12,.13,.18),uSky*.4+.12,day*(.4+.6*uAtm)); c*=vec3(1.3,1.2,1.05)*dif*day+amb; if(a<.02) discard; gl_FragColor=veil(outc(c,a),vP,uCam,uSun,uSky,uAtm); }`];
 
   // Тень дома или жителя: коробка, протянутая от солнца по земле. iP — место и полуширина, iF — вперёд и полудлина, iU.x — высота, iU.y — сила
-  S.cast = [COMMON + `attribute vec3 aP; attribute vec4 iP,iF,iU;` + DRAPE + `uniform vec3 uCam,uSun; varying vec2 vQ,vS,vH; varying float vA;
-void main(){ vec3 u=iP.xyz,r=normalize(cross(u,iF.xyz)),f=cross(r,u); vH=vec2(iP.w,iF.w); float sy=dot(uSun,u); vS=-vec2(dot(uSun,r),dot(uSun,f))/max(sy,.34)*iU.x; vec2 lo=min(-vH,-vH+vS)-.1,hi=max(vH,vH+vS)+.1; vQ=mix(lo,hi,aP.xz*.5+.5); vec3 d=normalize(u*uR+r*vQ.x+f*vQ.y); vec3 p=d*(land(d)+.03); float l=distance(uCam,p); vA=iU.y*smoothstep(-.02,.2,sy); gl_Position=uVP*vec4(p+d*l*.002+normalize(uCam-p)*(.02+l*.015),1); }`,
-  `varying vec2 vQ,vS,vH; varying float vA; void main(){ vec2 s=vS+vec2(1e-4),a=(vQ-vH)/s,b=(vQ+vH)/s,lo=min(a,b),hi=max(a,b); float t0=max(max(lo.x,lo.y),0.),t1=min(min(hi.x,hi.y),1.),w=t1-t0; if(w<=0.) discard; float soft=mix(.03,.3,t0); gl_FragColor=vec4(0.,.012,.03,vA*smoothstep(0.,soft,w)*(1.-t0*.35)); }`];
+  S.cast = [COMMON + `attribute vec3 aP; attribute vec4 iP,iF,iU;` + DRAPE + `uniform vec3 uCam,uSun; varying vec2 vQ,vS,vH; varying float vA,vR;
+void main(){ vec3 u=iP.xyz,r=normalize(cross(u,iF.xyz)),f=cross(r,u); vH=vec2(iP.w,iF.w); float sy=dot(uSun,u); vS=-vec2(dot(uSun,r),dot(uSun,f))/max(sy,.34)*iU.x; vR=iU.z; vec2 lo=min(-vH,-vH+vS)-.1,hi=max(vH,vH+vS)+.1; vQ=mix(lo,hi,aP.xz*.5+.5); vec3 d=normalize(u*uR+r*vQ.x+f*vQ.y); vec3 p=d*(land(d)+.03); float l=distance(uCam,p); vA=iU.y*smoothstep(-.02,.2,sy); gl_Position=uVP*vec4(p+d*l*.002+normalize(uCam-p)*(.02+l*.015),1); }`,
+  `varying vec2 vQ,vS,vH; varying float vA,vR; void main(){ if(vR>.5){ vec2 q=vQ/vH,s=vS/vH; float t=clamp(dot(q,s)/(dot(s,s)+1e-5),0.,1.),k=1.-smoothstep(vR>1.5?.88:.5,1.,length(q-s*t)); if(k<=0.) discard; gl_FragColor=vec4(0.,.012,.03,vA*k*(1.-t*.45)); return; } vec2 s=vS+vec2(1e-4),a=(vQ-vH)/s,b=(vQ+vH)/s,lo=min(a,b),hi=max(a,b); float t0=max(max(lo.x,lo.y),0.),t1=min(min(hi.x,hi.y),1.),w=t1-t0; if(w<=0.) discard; float soft=mix(.03,.3,t0); gl_FragColor=vec4(0.,.012,.03,vA*smoothstep(0.,soft,w)*(1.-t0*.35)); }`];
 
   // Огни: iP — место и размер, iT — цвет и яркость середины. Плоские (iT.w<0) лежат на земле пятном света
   S.lights = [COMMON + `attribute float aV; attribute vec4 iP,iT; uniform mat4 uVP; uniform vec3 uCam,uRight,uUp; varying vec2 vQ; varying vec4 vT; void main(){ vQ=vec2(mod(aV,2.),floor(aV*.5))*2.-1.; vT=iT; vec3 u=normalize(iP.xyz),a=normalize(cross(u,vec3(.3,.8,.5))); vec3 p=iP.xyz+(iT.w<0.?a*vQ.x+cross(u,a)*vQ.y:uRight*vQ.x+uUp*vQ.y)*iP.w; float l=distance(uCam,p); gl_Position=uVP*vec4(p+normalize(uCam-p)*(iT.w<0.?.05+l*.02:.12),1); }`,
@@ -402,8 +402,11 @@ void main(){ vec2 q=vec2(mod(aV,2.)*2.-1.,floor(aV*.5)); vec3 d=iF.xyz-iP.xyz,p=
 void main(){ float k=uR/160.,l0=distance(uCam,aP*uR)/uR; vec3 d=normalize(aP+aN*aC.x*max(aC.w,l0*.0016)); float r=max(uR*(1.+textureCubeLod(uHeight,d,0.).r*uAmp)+det(d*uR)*step(50.,uR),uSeaR); vec3 p=d*(r+.06*k); float l=distance(uCam,p); vQ=vec4(aC.xyz,l/k); gl_Position=uVP*vec4(p+d*l*.002+normalize(uCam-p)*(.02*k+l*.013),1); }`,
     `varying vec4 vQ; uniform vec3 uCol; uniform float uTime,uDark,uFade; void main(){ float k=1.-abs(vQ.x),run=mod(vQ.y*.045-uTime*.5+vQ.z,3.),a=(.5+1.3*exp(-run*3.))*uFade;
   if(uDark>.5){ gl_FragColor=vec4(uCol*pow(k,5.)*a*.8,smoothstep(0.,.5,k)*.8*uFade); return; } gl_FragColor=vec4((uCol*k*k*.55+mix(uCol,vec3(1.),.45)*pow(k,5.)*.6)*a,0.); }`];
+  // Под водой далёкое не вырастает из точки, а проступает из мути уже в полный размер: vFd — насколько проступило
+  const MELT = LITFS.replace('void main(){', 'varying float vFd;\nvoid lit0(){') + `
+void main(){ lit0(); if(uWat.w>.5&&vFd<1.) gl_FragColor.rgb=mix(deepCol(normalize(vP-uCam),uCam,uSun),gl_FragColor.rgb,vFd); }`;
   // Рыбы, птицы, медузы: изгиб тела считает сама вершина. uMode: 0 хвост вбок, 1 взмах плавников, 2 пульс купола, 3 птица, 4 хвост вверх-вниз, 5 змея
-  S.fish = [`attribute vec3 aP,aN; attribute vec4 aC,iP,iF; uniform mat4 uVP; uniform vec3 uCam; uniform int uMode; uniform float uAmp; varying vec3 vN,vC,vUp,vP; varying float vE;
+  S.fish = [`attribute vec3 aP,aN; attribute vec4 aC,iP,iF; uniform mat4 uVP; uniform vec3 uCam; uniform int uMode; uniform float uAmp,uFar; varying vec3 vN,vC,vUp,vP; varying float vE,vFd;
 void main(){ vec3 p=aP,n=aN; float w=.5-p.z,ph=iF.w,ax=abs(p.x);
   if(uMode==0){ float s=sin(ph-w*3.4)*uAmp; p.x+=s*w*w; n.z+=s*w*n.x*1.5; }
   else if(uMode==1){ p.y+=sin(ph-w*1.6)*uAmp*max(ax-.06,0.)*(.5+ax); }
@@ -412,20 +415,21 @@ void main(){ vec3 p=aP,n=aN; float w=.5-p.z,ph=iF.w,ax=abs(p.x);
   else if(uMode==4){ float s=sin(ph-w*2.2)*uAmp; p.y+=s*w*w; }
   else { float s=sin(ph-w*8.)*uAmp*(.25+w*.75); p.x+=s; }
   vec3 u0=normalize(iP.xyz),f=normalize(iF.xyz),r=normalize(cross(u0,f)),u=cross(f,r); mat3 m=mat3(r,u,f);
-  vP=iP.xyz+m*p*iP.w*(iP.w>4.?1.:smoothstep(.5+iP.w*.8,2.+iP.w*1.5,distance(uCam,iP.xyz))); vN=m*n; vC=aC.rgb; vE=aC.a; vUp=u0; gl_Position=uVP*vec4(vP,1); }`, LITFS];
+  vFd=uFar>0.?1.-smoothstep(uFar*.7,uFar,distance(uCam,iP.xyz)):1.; vP=iP.xyz+m*p*iP.w*(iP.w>4.?1.:smoothstep(.5+iP.w*.8,2.+iP.w*1.5,distance(uCam,iP.xyz))); vN=m*n; vC=aC.rgb; vE=aC.a; vUp=u0; gl_Position=uVP*vec4(vP,1); }`, MELT];
   // Кораллы и водоросли качаются на волне
-  S.coral = [`attribute vec3 aP,aN; attribute vec4 aC,iP,iS,iT; uniform mat4 uVP; uniform float uTime,uSway,uTall; uniform vec3 uCam; varying vec3 vN,vC,vUp,vP; varying float vE;
+  S.coral = [`attribute vec3 aP,aN; attribute vec4 aC,iP,iS,iT; uniform mat4 uVP; uniform float uTime,uSway,uTall; uniform vec3 uCam; varying vec3 vN,vC,vUp,vP; varying float vE,vFd;
 void main(){ vec3 d=normalize(iP.xyz),a0=normalize(cross(d,abs(d.y)<.9?vec3(0,1,0):vec3(1,0,0))),b0=cross(d,a0),u=normalize(d+a0*iS.z+b0*iS.w); if(uTall>.5) u=d; vec3 a=normalize(cross(u,b0)),b=cross(u,a); float c=cos(iS.x),s=sin(iS.x); mat3 m=mat3(a*c+b*s,u,b*c-a*s);
-  float sc=iP.w*iT.a,hz=clamp(dot(uCam-iP.xyz,d),0.,sc),nr=uTall>.5?smoothstep(1.2,3.,distance(uCam,iP.xyz+d*hz)):smoothstep(1.4+sc*.9,3.4+sc*1.6,distance(uCam,iP.xyz+d*hz)); // у самой камеры коралл сжимается, чтобы не заслонять корабль
-  sc*=nr; float w=uTall>.5?1.7*iT.a*nr:sc; vec3 p=aP; vec3 q=vec3(p.x*w,p.y*sc,p.z*w); float y=max(p.y,0.);
+  vFd=iT.a; float sc=iP.w,hz=clamp(dot(uCam-iP.xyz,d),0.,sc),nr=uTall>.5?smoothstep(1.2,3.,distance(uCam,iP.xyz+d*hz)):smoothstep(1.4+sc*.9,3.4+sc*1.6,distance(uCam,iP.xyz+d*hz)); // у самой камеры коралл сжимается, чтобы не заслонять корабль
+  sc*=nr; float w=uTall>.5?1.7*nr:sc; vec3 p=aP; vec3 q=vec3(p.x*w,p.y*sc,p.z*w); float y=max(p.y,0.);
   float t1=sin(uTime*.8+iS.y*9.+dot(d,vec3(70.,50.,60.))),t2=cos(uTime*.63+iS.x+y*2.2); vP=iP.xyz+m*q+(a0*(t1+.4*sin(uTime*1.9+y*4.+iS.x))+b0*t2)*uSway*y*y*(uTall>.5?.38:.09*sc);
-  vN=m*aN; vC=aC.rgb*iT.rgb; vE=aC.a; vUp=d; gl_Position=uVP*vec4(vP,1); }`, LITFS];
+  vN=m*aN; vC=aC.rgb*iT.rgb; vE=aC.a; vUp=d; gl_Position=uVP*vec4(vP,1); }`, MELT];
   // Те же рыбы и кораллы, когда смотришь сквозь воду сверху. Рисуются после моря: точка остаётся на своём луче зрения, но глубину берёт
-  // чуть ближе поверхности воды — так волна её не прячет, а берег, причал и корабль заслоняют. Чем толще вода над ней, тем она прозрачнее
-  for (const k of ['fish', 'coral']) S[k + 'top'] = [S[k][0].replace('void main(){', `uniform float uSeaR,uTemp; varying float vA,vDep;
+  // чуть ближе поверхности воды, так волна её не прячет. Чем толще вода над ней, тем она прозрачнее. Что из них заслоняют берег, причал и корабль,
+  // решает разметка (…mark): до моря те же модели с настоящей глубиной помечают в трафарете точки, где их видно, и потом рисуются только по ним
+  for (const k of ['fish', 'coral']) S[k + 'mark'] = [S[k][0], 'void main(){ gl_FragColor=vec4(0.); }'], S[k + 'top'] = [S[k][0].replace('void main(){', `uniform float uSeaR,uTemp; varying float vA,vDep;
 void main(){`).replace('gl_Position=uVP*vec4(vP,1);', `{ vec3 rd=vP-uCam; float l=length(rd); rd/=l; float bq=dot(uCam,rd),D=bq*bq-dot(uCam,uCam)+uSeaR*uSeaR,ts=D>0.?min(-bq-sqrt(D),l):l; vec3 w0=normalize(uCam+rd*ts);
   float mu=max(-dot(rd,w0),0.),dep=max(uSeaR-length(vP),0.),m=min(.45/max(mu,.15),ts*.3); vDep=dep; float path=dep/sqrt(1.-(1.-mu*mu)*.565); // путь света в воде с преломлением, как у самого моря
-  vA=exp(-path*.17)*(1.-smoothstep(11.,15.,dep))*(1.-.75*pow(1.-mu,4.))*(1.-smoothstep(54.,82.,l))*smoothstep(.2,.25,uTemp-pow(abs(w0.y),2.5)*.3); gl_Position=uVP*vec4(uCam+rd*(ts-m*(1.-.8*(l-ts)/(l-ts+12.))),1); }`),
+  vA=vFd*exp(-path*.17)*(1.-smoothstep(11.,15.,dep))*(1.-.75*pow(1.-mu,4.))*(1.-smoothstep(54.,82.,l))*smoothstep(.2,.25,uTemp-pow(abs(w0.y),2.5)*.3); gl_Position=uVP*vec4(uCam+rd*(ts-m*(1.-.8*(l-ts)/(l-ts+12.))),1); }`),
     LITFS.replace('void main(){', 'varying float vA,vDep;\nvoid lit0(){') + `
 void main(){ if(vA<.015) discard; lit0(); gl_FragColor=vec4(gl_FragColor.rgb*exp(-vDep*vec3(.11,.03,.02)),vA); }`];
   // Толща воды позади всего, косые лучи солнца и взвесь

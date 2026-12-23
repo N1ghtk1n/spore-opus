@@ -653,10 +653,9 @@
       R.creature(cam, pilot.mesh, C.pose(pilot.sk, st, pilot.bones), R.shipMatrix({ up: foot.dir, fwd: foot.fwd, pos: fp, size: UM }), foot.dir, L.sun, sky3, s.atm);
       if (L.flash > 0) R.glow(cam, V.mad(fp, foot.dir, pilot.tall), 2 + (1 - L.flash) * 14, V.mul([1, 0.95, 0.75], L.flash), 1, false);
     }
-    R.drawPlanetSea(e, gfx, cam, model, L.sun, o);
-    if (p.sea_ && gfx.ready && kd > 0.5 && c.uWet > 0.3 && s.temp < 0.78 && V.len(eye) - p.sea_ < 75) { // риф и рыбы видны и сверху, сквозь воду
-      const wl = { ...life, uSeaR: p.sea_, uTemp: s.temp }; if (p.reef) p.reef.draw(cam, wl, V.norm(eye), true); if (p.fish) { p.fish.update(g.t, eye, null, cam.fwd); p.fish.draw(cam, wl, true); }
-    }
+    // риф и рыбы видны и сверху, сквозь воду: до моря помечаются точки, где их не заслоняет берег, а после моря они рисуются
+    const wl = p.sea_ && gfx.ready && kd > 0.5 && c.uWet > 0.3 && s.temp < 0.78 && V.len(eye) - p.sea_ < 75 && { ...life, uSeaR: p.sea_, uTemp: s.temp }, reef = mark => { if (p.reef) p.reef.draw(cam, wl, V.norm(eye), true, mark); if (p.fish) { if (mark) p.fish.update(g.t, eye, null, cam.fwd); p.fish.draw(cam, wl, true, mark); } };
+    if (wl) reef(true); R.drawPlanetSea(e, gfx, cam, model, L.sun, o); if (wl) reef(false);
     if (p.folk && kd > 0.01) p.folk.after(); R.drawPlanetAir(e, gfx, cam, model, L.sun, o);
     if (!foot && !b.gas && rc > 1.1 && kd > 0) g.again(); // облако рисуется целым столбом: то, что позади корабля, ложилось и на него
     if (kd > 0.5 && !b.gas) {

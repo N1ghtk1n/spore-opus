@@ -6,6 +6,11 @@
   const UM = 0.3, CELL = 0.4, TAU = 6.28318531, PATH = 0.55; // PATH — ширина тротуара
   const FREE = 0, ROAD = 1, WALK = 2, WALL = 3, KEEP = 4, DECK = 5; // что в клетке: трава, проезжая часть, тротуар или площадь, стена, занято, но пройти можно, причал
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  // Разворотная петля без единого угла: дорога расходится вправо дугой радиуса f, касается круга радиуса q, обходит его и такой же дугой возвращается.
+  // [u — вперёд, v — вправо]; s — на сколько от оси начинается и кончается линия, step — шаг точек. D(…) — где середина круга
+  const bulbAt = (s, f, q) => Math.sqrt((f + q) ** 2 - (s + f) ** 2);
+  const bulb = (s, f, q, step) => { const D = bulbAt(s, f, q), c = Math.acos((s + f) / (f + q)), w = Math.PI / 2 + c, n = Math.max(3, Math.ceil(c * f / step)), m = Math.max(8, Math.ceil(2 * w * q / step)), side = [], o = []; for (let i = 0; i < n; i++) { const a = c * i / n; side.push([f * Math.sin(a), s + f - f * Math.cos(a)]); } o.push(...side); for (let i = 0; i <= m; i++) { const a = w - 2 * w * i / m; o.push([D + q * Math.cos(a), q * Math.sin(a)]); } return o.concat(side.reverse().map(p => [p[0], -p[1]])); };
+  const LOOP = { y: 11.5, f: 5, q: 4.6 }; // петля поездов за городом: где начинается и какими дугами идёт
 
   // --- поселение: своя плоская система координат (x, z) вокруг центра; ось z смотрит на соседний город
   class Settlement {
@@ -14,7 +19,7 @@
       const n = civ.n; this.civ = civ; this.i = i; this.c = dir; this.R = civ.env.R; this.kind = o.kind || ''; this.T = o.T || n.size; this.side = o.side || 1; this.next = []; /* next[g] — куда ведёт выезд g */ this.era = n.era; this.link = link; this.seed = hash(n.seed, 500 + i); this.r = new Rng(this.seed);
       this.Z = o.Z || U.axis(n, i, dir, link); this.X = V.cross(this.Z, dir); this.turns = this.kind ? [0, Math.PI] : U.gates(n, i, this.side);
       this.half = this.T + 7; this.n = Math.ceil(this.half * 2 / CELL); this.occ = new Uint8Array(this.n * this.n); this.top = new Uint8Array(this.n * this.n); // top — высота крыш, в десятых
-      this.b = []; this.paint = []; this.marks = []; this.roads = []; this.discs = []; this.spots = []; this.gates = []; this.lamps = []; this.fires = []; this.smokes = []; this.homes = []; this.agents = []; this.trips = []; this.shots = []; this.awake = false; this.ready = false; this.tripT = 0;
+      this.b = []; this.paint = []; this.marks = []; this.roads = []; this.flares = []; this.discs = []; this.spots = []; this.gates = []; this.lamps = []; this.fires = []; this.smokes = []; this.homes = []; this.agents = []; this.trips = []; this.shots = []; this.awake = false; this.ready = false; this.tripT = 0;
     }
     // выезд g: место, где кончаются городские дороги, и куда оттуда смотреть
     exit(g) { const l = this.T + (this.era ? 6 : 5.6), a = this.turns[g]; if (!this.kind && this.era === 2 && g === 2) return { x: -this.side * l, z: 4.2, fx: -this.side, fz: 0 }; return { x: Math.sin(a) * l, z: Math.cos(a) * l, fx: Math.sin(a), fz: Math.cos(a) }; }
@@ -30,11 +35,26 @@
     }
     disc(x, z, r, kind, val) { this.discs.push({ x, z, r, kind }); this.rect(x, z, 0, 1, r * 2, r * 2, k => { const a = (k % this.n + 0.5) * CELL - this.half - x, b = (Math.floor(k / this.n) + 0.5) * CELL - this.half - z; if (a * a + b * b < r * r) this.occ[k] = val === undefined ? WALK : val; }); }
     road(pts, w, kind, o) {
-      o = o || {}; const side = o.walk ? PATH : 0; this.roads.push({ pts, w, kind, walk: side, car: !!o.car, foot: !!o.foot, one: !!o.one });
-      for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = [pts[i], pts[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, fx = (b[0] - a[0]) / L, fz = (b[1] - a[1]) / L, x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2; if (side) this.rect(x, z, fx, fz, w + side * 2, L + side * 2, k => { if (this.occ[k] !== ROAD) this.occ[k] = WALK; }); this.rect(x, z, fx, fz, w, L + w * 0.5, k => { this.occ[k] = o.foot ? WALK : ROAD; }); }
+      o = o || {}; const side = o.walk ? PATH : 0; this.roads.push({ pts, w, kind, walk: side, car: !!o.car, foot: !!o.foot, one: !!o.one, ring: !!o.ring, from: o.from, lane: o.lane });
+      for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = [pts[i], pts[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, fx = (b[0] - a[0]) / L, fz = (b[1] - a[1]) / L, x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2; if (side) this.rect(x, z, fx, fz, w + side * 2, L + side * 2, k => { if (this.occ[k] !== ROAD) this.occ[k] = WALK; }); this.rect(x, z, fx, fz, w, L + w * 0.5, k => { if (this.occ[k] !== DECK) this.occ[k] = o.foot ? WALK : ROAD; }); }
     }
-    // Петля в конце дороги: от развилки (x, z) в сторону (gx, gz), по правой ветке туда, по левой обратно. Разворачиваться на месте никому не нужно
-    loop(x, z, gx, gz, rad, w, kind) { const D = rad * 1.95, a = Math.asin(rad / D), p = [[x, z]]; for (let i = 0; i <= 18; i++) { const b = -a + i / 18 * (Math.PI + 2 * a), u = D + rad * Math.sin(b), v = rad * Math.cos(b); p.push([x + gx * u + gz * v, z + gz * u - gx * v]); } p.push([x, z]); this.road(p, w, kind, { car: true, one: true }); }
+    // Раструб: дорога шириной W идёт от (x, z) в сторону (gx, gz) и плавно вливается в круг радиуса R, до середины которого D (D < 0 — середина позади, и круг встречают изнутри).
+    // fo — радиус скруглений; без него раструб начинается ровно в (x, z). rows — ряды [край вбок, край вперёд, середина вперёд] для рисования в pave
+    flare(x, z, gx, gz, W, kind, D, R, fo, band) {
+      const h = W / 2, out = D > 0, rows = [], n = 9; if (!fo) fo = (D * D - R * R + h * h) / (2 * (R - h)); const m = out ? fo + R : R - fo, k = Math.sqrt(Math.max(0, m * m - (h + fo) ** 2)), u0 = out ? D - k : D + k, a1 = out ? Math.asin(Math.min(1, k / m)) : Math.PI - Math.asin(Math.min(1, k / m)), end = out ? D - R + band : D + R + band;
+      for (let i = 0; i <= n; i++) { const a = a1 * i / n; rows.push([h + fo - fo * Math.cos(a), u0 + fo * Math.sin(a), lerp(u0, end, i / n)]); } rows.unshift([h, u0 - 0.35, u0 - 0.35]); this.flares.push({ x, z, gx, gz, kind, rows }); const l = Math.abs(end - u0) || 0.1, c = (u0 + end) / 2; this.rect(x + gx * c, z + gz * c, gx, gz, W + fo * 0.5, l, q => { if (this.occ[q] === FREE) this.occ[q] = kind === 4 ? WALK : KEEP; });
+    }
+    // Кольцо в конце дороги: от (x, z) в сторону (gx, gz), справа туда, слева обратно — разворачиваться на месте никому не нужно.
+    // W — ширина дороги, что сюда пришла, f — насколько плавно она расходится. Возвращает расстояние до середины кольца
+    loop(x, z, gx, gz, rad, w, kind, W, f) {
+      const D = bulbAt(0, f || rad, rad), s = W * 0.3, g = (D * D - rad * rad + s * s) / (2 * (rad - s)), to = (u, v) => [x + gx * u + gz * v, z + gz * u - gx * v], n = Math.max(24, Math.ceil(rad * 14)), p = []; for (let i = 0; i <= n; i++) { const a = Math.PI - i / n * TAU; p.push(to(D + rad * Math.cos(a), rad * Math.sin(a))); }
+      this.road(p, w, kind, { car: true, one: true, ring: true, from: [x, z], lane: bulb(s, g, rad, 0.35).map(q => to(...q)) }); this.flare(x, z, gx, gz, W, kind, D, rad + w / 2, 0, w * 0.4); return D;
+    }
+    // Объезд вокруг всего поселения, в одну сторону; gs — углы ворот, on(g) — подходит ли к ним дорога извне
+    around(gs, rad, w, W, kind, on) {
+      const A = gs.map(a => (a % TAU + TAU) % TAU).sort((p, q) => q - p); A.forEach((a, i) => { const b = i + 1 < A.length ? A[i + 1] : A[0] - TAU, n = Math.max(6, Math.ceil((a - b) * rad / 0.8)), p = []; for (let k = 0; k <= n; k++) { const c = lerp(a, b, k / n); p.push([Math.sin(c) * rad, Math.cos(c) * rad]); } this.road(p, w, kind, { car: true, one: true }); });
+      gs.forEach((a, g) => { if (!on(g)) return; const e = this.exit(g), l = Math.hypot(e.x, e.z), s = Math.sin(a), c = Math.cos(a); this.road([[s * l, c * l], [s * rad, c * rad]], W, kind, { car: true }); this.flare(s * l, c * l, -s, -c, W, kind, l, rad + w / 2, 1.5, w * 0.4); });
+    }
     // поставить здание, если место свободно
     put(k, x, z, fx, fz, o) {
       o = o || {}; const K = KIND[k], s = o.s || 1, w = K.w * s, d = K.d * s, far = Math.hypot(x, z) + Math.max(w, d) * 0.4; if (!o.force) { if (far > (o.lim || this.T + 0.5)) return null; if (!this.rect(x, z, fx, fz, w + (o.gap === undefined ? 0.35 : o.gap), d + (o.gap === undefined ? 0.35 : o.gap), q => this.occ[q] === FREE || !!o.on && this.occ[q] === o.on)) return null; }
@@ -64,30 +84,32 @@
     gate(a, r) { this.gates.push([Math.sin(a) * r, Math.cos(a) * r]); }
     // За воротами пути либо идут к соседям, либо кончаются местом, ради которого туда ходят: тропа — каирном, дорога — святыней, улица — сквером с беседкой
     glade(g) {
-      const e = this.exit(g), E = this.era, x = e.x - e.fx * 2.2, z = e.z - e.fz * 2.2, a0 = Math.atan2(e.fx, e.fz), ring = (k, l, a, o) => this.put(k, x + Math.sin(a0 + a) * l, z + Math.cos(a0 + a) * l, -Math.sin(a0 + a), -Math.cos(a0 + a), { force: true, soft: true, ...o });
+      const e = this.exit(g), E = this.era, k0 = E ? 2.2 : 0.4, x = e.x - e.fx * k0, z = e.z - e.fz * k0, a0 = Math.atan2(e.fx, e.fz), ring = (k, l, a, o) => this.put(k, x + Math.sin(a0 + a) * l, z + Math.cos(a0 + a) * l, -Math.sin(a0 + a), -Math.cos(a0 + a), { force: true, soft: true, ...o });
       if (E === 0) { this.disc(x, z, 1.7, 0); this.put('cairn', x, z, -e.fx, -e.fz, { force: true }); for (const a of [-1.5, 1.5, 0]) ring('log', 1.35, a); for (const a of [-1.7, -1.3, 1.3, 1.7]) this.spots.push({ x: x + Math.sin(a0 + a) * 1.28, z: z + Math.cos(a0 + a) * 1.28, fx: -Math.sin(a0 + a), fz: -Math.cos(a0 + a), act: 'bench', by: null }); return; }
       this.disc(x, z, 2.3, 4); this.put('gazebo', x, z, -e.fx, -e.fz, { force: true }); for (const a of [-1.25, 1.25, 0]) ring('bench', 1.75, a); ring('map', 1.8, 2.45); ring(E === 2 ? 'gaslamp' : 'lamp', 1.95, -2.45); for (let i = 0; i < 9; i++) { const a = a0 + (i - 4) * 0.52, l = 3 + (i % 2) * 0.5; this.put('tree', x + Math.sin(a) * l, z + Math.cos(a) * l, 0, 1, { gap: 0.1, s: 0.8 + (i % 3) * 0.12, lim: this.half - 0.4 }); }
     }
     // Разворот у выезда: петля внутрь, а в её середине — веха, чтобы было что объезжать
-    turn(g, rad, w, kind, k) { const e = this.exit(g), D = rad * 1.95; this.loop(e.x, e.z, -e.fx, -e.fz, rad, w, kind); this.put(k, e.x - e.fx * D, e.z - e.fz * D, e.fx, e.fz, { force: true, s: 0.9 }); }
+    turn(g, rad, w, kind, k) { const e = this.exit(g), D = this.loop(e.x, e.z, -e.fx, -e.fz, rad, w, kind, [1.3, 1.8, 1.8, 1.5][this.era]); this.put(k, e.x - e.fx * D, e.z - e.fz * D, e.fx, e.fz, { force: true, s: 0.9 }); }
     *tribe() {
-      const r = this.r, T = this.T, ga = [0, 2.1 + r.range(-0.25, 0.25), 4.2 + r.range(-0.25, 0.25)]; this.disc(0, 0, 3.1, 0);
-      ga.forEach((a, g) => { const s = Math.sin(a), c = Math.cos(a), on = !!this.next[g], l = T + (on ? 1.4 : 2.4); this.road([[s * 2.6, c * 2.6], [s * l, c * l]], 0.9, 0, { foot: true }); this.gate(a, T + 0.6); if (on) this.turn(g, 1.6, 0.8, 0, 'cairn'); else this.glade(g); });
+      const r = this.r, T = this.T, ga = [0, 2.1 + r.range(-0.25, 0.25), 4.2 + r.range(-0.25, 0.25)]; this.disc(0, 0, 3.1, 0); this.around(ga, T + 2.2, 0.9, 1.3, 0, g => !!this.next[g]);
+      ga.forEach((a, g) => { const s = Math.sin(a), c = Math.cos(a), on = !!this.next[g], l = T + (on ? 2.2 : 3.8); this.road([[s * 2.6, c * 2.6], [s * l, c * l]], 0.9, 0, { foot: true }); this.flare(0, 0, s, c, 0.9, 0, -0.001, T + 1.75, 0.9, 0.35); this.gate(a, T + 0.6); if (!on) this.glade(g); });
       this.put('fire', 0, 0, 0, 1, { force: true }); this.fires.push({ x: 0, z: 0, s: 1 }); for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + 0.5, s = Math.sin(a), c = Math.cos(a); this.put('log', s * 1.75, c * 1.75, -s, -c, { force: true, soft: true }); for (const q of [-0.25, 0.25]) this.spots.push({ x: s * 1.68 + c * q, z: c * 1.68 - s * q, fx: -s, fz: -c, act: 'warm', by: null }); }
       for (let i = 0; i < 2; i++) { const a = 1.1 + i * 2.7; this.spots.push({ x: Math.sin(a) * 0.85, z: Math.cos(a) * 0.85, fx: -Math.sin(a), fz: -Math.cos(a), act: 'cook', by: null }); }
       for (let i = 0; i < 7; i++) { const a = i * TAU / 7; this.spots.push({ x: Math.sin(a) * 2.5, z: Math.cos(a) * 2.5, fx: -Math.sin(a), fz: -Math.cos(a), act: i ? 'dance' : 'drum', by: null }); }
       const tA = ga[1] / 2; this.put('totem', Math.sin(tA) * 3.9, Math.cos(tA) * 3.9, -Math.sin(tA), -Math.cos(tA), { force: true });
       const lA = (ga[2] + TAU) / 2; for (const l of [6.4, 6.9, 7.3]) if (this.put('long', Math.sin(lA) * l, Math.cos(lA) * l, -Math.sin(lA), -Math.cos(lA))) break;
-      const st = r.next() < 0.5 ? ['tipi', 'hut'] : ['hut', 'tipi']; for (let i = 0; i < 26; i++) { const a = i * 0.483 + r.range(-0.1, 0.1), l = i < 13 ? r.range(5.9, 6.7) : r.range(4.7, 8), s = Math.sin(a), c = Math.cos(a), b = this.put(r.next() < 0.75 ? st[0] : st[1], s * l, c * l, -s, -c, { s: r.range(0.9, 1.1) }); if (b) this.road([b.door, [s * 2.8, c * 2.8]], 0.4, 0, { foot: true }); } yield;
+      const st = r.next() < 0.5 ? ['tipi', 'hut'] : ['hut', 'tipi']; for (let i = 0; i < 26; i++) { const a = i * 0.483 + r.range(-0.1, 0.1), l = i < 13 ? r.range(5.9, 6.7) : r.range(4.7, 8), s = Math.sin(a), c = Math.cos(a), b = this.put(r.next() < 0.75 ? st[0] : st[1], s * l, c * l, -s, -c, { s: r.range(0.9, 1.1) }); this.path(b, 0.4, 0); } yield;
       for (const [k, m] of [['rack', 3], ['skins', 2], ['pots', 2], ['wood', 2], ['garden', 2]]) this.scatter(k, m, 3.9, 8.4); this.fence('pal', 9.45, 2.3, 0.95); for (const g of this.gates) for (const q of [0.7, -0.7]) { const l = Math.hypot(...g), k = 9.5 / l; this.put('torch', g[0] * k + g[1] / l * q, g[1] * k - g[0] / l * q, 0, 1, { force: true }); }
       this.scatter('garden', 2, T + 2.5, T + 5.5);
     }
     // стена между воротами: целое число кусков, поэтому нет ни щелей, ни углов поперёк дороги. gap — половина проёма
     fence(k, rad, w, gap) { const g = this.gates.map(q => (Math.atan2(q[0], q[1]) + TAU) % TAU).sort((a, b) => a - b); g.forEach((a0, i) => { const a = a0 + gap / rad, b = (i + 1 < g.length ? g[i + 1] : g[0] + TAU) - gap / rad, n = Math.max(1, Math.round((b - a) * rad / w)), s = (b - a) * rad / n / KIND[k].w; for (let j = 0; j < n; j++) { const c = lerp(a, b, (j + 0.5) / n), x = Math.sin(c), z = Math.cos(c); this.put(k, x * rad, z * rad, x, z, { force: true, s }); } }); }
     *medieval() {
-      const r = this.r, T = this.T, ga = [0, 1.65 + r.range(-0.15, 0.15), 3.3 + r.range(-0.15, 0.15), 4.8 + r.range(-0.12, 0.12)], RG = 8.4, W = 1.8; this.disc(0, 0, 3.7, 1); const ring = []; for (let i = 0; i <= 28; i++) ring.push([Math.sin(i / 28 * TAU) * RG, Math.cos(i / 28 * TAU) * RG]);
-      for (const a of ga) this.road([[Math.sin(a) * 3.2, Math.cos(a) * 3.2], [Math.sin(a) * RG, Math.cos(a) * RG]], 1.2, 1); this.road(ring, W, 1, { car: true });
-      for (const [g, a] of ga.entries()) { const s = Math.sin(a), c = Math.cos(a), on = !!this.next[g], l = T + (on ? 6 : 0.9), m = l + 1.7 * 1.95; this.road([[s * (RG - 0.12), c * (RG - 0.12)], [s * l, c * l]], W, 1, { car: true }); if (!on) { this.loop(s * l, c * l, s, c, 1.7, 1.1, 1); this.put('shrine', s * m, c * m, -s, -c, { force: true, s: 0.85 }); for (const q of [1, -1]) this.put('bench', s * (m + 0.3) + c * q * 2.75, c * (m + 0.3) - s * q * 2.75, -c * q, s * q, { force: true, soft: true }); this.spots.push({ x: s * (m - 2.75) + c * 0.9, z: c * (m - 2.75) - s * 0.9, fx: s, fz: c, act: 'pray', by: null }); } this.gate(a, T + 0.4); this.rect(s * (RG + 1.35), c * (RG + 1.35), s, c, W + 1.9, 1.3, k => { if (this.occ[k] === FREE) this.occ[k] = KEEP; }); } // на углах просторно: повозке надо повернуть
+      const r = this.r, T = this.T, ga = [0, 1.65 + r.range(-0.15, 0.15), 3.3 + r.range(-0.15, 0.15), 4.8 + r.range(-0.12, 0.12)], RG = 8.4, W = 1.8; this.disc(0, 0, 3.7, 1); const circle = n => Array.from({ length: n + 1 }, (_, i) => [Math.sin(i / n * TAU) * RG, Math.cos(i / n * TAU) * RG]), ring = circle(28);
+      for (const a of ga) { const s = Math.sin(a), c = Math.cos(a); this.road([[s * 3.2, c * 3.2], [s * RG, c * RG]], 1.2, 1); this.flare(0, 0, s, c, 1.2, 1, -0.001, RG - W / 2, 0.8, 0.5); this.flare(s * RG, c * RG, -s, -c, 1.2, 1, RG, 3.7, 0.7, 0.3); } this.road(circle(84), W, 1, { car: true });
+      for (const [g, a] of ga.entries()) { const s = Math.sin(a), c = Math.cos(a), on = !!this.next[g], l = T + (on ? 6 : 2), m = T + 3.9; this.road([[s * (RG - 0.12), c * (RG - 0.12)], [s * l, c * l]], on ? W : 1.4, 1, on ? { car: true } : { foot: true }); this.flare(s * (T + 1), c * (T + 1), -s, -c, on ? W : 1.4, 1, T + 1, RG + W / 2, on ? 1.3 : 0.9, 0.7);
+        // за воротами, от которых никуда не едут, — площадка со святыней
+        if (!on) { this.disc(s * m, c * m, 2.4, 1); this.flare(s * (T - 2), c * (T - 2), s, c, 1.4, 1, 5.9, 2.4, 0.8, 0.35); this.put('shrine', s * m, c * m, -s, -c, { force: true, s: 0.85 }); for (const q of [1.15, -1.15, 0]) this.put('bench', s * (m + Math.cos(q) * 1.85) + c * Math.sin(q) * 1.85, c * (m + Math.cos(q) * 1.85) - s * Math.sin(q) * 1.85, -s * Math.cos(q) - c * Math.sin(q), -c * Math.cos(q) + s * Math.sin(q), { force: true, soft: true }); for (const q of [0.5, -0.5]) this.spots.push({ x: s * (m - 1.4) + c * q, z: c * (m - 1.4) - s * q, fx: s, fz: c, act: 'pray', by: null }); } this.gate(a, T + 0.4); this.rect(s * (RG + 1.35), c * (RG + 1.35), s, c, W + 1.9, 1.3, k => { if (this.occ[k] === FREE) this.occ[k] = KEEP; }); } // на углах просторно: повозке надо повернуть
       this.put('well', 0, 0, 0, 1, { force: true }); for (let i = 0; i < 4; i++) { const a = (ga[i] + (ga[i + 1] || TAU)) / 2; for (const q of [-0.3, 0.3]) this.put('stall', Math.sin(a + q) * 2.75, Math.cos(a + q) * 2.75, -Math.sin(a + q), -Math.cos(a + q), { on: WALK, gap: 0, tint: this.civ.pal.cloth[(i + (q > 0 ? 2 : 0)) % 4] }); }
       const mid = i => (ga[i] + (ga[i + 1] || TAU)) / 2, face = (k, i, l, q) => { for (const e of [0, 0.12, -0.12, 0.24, -0.24, 0.4, -0.4]) for (const m of [0, 0.25, -0.25, 0.5]) { const a = mid(i) + (q || 0) + e, b = this.put(k, Math.sin(a) * (l + m), Math.cos(a) * (l + m), -Math.sin(a), -Math.cos(a), { gap: 0.1 }); if (b) return b; } return null; };
       face('temple', 0, 5.6); face('tavern', 1, 5.3); face('smithy', 2, 5.2, 0.3); face('keep', 3, 11.3); face('scaffold', 2, 5.4, -0.35); face('house', 3, 5.4); yield;
@@ -105,7 +127,7 @@
     *industry() {
       const r = this.r, T = this.T, sd = this.side, xs = [-8.6, 0, 8.6], zs = [-12.4, -4.2, 4.2, 12.4], w = (v, h) => !h && v === 0 ? 1.8 : 1.6, P = this.civ.pal;
       this.railway();
-      this.grid(xs, zs, w, 2); this.road([[0, 12.4], [0, this.link ? T + 6 : T + 0.8]], 1.8, 2, { car: true }); if (!this.link) { this.loop(0, T + 0.8, 0, 1, 1.75, 1.2, 2); this.put('statue', 0, T + 0.8 + 1.75 * 1.95, 0, -1, { force: true, s: 0.7 }); } const [e1, e2] = [this.exit(1), this.exit(2)]; if (this.next[1]) this.road([[0, -12.4], [e1.x, e1.z]], 1.8, 2, { car: true }); else { this.road([[0, -12.4], [0, -T - 2]], 1.1, 2, { foot: true }); this.glade(1); } this.gates.push([0, T + 0.5], [0, -T - 0.5], [-sd * (T + 0.5), 4.2]); if (this.next[2]) this.road([[-sd * 8.6, 4.2], [e2.x, e2.z]], 1.8, 2, { car: true }); else { this.road([[-sd * 8.6, 4.2], [-sd * (T + 2), 4.2]], 0.9, 2, { foot: true }); this.glade(2); } this.road([[sd * 8.6, 0], [sd * 12.6, 0]], 1.4, 2, { foot: true });
+      this.grid(xs, zs, w, 2); this.road([[0, 12.4], [0, this.link ? T + 6 : T + 0.8]], 1.8, 2, { car: true }); if (!this.link) { const D = this.loop(0, T + 0.8, 0, 1, 1.75, 1.2, 2, 1.8); this.put('statue', 0, T + 0.8 + D, 0, -1, { force: true, s: 0.7 }); } const [e1, e2] = [this.exit(1), this.exit(2)]; if (this.next[1]) this.road([[0, -12.4], [e1.x, e1.z]], 1.8, 2, { car: true }); else { this.road([[0, -12.4], [0, -T - 2]], 1.1, 2, { foot: true }); this.glade(1); } this.gates.push([0, T + 0.5], [0, -T - 0.5], [-sd * (T + 0.5), 4.2]); if (this.next[2]) this.road([[-sd * 8.6, 4.2], [e2.x, e2.z]], 1.8, 2, { car: true }); else { this.road([[-sd * 8.6, 4.2], [-sd * (T + 2), 4.2]], 0.9, 2, { foot: true }); this.glade(2); } this.road([[sd * 8.6, 0], [sd * 12.6, 0]], 1.4, 2, { foot: true });
       if (this.link) { this.put('station', sd * 11.7, 0, sd, 0, { force: true, tint: P.wall[1] }); this.put('platform', sd * 13.15, 0, sd, 0, { force: true }); this.put('platform', sd * 13.15, 4.6, sd, 0, { force: true }); this.put('platform', sd * 13.15, -4.6, sd, 0, { force: true }); }
       // площадь
       const px = 4.3 * sd; this.disc(px, 0, 2.7, 4); this.put('clock', px - sd * 0.2, 0, 0, 1, { on: WALK, tint: P.wall[2] }); for (const [a, b] of [[1.9, 1.9], [-1.9, 1.9], [1.9, -1.9], [-1.9, -1.9]]) this.put('bench', px + a, b, -Math.sign(a) * 0.7071, -Math.sign(b) * 0.7071, { force: true, soft: true }); this.put('statue', px, 2.5, 0, -1, { on: WALK }); for (const z of [-2.6, 2.6]) for (const x of [-2.7, 2.7]) this.put('tree', px + x, z, 0, 1, { on: WALK, s: 0.9 }); yield;
@@ -117,17 +139,15 @@
     }
     // Место под железную дорогу: два пути сбоку от города, ближний у платформы. Дальше за город либо петля, либо дорога к другим городам
     railway() {
-      if (!this.link) return; const sd = this.side, c = this.rc = this.era === 2 ? 15.2 : 22.35, keep = k => { this.occ[k] = KEEP; }, end = this.through ? -this.half : -11; this.rail = (c - 0.9) * sd; this.rect(c * sd, (this.half + end) / 2, 0, 1, 3.4, this.half - end, keep); if (this.through) return;
-      const p = this.turnback(); for (let i = 0; i + 1 < p.length; i++) { const x = p[i + 1][0] - p[i][0], z = p[i + 1][1] - p[i][1], l = Math.hypot(x, z) || 1; this.rect(p[i][0], p[i][1], x / l, z / l, 1.7, 1.2, keep); }
+      if (!this.link) return; const sd = this.side, c = this.rc = this.era === 2 ? 15.2 : 22.35, keep = k => { this.occ[k] = KEEP; }, end = this.through ? -this.half : -LOOP.y; this.rail = (c - 0.9) * sd; this.rect(c * sd, (this.half + end) / 2, 0, 1, 3.4, this.half - end, keep); if (this.through) return;
+      const p = this.turnback(); for (let i = 0; i + 1 < p.length; i++) { const x = p[i + 1][0] - p[i][0], z = p[i + 1][1] - p[i][1], l = Math.hypot(x, z) || 1; this.rect(p[i][0], p[i][1], x / l, z / l, 1.9, 1.2, keep); }
     }
     // петля за городом: с ближнего пути поезд, не меняя направления, выходит на дальний
     turnback() {
-      const o = [], q = 3.4, y = -11.5, c = y - 6 - q * 0.4226, a0 = 155 / 180 * Math.PI, Q = [q * Math.cos(a0), c + q * Math.sin(a0)], D = [-Math.sin(a0) * 2.5, Math.cos(a0) * 2.5], P = [[-0.9, y], [-0.9, y - 2.5], [Q[0] - D[0], Q[1] - D[1]], Q];
-      const bez = k => [0, 1].map(i => P[0][i] * (1 - k) ** 3 + 3 * P[1][i] * k * (1 - k) ** 2 + 3 * P[2][i] * k * k * (1 - k) + P[3][i] * k ** 3), side = []; for (let i = 0; i < 12; i++) side.push(bez(i / 12));
-      o.push(...side); for (let i = 0; i <= 32; i++) { const a = a0 + i / 32 * (230 / 180 * Math.PI); o.push([q * Math.cos(a), c + q * Math.sin(a)]); } o.push(...side.reverse().map(p => [-p[0], p[1]])); return o.map(p => [this.side * (this.rc + p[0]), p[1]]);
+      return bulb(0.9, LOOP.f, LOOP.q, 0.5).map(([u, v]) => [this.side * (this.rc - v), -LOOP.y - u]);
     }
     *modern() {
-      const r = this.r, T = this.T, sd = this.side, xs = [-16.6, -8.8, 0, 8.8, 16.6], zs = xs, w = v => v === 0 ? 2.3 : 1.5; this.railway(); this.grid(xs, zs, w, 3); this.road([[0, 16.6], [0, this.link ? T + 6 : T + 0.6]], 2.3, 3, { car: true }); if (!this.link) { this.loop(0, T + 0.6, 0, 1, 1.85, 1.2, 3); this.put('statue', 0, T + 0.6 + 1.85 * 1.95, 0, -1, { force: true, s: 0.75 }); }
+      const r = this.r, T = this.T, sd = this.side, xs = [-16.6, -8.8, 0, 8.8, 16.6], zs = xs, w = v => v === 0 ? 2.3 : 1.5; this.railway(); this.grid(xs, zs, w, 3); this.road([[0, 16.6], [0, this.link ? T + 6 : T + 0.6]], 2.3, 3, { car: true }); if (!this.link) { const D = this.loop(0, T + 0.6, 0, 1, 1.85, 1.2, 3, 2.3); this.put('statue', 0, T + 0.6 + D, 0, -1, { force: true, s: 0.75 }); }
       this.park = [3.4, -T - 2.4]; this.road([[0.2, -T - 2.4], [4.4, -T - 2.4]], 1.3, 3, { foot: true }); this.rect(5, -T - 4, 0, 1, 2.6, 5, k => { if (this.occ[k] === FREE) this.occ[k] = KEEP; }); // стоянка джипа сбоку от дороги
       // выезды: к соседу — настоящая улица, без соседа — дорожка в сквер
       for (const g of [1, 2]) { const e = this.exit(g), a = 16.6 / (T + 6); if (this.next[g]) this.road([[e.x * a, e.z * a], [e.x, e.z]], 1.5, 3, { car: true }); else { const k = (T + 2) / (T + 6); this.road([[e.x * a, e.z * a], [e.x * k, e.z * k]], 0.9, 4, { foot: true }); this.glade(g); } } this.gates.push([0, T + 0.5], [0, -T - 0.5], [-sd * (T + 0.5), 0]);
@@ -458,5 +478,5 @@
     quit() { for (const a of this.m) { if (a.ride) { a.ride = null; a.x = this.car.x + 0.6; a.z = this.car.z; } } this.T.parked = this.car; this.end(); }
   }
 
-  KS.Civ = { Civ, Settlement, Trip, ACT, CAST, CREW, SPOT, HOME, FREE, ROAD, WALK, WALL, KEEP, DECK, PATH };
+  KS.Civ = { Civ, Settlement, Trip, ACT, CAST, CREW, SPOT, HOME, FREE, ROAD, WALK, WALL, KEEP, DECK, PATH, LOOP, bulb, bulbAt };
 })(typeof window !== 'undefined' ? window : globalThis);
