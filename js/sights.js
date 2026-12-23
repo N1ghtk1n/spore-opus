@@ -13,7 +13,7 @@
 
   // Что бывает на планете — функция её климата
   function kinds(b, srf) {
-    if (b.gas || b.home || b.life > 0 || srf.nation) return {}; const k = U.clime(b), h = hash01(b.seed, 61), dry = b.water < 0.45 && b.atm > 0.22;
+    if (b.gas || b.home || b.life > 0 || srf.nation || srf.order) return {}; const k = U.clime(b), h = hash01(b.seed, 61), dry = b.water < 0.45 && b.atm > 0.22;
     return { choir: k === 'lava' ? 0 : k === 'bare' || k === 'ice' ? 1 + (h > 0.6 ? 1 : 0) : 1, whirl: k === 'desert' && b.atm > 0.22 && b.water < 0.65 ? 5 : k === 'harsh' && dry ? 3 : 0, jet: k === 'ice' ? 8 : 0, ember: k === 'lava' ? 7 : 0, fall: b.atm < 0.15 && k !== 'lava' };
   }
 

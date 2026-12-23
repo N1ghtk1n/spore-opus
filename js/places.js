@@ -181,7 +181,7 @@
   });
 
   KS.Places = {
-    title(t) { const P = KS.Places; return t.kind === 'port' ? P.PORT[t.era] : t.kind ? P.NAME[t.kind] : P.CITY[t.era]; },
+    title(t) { const P = KS.Places; if (t.title) return t.title; return t.kind === 'port' ? P.PORT[t.era] : t.kind ? P.NAME[t.kind] : P.CITY[t.era]; },
     AIR: { run: -10, taxi: -5.2, stand: -2.6 },
     // имя и «летим к …» для подсказок
     NAME: { hunters: ['Охотничья стоянка', 'охотничьей стоянке'], stones: ['Святилище', 'святилищу'], village: ['Деревня', 'деревне'], abbey: ['Монастырь', 'монастырю'], mine: ['Шахтёрский посёлок', 'шахтёрскому посёлку'], farm: ['Ферма', 'ферме'], airport: ['Аэропорт', 'аэропорту'] },

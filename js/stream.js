@@ -87,7 +87,7 @@
       if (!this.sys) return;
       if (this.planet) this.collapsePlanet();
       const before = this.gfxBytes(), kept = this.commit(now);
-      for (const e of this.bodies) e.lo.free();
+      for (const e of this.bodies) { e.lo.free(); if (e.ways) e.ways.free(); }
       this.note(`◂ ${this.sys.name}: ${size(before)} → ${kept ? kept + ' Б' : '0 Б, отличий нет'}`);
       this.sys = null; this.bodies = [];
     }
@@ -101,6 +101,7 @@
       p.map = e.lo.readHeights(); p.sea_ = p.sea();
       p.items = U.items(b); p.vents = U.vents(b);
       if (srf.nation) { p.civ = new KS.Civ.Civ(srf.nation, srf, { R: p.R, ground: d => p.ground(d), height: d => p.height(d), sea: () => p.sea_, trunks: (d, r) => p.trunks(d, r), keep: p.items.map(q => q.dir) }); p.folk = new KS.Folk(p.civ, p); }
+      else if (srf.order) { p.civ = new KS.Orders.Order(b, srf, { R: p.R, ground: d => p.ground(d), height: d => p.height(d), sea: () => p.sea_, keep: p.items.map(q => q.dir) }); p.folk = new KS.OrderView(p.civ, p); } // мир одного из четырёх светочей
       const cr = U.CRYSTALS[b.crystal].col, P = R.Props, Mh = KS.Mesh;
       p.sights = new KS.Sights(b, srf, { R: p.R, height: d => p.height(d) }); p.items.push(...p.sights.items); const cnt = k => p.sights.items.filter(q => q.kind === k).length;
       p.props = { crystal: new P(Mh.crystal(), Math.max(1, b.deposits)), pod: new P(Mh.pod(), 6), post: new P(Mh.post(cr), 1) };

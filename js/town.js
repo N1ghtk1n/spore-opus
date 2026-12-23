@@ -191,16 +191,29 @@
     arrow(b) { b.pole([0, 0, -0.35], [0, 0, 0.35], 0.012, WOOD2); b.lathe([[0.03, 0], [0, 0.1]], { at: [0, 0, 0.35], dir: Z, col: STONE, seg: 4 }); }
   };
 
-  // --- одежда: сшита по скелету и едет вместе с костями
-  // out — массивы из C.meshSteps; kind: 0 работник, 1 земледелец, 2 служилый, 3 знатный или учёный
-  function dress(model, n, kind, P) {
-    const { sk } = model, e = n.era, add = { p: [], n: [], c: [], b: [], w: [] }, r = new Rng(hash(n.seed, 70 + kind)), S = sk.S, R = sk.r;
+  // Портной: собирает одежду по скелету и пришивает её к телу. sleeve — труба вокруг ломаной, stick — жёсткая вещь на кости
+  function tailor(model) {
+    const add = { p: [], n: [], c: [], b: [], w: [] };
     // труба вокруг ломаной; bones[i] — две кости кольца
     const sleeve = (path, rad, bones, col, stripe) => {
       const seg = 12, rings = path.map((p, i) => { const f = V.norm(V.sub(path[Math.min(path.length - 1, i + 1)], path[Math.max(0, i - 1)])), x = V.tangent(Math.abs(f[0]) < 0.9 ? X : Z, f), z = V.cross(x, f), o = []; for (let j = 0; j < seg; j++) { const a = j / seg * TAU, q = V.add(V.mul(x, Math.cos(a)), V.mul(z, Math.sin(a))); o.push([V.mad(p, q, rad[i]), q]); } return o; });
       for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < seg; j++) { const k = (j + 1) % seg; for (const [a, q] of [[i, j], [i + 1, j], [i + 1, k], [i, j], [i + 1, k], [i, k]]) { add.p.push(...rings[a][q][0]); add.n.push(...rings[a][q][1]); { const c = stripe && stripe[i] || col; add.c.push(c[0], c[1], c[2], c[3] || 0); } add.b.push(bones[a][0], bones[a][1], 0, 0); add.w.push(0.5, 0.5, 0, 0); } }
     };
     const stick = (bone, at, make) => { const b = new B(); make(b); for (let i = 0; i < b.p.length; i += 3) { add.p.push(b.p[i] + at[0], b.p[i + 1] + at[1], b.p[i + 2] + at[2]); add.n.push(b.n[i], b.n[i + 1], b.n[i + 2]); add.b.push(bone, 0, 0, 0); add.w.push(1, 0, 0, 0); } for (let i = 0; i < b.c.length; i++) add.c.push(b.c[i]); };
+    const done = () => {
+      // общий набор вершин: тело и одежда
+      const nb = model.pos.length / 3, na = add.p.length / 3, cat = (i, extra) => { const a = model.attrs[i], q = new Float32Array(a[2].length + extra.length); q.set(a[2]); q.set(extra, a[2].length); return [a[0], a[1], q]; };
+      const idx = new Uint16Array(model.idx.length + na); idx.set(model.idx); for (let i = 0; i < na; i++) idx[model.idx.length + i] = nb + i;
+      return { attrs: [cat(0, add.p), cat(1, add.n), cat(2, add.c), cat(3, add.b), cat(4, add.w)], idx };
+    };
+    return { sleeve, stick, done };
+  }
+
+  // --- одежда: сшита по скелету и едет вместе с костями
+  // out — массивы из C.meshSteps; kind: 0 работник, 1 земледелец, 2 служилый, 3 знатный или учёный
+  function dress(model, n, kind, P) {
+    const { sk } = model, e = n.era, r = new Rng(hash(n.seed, 70 + kind)), S = sk.S, R = sk.r;
+    const { sleeve, stick, done } = tailor(model);
     const last = sk.n - 2, seg = i => clamp(i, 0, last), arm = sk.limbs.find(l => l.k === 'arm'), leg = sk.legs[sk.legs.length - 1], top = Math.min(sk.n - 2, Math.ceil(arm.at) ), lo = sk.root;
     // грудь: от таза до плеч
     const DYE = [1, 1, 1, -1], m = (c, k) => c[3] ? [c[0] * k, c[1] * k, c[2] * k, c[3]] : V.mul(c, k); // DYE — ткань, которую красит цвет жителя
@@ -223,10 +236,7 @@
     else if (e === 1) { if (kind === 1) ringHat(0.32 * k, 0.12 * k, STRAW, P.flag); else if (kind === 2) stick(hb, hat, b => b.lathe([[0.19 * k, -0.05], [0.18 * k, 0.05], [0.1 * k, 0.16], [0, 0.24]], { col: [0.4, 0.41, 0.44], seg: 12 })); else if (kind === 3) stick(hb, hat, b => { b.lathe([[0.15 * k, 0], [0.17 * k, 0.1]], { col: [0.8, 0.5, 0.08], seg: 12 }); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; b.lathe([[0.025, 0], [0, 0.08]], { at: [Math.cos(a) * 0.165 * k, 0.09, Math.sin(a) * 0.165 * k], col: [0.8, 0.5, 0.08], seg: 4 }); } }); else stick(hb, hat, b => b.lathe([[0.19 * k, -0.06], [0.17 * k, 0.05], [0.05, 0.17], [0, 0.2]], { col: c2, seg: 11 })); }
     else if (e === 2) { if (kind === 3) ringHat(0.24 * k, 0.3 * k, DARK, P.flag); else if (kind === 1) ringHat(0.27 * k, 0.13 * k, m(STRAW, 0.8), WOOD); else if (kind === 2) stick(hb, hat, b => { b.lathe([[0.19 * k, -0.03], [0.17 * k, 0.1], [0.09 * k, 0.22], [0, 0.25]], { col: main, seg: 12 }); b.ball(0.035, { at: [0, 0.1, 0.165 * k], col: [0.8, 0.5, 0.1], seg: 6, st: 4 }); }); else stick(hb, hat, b => { b.lathe([[0.19 * k, 0], [0.2 * k, 0.05], [0, 0.1]], { col: [0.12, 0.1, 0.085], seg: 11 }); b.box(0, 0, 0.19 * k, 0.2 * k, 0.018, 0.12, [0.08, 0.07, 0.06]); }); }
     else if (kind === 0) stick(hb, hat, b => { b.lathe([[0.2 * k, 0], [0.18 * k, 0.09], [0.1 * k, 0.16], [0, 0.18]], { col: [0.85, 0.5, 0.03], seg: 12 }); b.lathe([[0.24 * k, 0], [0.24 * k, 0.015]], { col: [0.85, 0.5, 0.03], seg: 12 }); }); else if (kind === 1) stick(hb, hat, b => { b.lathe([[0.185 * k, -0.02], [0.17 * k, 0.07], [0, 0.13]], { col: P.flag, seg: 11 }); b.box(0, -0.01, 0.2 * k, 0.2 * k, 0.018, 0.15, P.flag); }); else if (kind === 2) stick(hb, hat, b => { b.lathe([[0.17 * k, 0], [0.22 * k, 0.07], [0, 0.11]], { col: main, seg: 12 }); b.box(0, 0, 0.18 * k, 0.2 * k, 0.018, 0.1, DARK); });
-    // общий набор вершин: тело и одежда
-    const nb = model.pos.length / 3, na = add.p.length / 3, cat = (i, extra) => { const a = model.attrs[i], q = new Float32Array(a[2].length + extra.length); q.set(a[2]); q.set(extra, a[2].length); return [a[0], a[1], q]; };
-    const idx = new Uint16Array(model.idx.length + na); idx.set(model.idx); for (let i = 0; i < na; i++) idx[model.idx.length + i] = nb + i;
-    return { attrs: [cat(0, add.p), cat(1, add.n), cat(2, add.c), cat(3, add.b), cat(4, add.w)], idx };
+    return done();
   }
 
   // Окна, пояса, вывески и балки лежат почти в одной плоскости со стеной: издалека видеокарта их не различает и рвёт одну грань другой.
@@ -245,5 +255,5 @@
     return b;
   }
   const build = (list, k, n) => layers(raw(list, k, n)), raw = (list, k, n) => { const b = new B(); (typeof list[k] === 'function' ? list[k] : list[k].make)(b, n.pal || (n.pal = palette(n)), new Rng(hash(n.seed, 300 + k.length * 7 + k.charCodeAt(0)))); return b; };
-  KS.Town = { KIND, SPIN, WHEELS, TOOL, palette, dress, build, raw, crops, car: CAR, B, INK: { TINT, WIN, WOOD, WOOD2, STONE, DARK, IRON, STRAW, BRICK, WHITE, CONC, GLASS, ONE } };
+  KS.Town = { KIND, SPIN, WHEELS, TOOL, palette, tailor, dress, build, raw, layers, crops, car: CAR, B, INK: { TINT, WIN, WOOD, WOOD2, STONE, DARK, IRON, STRAW, BRICK, WHITE, CONC, GLASS, ONE } };
 })(typeof window !== 'undefined' ? window : globalThis);

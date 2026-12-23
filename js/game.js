@@ -426,7 +426,7 @@
       const e = es[i], full = P && P.e === e, r = full ? P.R : 1, Q = spinOf(e, pos[i]), c = R.inner(camS, Q, size(i) / r, pos[i]);
       return { e, gfx: full ? stream.gfx : e.lo, c, m: [0, 0, 0, r], sun: sunDir(e.body, e.lo.srf), o: { t: g.t, Q, full, nodes: full ? R.selectNodes(c, r) : 0 } };
     });
-    for (const q of list) R.drawPlanetOpaque(q.e, q.gfx, q.c, q.m, q.sun, q.o);
+    for (const q of list) { R.drawPlanetOpaque(q.e, q.gfx, q.c, q.m, q.sun, q.o); if (q.e.body.order !== undefined && q.gfx.ready) KS.OrderView.halo(q.c, q.e, q.gfx, q.m[3], q.e.body.water > 0.3 ? q.m[3] * (1 + q.e.lo.srf.sea * R.AMP) : 0, g.t, 1 - 0.6 * (o.near || 0)); }
     if (o.ship) o.ship();
     for (const q of list) { R.drawPlanetSea(q.e, q.gfx, q.c, q.m, q.sun, q.o); R.drawPlanetAir(q.e, q.gfx, q.c, q.m, q.sun, q.o); }
   }
@@ -630,7 +630,7 @@
     R.begin(); R.sky(camS, stream.sys, 1); drawSystem(camS, { k: 1, lines: 1 - kd, sun: lerp(0.3, 1, 1 - kd), near: 1 - smooth(1.95, 2.95, rc), skip: g.body });
     if (kd > 0.01) R.glow(cam, hot, V.dist(hot, eye) * 0.35, V.mul(V.lerp(col1, [1, 1, 1], 0.3), kd), 1.4);
     if (o.inside) R.split(); if (!b.gas) R.haze(Rp, 1 + c.uSea * R.AMP, kd);
-    R.drawPlanetOpaque(e, gfx, cam, model, L.sun, o);
+    R.drawPlanetOpaque(e, gfx, cam, model, L.sun, o); if (b.order !== undefined && gfx.ready) KS.OrderView.halo(cam, e, gfx, Rp, p.sea_, g.t, 1);
     if (p.props && gfx.ready && kd > 0.01) {
       const ctx = { uHeight: gfx.height.tex, uNormal: gfx.normal.tex, uR: Rp, uAmp: R.AMP, uTime: g.t, uSun: L.sun, uSky: c.uSky, uAtm: s.atm, uSea: c.uSea, uSeaH: sea, uWet: c.uWet, uLife: s.lifeV, uTemp: s.temp };
       const col = U.CRYSTALS[b.crystal].col, srf = gfx.srf, pr = p.props;
@@ -671,6 +671,7 @@
     }
     if (p.sights && gfx.ready && kd > 0.15) drawSky(p, eye, c, s, kd);
     if (kd > 0.5 && !b.gas && !under) fallout(p, c, eye, dt, sd);
+    if (b.order !== undefined && gfx.ready && rc < 1.16) { const q = KS.Relics.INK[b.order].glow, up1 = b.order === 2 ? 1.1 : 0.35; R.motes(cam, 2, q, (b.order === 3 ? 0.35 : 0.6) * (1 - smooth(1.08, 1.16, rc)), 0.04, 24, { uTime: g.t % 3000, uSolid: 0, uFall: V.mul(V.norm(eye), -(g.t * up1 / 24) % 1) }); } // искры ордена висят в воздухе
     g.nearSite = !b.gas && V.dist(gfx.srf.siteDir, me) * Rp < (foot ? 3 : 9);
     const cd = canDive(); if (cd !== g.canDive) { g.canDive = cd; UI.level(); }
     if (g.out && L.mode === 'fly' && rc > 3) leavePlanet();
@@ -776,6 +777,11 @@
   }
   // сразу к нужной планете: только для замеров (test/perf.js)
   function visit(star, body) { if (stream.sys) stream.collapseSystem(g.t); g.star = star; g.body = body; g.gp = starP(star); stream.expandSystem(star, g.t); cam = null; g.blend = g.glide = g.jump = g.travel = null; enterPlanet(); }
+  // сразу ко всей системе: для ссылки #звезда
+  function arrive(star) {
+    if (stream.sys) stream.collapseSystem(g.t); g.star = star; g.body = 0; g.gp = starP(star); stream.expandSystem(star, g.t); while (stream.bodies.some(e => !e.lo.ready)) for (const e of stream.bodies) if (!e.lo.ready) e.lo.bake();
+    const c = lens(); place(); cam = null; Object.assign(c, { yaw: 0.6, pitch: 0.62, dist: c.max * 0.62, to: c.max * 0.5, at: [0, 0, 0] }); Object.assign(g, { dive: null, travel: null, wantDown: false, auto: null, jump: null, glide: null, blend: null, dock: stream.bodies.length ? 0 : -1, sel: -1, sv: [0, 0, 0] }); if (g.dock < 0) g.sp = [stream.sys.radius * 2.5, 1, 0]; go('system');
+  }
   const loop = now => { frame(now); requestAnimationFrame(loop); };
 
   KS.game = { g, frame, visit, up, down, zoom, nudge, select, launch, flyTo, tool, harvest, buy, reset, save, screen, range, maxEnergy, holdCap, jumpCost, grainCount, nextGrain, canPay, starP, cur, alive, onFoot, keyR, keyF, keyG, keyT, land, board, flash, keyV, inSea, canDive, useNear, findSpot, openShip, openBeast, canRelease, UM, TOOLS, DRIVE, BATTERY, HOLD, POST,
@@ -789,9 +795,9 @@
     stream = new KS.Stream(store, g.designs); stream.expandSystem(g.star, g.t); R.resize(canvas); UI.init(); KS.E.init(); input();
     if (g.body >= stream.bodies.length) g.body = 0;
     if (cur()) enterPlanet(); else { stream.collapseSystem(g.t); go('galaxy'); }
-    // Адрес вида #звезда:тело открывает планету для просмотра. Сохранение игрока при этом не меняется
-    const q = /^#(\d+):(\d+)$/.exec(location.hash); addEventListener('hashchange', () => location.reload());
-    if (q && +q[1] < U.STARS && U.system(+q[1]).bodies[+q[2]]) { save(); g.noSave = true; visit(+q[1], +q[2]); toast('Просмотр по ссылке: полёт отсюда не сохраняется', 'gold'); } else if (!had) UI.help();
+    // Адрес вида #звезда:тело открывает планету для просмотра, #звезда — всю систему. Сохранение игрока при этом не меняется
+    const q = /^#(\d+)(?::(\d+))?$/.exec(location.hash), sys = q && +q[1] < U.STARS && U.system(+q[1]); addEventListener('hashchange', () => location.reload());
+    if (sys && (q[2] === undefined || sys.bodies[+q[2]])) { save(); g.noSave = true; if (q[2] === undefined) arrive(+q[1]); else visit(+q[1], +q[2]); toast('Просмотр по ссылке: полёт отсюда не сохраняется', 'gold'); } else if (!had) UI.help();
     requestAnimationFrame(loop);
   });
 })();

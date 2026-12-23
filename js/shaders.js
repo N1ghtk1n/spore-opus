@@ -346,7 +346,7 @@ void main(){ vec3 u=normalize(iU.xyz),r=normalize(cross(u,iF.xyz)),f=cross(r,u),
 
   // Улицы лежат на рельефе лентами. aC: поперёк -1..1, вдоль, вид покрытия, ширина (минус — между городами: над водой это мост)
   S.road = [COMMON + `attribute vec3 aP; attribute vec4 aC;` + DRAPE + `uniform vec3 uCam; varying vec3 vP; varying vec4 vQ;
-void main(){ float q=length(aP); vec3 d=aP/q; float r=land(d); if(aC.w<0.&&uSeaR>0.) r=max(r,uSeaR+.32); r+=(q-1.)*50.; vQ=vec4(aC.xyz,abs(aC.w)); vP=d*(r+.045+(aC.z>7.5?.05:0.)); float l=distance(uCam,vP); gl_Position=uVP*vec4(vP+d*l*.0016+normalize(uCam-vP)*(.015+l*.013),1); }`,
+void main(){ float q=length(aP); vec3 d=aP/q; float r=land(d); if(aC.w<0.&&uSeaR>0.) r=max(r,uSeaR+.32); r+=(q-1.)*50.; vQ=vec4(aC.xyz,abs(aC.w)); vP=d*(r+.045+(aC.z>7.5&&aC.z<9.5?.05:0.)); float l=distance(uCam,vP); gl_Position=uVP*vec4(vP+d*l*.0016+normalize(uCam-vP)*(.015+l*.013),1); }`,
   COMMON + VEIL + NZ + `varying vec3 vP; varying vec4 vQ; uniform vec3 uCam,uSun,uSky; uniform float uAtm;
 void main(){ vec3 d=normalize(vP); float l=distance(uCam,vP),near=1.-smoothstep(10.,38.,l),k=vQ.z,a=1.,e=abs(vQ.x); vec2 q=vec2(vQ.x*vQ.w*.5,vQ.y); vec4 n1=nz(vP*1.9),n2=nz(vP*9.); vec3 c;
   if(k<.5){ c=mix(vec3(.2,.13,.075),vec3(.29,.2,.12),n1.w*.5+.5)*(1.+n2.w*.22*near); a=1.-smoothstep(.55,1.,e+n1.w*.4); }
@@ -357,7 +357,9 @@ void main(){ vec3 d=normalize(vP); float l=distance(uCam,vP),near=1.-smoothstep(
   else if(k<6.5){ c=vec3(.17,.155,.14)*(1.+n2.w*.7); if(e<.72&&fract(vQ.y*2.3)<.42) c=vec3(.085,.055,.035)*(1.+n2.w*.3); a=1.-smoothstep(.8,1.,e+n1.w*.2); }
   else if(k<7.5) c=vec3(.21,.13,.07)*(.8+.35*step(.12,fract(vQ.y*3.)));
   else if(k<8.5) c=vec3(.4,.4,.43);
-  else c=mix(vec3(.15,.125,.095),vec3(.1,.13,.06),smoothstep(-.2,.5,n1.w))*(1.+n2.w*.5*near);
+  else if(k<9.5) c=mix(vec3(.15,.125,.095),vec3(.1,.13,.06),smoothstep(-.2,.5,n1.w))*(1.+n2.w*.5*near);
+  else if(k<11.5){ vec2 g=abs(fract(q*(k<10.5?.9:1.3))-.5); float m=smoothstep(.5,.46,max(g.x,g.y)); c=(k<10.5?vec3(.2,.25,.215):vec3(.075,.062,.045))*(1.+n1.w*.2+n2.w*.12*near)*mix(1.,.5+.5*m,near); }
+  else { c=(k<12.5?vec3(.15,.045,.035):vec3(.1,.1,.112))*(1.+n1.w*.35+n2.w*.3*near); a=1.-smoothstep(.72,1.,e+n1.w*.25); }
   float day=smoothstep(-.18,.25,dot(d,uSun)),dif=max(dot(d,uSun)*.8+.2,0.); vec3 amb=mix(vec3(.12,.13,.18),uSky*.4+.12,day*(.4+.6*uAtm)); c*=vec3(1.3,1.2,1.05)*dif*day+amb; if(a<.02) discard; gl_FragColor=veil(outc(c,a),vP,uCam,uSun,uSky,uAtm); }`];
 
   // Тень дома или жителя: коробка, протянутая от солнца по земле. iP — место и полуширина, iF — вперёд и полудлина, iU.x — высота, iU.y — сила
@@ -376,9 +378,30 @@ void main(){ vQ=vec2(mod(aV,2.),floor(aV*.5))*2.-1.; vec3 u=normalize(iP.xyz),a=
   if(k<.5||k>1.5&&k<2.5){ float big=k<.5?1.:1.9; p+=u*t*L*.34*s*big+a*(t*t*1.6*big+e*t*.7)*s+b*(g*t*.8+sin(t*5.+iT.y*6.)*.08)*s; z=(.1+t*.55*big)*s; vC=vec4((k<.5?vec3(.62):vec3(.17,.155,.15))*lit,smoothstep(0.,.08,t)*(1.-t)*(k<.5?.34:.55)); }
   else if(k<1.5){ p+=u*t*.62*s+(a*e+b*g)*.42*s*(1.-t*.7); z=.17*s*(1.-t*.75); vC=vec4(mix(vec3(1.7,.95,.28),vec3(1.2,.17,.02),t)*smoothstep(0.,.15,t)*(1.-t)*1.3,0.); }
   else if(k<3.5){ p+=u*(t*1.7-t*t*1.65)*s+(a*e+b*g)*t*1.1*s; z=.045*s; vC=vec4(vec3(.5,.62,.7)*lit*.8,.5); }
-  else { p+=u*t*1.9*s+(a*e+b*g)*(.3+t)*s; z=.018*s; vC=vec4(vec3(2.,.8,.2)*(1.-t),0.); }
+  else if(k<4.5||k>6.5){ p+=u*t*1.9*s+(a*e+b*g)*(.3+t)*s; z=.018*s; vC=vec4((k<5.?vec3(2.,.8,.2):vec3(.3,2.,.7))*(1.-t),0.); }
+  else if(k<5.5){ p+=u*t*.8*s+(a*e+b*g)*.6*s*(1.-t*.5); z=.2*s*(1.-t*.7); vC=vec4(mix(vec3(1.7,.35,.16),vec3(.8,.02,.02),t)*smoothstep(0.,.15,t)*(1.-t)*1.2,0.); }
+  else { p+=u*t*.35*s+(a*e+b*g)*(.4+t*1.4)*s; z=(.12+t*.3)*s; vC=vec4(vec3(.13,.13,.14)*lit,smoothstep(0.,.1,t)*(1.-t)*.6); }
   gl_Position=uVP*vec4(p+(uRight*vQ.x+uUp*vQ.y)*z,1); }`,
     `varying vec2 vQ; varying vec4 vC; void main(){ float r=dot(vQ,vQ); if(r>1.) discard; float k=1.-r; vec3 c=vC.rgb; if(vC.a>0.) c=pow(1.-exp(-c*1.35),vec3(1./2.2)); gl_FragColor=vC.a>0.?vec4(c*vC.a*k,vC.a*k):vec4(c*k*k,0.); }`];
+  // --- свет орденов (js/orders.js). Всё идёт в режиме pre: яркий свет прибавляется к кадру, чёрный — закрывает его
+  // Фигуры из света: iP — место и размер, iF — вперёд и растяжение вдоль него, iU — вверх и сила, iT — цвет и признак чёрного света
+  S.light = [`attribute vec3 aP,aN; attribute vec4 aC,iP,iF,iU,iT; uniform mat4 uVP; varying vec3 vN,vP; varying vec4 vT; varying vec3 vA;
+void main(){ vec3 u=normalize(iU.xyz),r=normalize(cross(u,iF.xyz)),f=cross(r,u); mat3 m=mat3(r,u,f); vP=iP.xyz+m*(aP*vec3(iP.w,iP.w,iP.w*(iF.w>0.?iF.w:1.))); vN=m*aN; vT=iT; vA=vec3(aC.a,iU.w,aP.y); gl_Position=uVP*vec4(vP,1); }`,
+    `varying vec3 vN,vP,vA; varying vec4 vT; uniform vec3 uCam; uniform float uTime;
+void main(){ float rim=1.-abs(dot(normalize(vN),normalize(uCam-vP))),r2=rim*rim,scan=.5+.5*sin(vA.z*22.-uTime*5.),hot=r2*rim;
+  if(vT.w>.5){ gl_FragColor=vec4((vec3(.006,.006,.012)+vT.rgb*(hot*.95+vA.x*.6))*vA.y,(.74+.26*r2)*vA.y); return; }
+  gl_FragColor=vec4((vT.rgb*(.17+.14*scan+1.05*r2+vA.x)+vec3(1.)*hot*.4)*vA.y,vA.y*(.22+.3*r2)); }`];
+  // Лучи, следы и молнии: отрезок от iP к iF, четвёртое число — полуширина. iU: яркость в начале и в конце, вид (2 — бегущие волны), сдвиг
+  S.streak = [`attribute float aV; attribute vec4 iP,iF,iU,iT; uniform mat4 uVP; uniform vec3 uCam; varying vec3 vQ; varying vec4 vU,vT;
+void main(){ vec2 q=vec2(mod(aV,2.)*2.-1.,floor(aV*.5)); vec3 d=iF.xyz-iP.xyz,p=mix(iP.xyz,iF.xyz,q.y); float w=max(mix(iP.w,iF.w,q.y),distance(uCam,p)*.0011); vQ=vec3(q,length(d)); vU=iU; vT=iT; gl_Position=uVP*vec4(p+normalize(cross(d,uCam-p)+vec3(1e-6))*q.x*w,1); }`,
+    `varying vec3 vQ; varying vec4 vU,vT; uniform float uTime; void main(){ float k=1.-abs(vQ.x),a=mix(vU.x,vU.y,vQ.y); if(vU.z>1.5) a*=.6+.4*sin(vQ.y*vQ.z*2.2-uTime*9.+vU.w);
+  if(vT.w>.5){ gl_FragColor=vec4(vT.rgb*smoothstep(0.,.3,k)*(1.-smoothstep(.3,.7,k))*.55*a,a*smoothstep(0.,.45,k)*.94); return; }
+  gl_FragColor=vec4((vT.rgb*k*k*.7+mix(vT.rgb,vec3(1.),.6)*pow(k,6.)*.9)*a,0.); }`];
+  // Светящиеся жилы на земле: aP — середина, aN — вбок, aC — поперёк -1..1, вдоль, сдвиг, полуширина в долях радиуса. Издалека линия не тоньше пикселя
+  S.way = [COMMON + `attribute vec3 aP,aN; attribute vec4 aC;` + DRAPE + `uniform vec3 uCam; varying vec4 vQ;
+void main(){ float k=uR/160.,l0=distance(uCam,aP*uR)/uR; vec3 d=normalize(aP+aN*aC.x*max(aC.w,l0*.0016)); float r=max(uR*(1.+textureCubeLod(uHeight,d,0.).r*uAmp)+det(d*uR)*step(50.,uR),uSeaR); vec3 p=d*(r+.06*k); float l=distance(uCam,p); vQ=vec4(aC.xyz,l/k); gl_Position=uVP*vec4(p+d*l*.002+normalize(uCam-p)*(.02*k+l*.013),1); }`,
+    `varying vec4 vQ; uniform vec3 uCol; uniform float uTime,uDark,uFade; void main(){ float k=1.-abs(vQ.x),run=mod(vQ.y*.045-uTime*.5+vQ.z,3.),a=(.5+1.3*exp(-run*3.))*uFade;
+  if(uDark>.5){ gl_FragColor=vec4(uCol*pow(k,5.)*a*.8,smoothstep(0.,.5,k)*.8*uFade); return; } gl_FragColor=vec4((uCol*k*k*.55+mix(uCol,vec3(1.),.45)*pow(k,5.)*.6)*a,0.); }`];
   // Рыбы, птицы, медузы: изгиб тела считает сама вершина. uMode: 0 хвост вбок, 1 взмах плавников, 2 пульс купола, 3 птица, 4 хвост вверх-вниз, 5 змея
   S.fish = [`attribute vec3 aP,aN; attribute vec4 aC,iP,iF; uniform mat4 uVP; uniform vec3 uCam; uniform int uMode; uniform float uAmp; varying vec3 vN,vC,vUp,vP; varying float vE;
 void main(){ vec3 p=aP,n=aN; float w=.5-p.z,ph=iF.w,ax=abs(p.x);

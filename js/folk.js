@@ -177,5 +177,5 @@
       b.add(p, s, f, u, 0, a.dye); if (a.tool === 'torch') { const n = 1 - day(a.dir), h = V.mad(p, u, 0.46 * s); this.glow.add([...h, 0.6 + 0.5 * n], [...V.mul([1, 0.5, 0.15], 0.3 + 0.6 * n), 0.5]); if (n > 0.05) this.pool.add([...V.mad(a.wp, a.dir, 0.05), 2.6], [...V.mul([1, 0.5, 0.18], n * 0.32), -1]); }
     }
   }
-  KS.Folk = Folk;
+  KS.Folk = Folk; Folk.Batch = Batch; Folk.Quads = Quads; Folk.pave = pave; Folk.fade = fade; Folk.INST = INST;
 })();
