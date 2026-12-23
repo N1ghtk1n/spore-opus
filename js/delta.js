@@ -10,7 +10,7 @@
   const YIELD = 45;         // с на один кристалл при жизни 1
   const STORE_CAP = 24;     // предел склада оранжереи
   const Q = 4095;           // шаг квантования климата
-  const F = { TAKEN: 1, ENV: 2, LIFE: 4, POST: 8, GRAIN: 16, PODS: 32, KIN: 64 };
+  const F = { TAKEN: 1, ENV: 2, LIFE: 4, POST: 8, GRAIN: 16, PODS: 32, KIN: 64, DONE: 128 };
 
   // --- варинты: малые числа занимают 1 байт
   class Writer {
@@ -27,7 +27,7 @@
   }
 
   // Состояние планеты сразу после генерации
-  const baseline = b => ({ taken: 0, takenT: 0, pods: 0, podsT: 0, temp: b.temp, atm: b.atm, envT: 0, life: b.life, post: false, postT: 0, grain: false, kin: 0 });
+  const baseline = b => ({ taken: 0, takenT: 0, pods: 0, podsT: 0, temp: b.temp, atm: b.atm, envT: 0, life: b.life, post: false, postT: 0, grain: false, kin: 0, done: 0 });
 
   // Досчитать состояние до момента now. Формулы замкнутые: сутки отсутствия стоят столько же, сколько секунда.
   function advance(b, s, now) {
@@ -56,6 +56,7 @@
     if (s.post) f |= F.POST;
     if (s.grain) f |= F.GRAIN;
     if (s.kin) f |= F.KIN;
+    if (s.done) f |= F.DONE;
     if (!f) return null;
     w.u(f);
     if (f & F.TAKEN) { w.u(s.taken); w.u(s.takenT); }
@@ -64,6 +65,7 @@
     if (f & F.LIFE) w.u(s.life);
     if (f & F.POST) w.u(s.postT);
     if (f & F.KIN) w.u(s.kin); // номер выпущенного игроком вида
+    if (f & F.DONE) w.u(s.done); // какие диковины уже найдены
     return w.done();
   }
 
@@ -80,6 +82,7 @@
     if (f & F.POST) { s.post = true; s.postT = r.u(); }
     if (f & F.GRAIN) s.grain = true;
     if (f & F.KIN) s.kin = r.u();
+    if (f & F.DONE) s.done = r.u();
     return advance(b, s, now);
   }
 

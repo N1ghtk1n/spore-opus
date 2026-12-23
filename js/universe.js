@@ -222,7 +222,37 @@
     s.water = hsl(wh, 0.7, 0.34);
     s.sky = hsl(b.home ? 0.55 : r.next() < 0.55 ? r.range(0.5, 0.6) : hue + 0.3, 0.7, 0.62);
     s.gas = [hsl(hue, 0.5, 0.62), hsl(hue + r.range(0.04, 0.12), 0.55, 0.42), hsl(hue - r.range(0.05, 0.14), 0.4, 0.8)];
+    s.strata = 0.3; s.dune = 0; s.acc = V.lerp(s.rockA, s.sand, 0.5);
+    if (!b.gas && !b.life && !b.home) minerals(b, s);
     return s;
+  }
+
+  // Мёртвые миры красит камень, а не растения. Породы подобраны наборами: [скалы, обрывы, песок, прослойки, небо]
+  const ROCKS = {
+    lava: [[[0.03, 0.14, 0.2], [0, 0.16, 0.08], [0.05, 0.12, 0.15], [0.03, 0.45, 0.2], [0.05, 0.7, 0.4]], [[0.75, 0.1, 0.2], [0.7, 0.15, 0.09], [0.04, 0.1, 0.14], [0.98, 0.4, 0.2], [0.98, 0.5, 0.4]], [[0.1, 0.12, 0.22], [0.06, 0.15, 0.09], [0.1, 0.15, 0.16], [0.13, 0.6, 0.35], [0.09, 0.6, 0.42]]],
+    ice: [[[0.58, 0.2, 0.4], [0.61, 0.3, 0.17], [0.57, 0.22, 0.6], [0.54, 0.45, 0.45], [0.56, 0.6, 0.66]], [[0.72, 0.14, 0.38], [0.7, 0.24, 0.17], [0.62, 0.18, 0.62], [0.8, 0.3, 0.45], [0.7, 0.45, 0.68]], [[0.5, 0.14, 0.36], [0.53, 0.3, 0.14], [0.5, 0.15, 0.6], [0.07, 0.35, 0.4], [0.47, 0.5, 0.62]], [[0.04, 0.18, 0.36], [0.02, 0.25, 0.16], [0.03, 0.15, 0.6], [0.98, 0.35, 0.45], [0.95, 0.5, 0.72]]],
+    desert: [[[0.05, 0.6, 0.36], [0.02, 0.55, 0.17], [0.075, 0.66, 0.46], [0.1, 0.45, 0.62], [0.08, 0.6, 0.6]], [[0.03, 0.4, 0.44], [0.96, 0.36, 0.2], [0.06, 0.42, 0.62], [0.99, 0.5, 0.34], [0.02, 0.5, 0.66]], [[0.08, 0.2, 0.2], [0.05, 0.25, 0.09], [0.11, 0.7, 0.42], [0.075, 0.75, 0.36], [0.12, 0.55, 0.55]], [[0.8, 0.24, 0.32], [0.76, 0.3, 0.15], [0.06, 0.62, 0.48], [0.02, 0.6, 0.4], [0.85, 0.4, 0.6]], [[0.045, 0.42, 0.36], [0.03, 0.5, 0.16], [0.085, 0.5, 0.5], [0.46, 0.3, 0.4], [0.5, 0.42, 0.56]]],
+    harsh: [[[0.6, 0.14, 0.36], [0.63, 0.2, 0.16], [0.09, 0.3, 0.46], [0.05, 0.45, 0.36], [0.57, 0.45, 0.6]], [[0.12, 0.32, 0.34], [0.07, 0.2, 0.13], [0.13, 0.36, 0.48], [0.15, 0.65, 0.42], [0.13, 0.5, 0.56]], [[0.93, 0.2, 0.36], [0.9, 0.24, 0.16], [0.05, 0.3, 0.52], [0.08, 0.4, 0.55], [0.9, 0.35, 0.62]], [[0.48, 0.2, 0.32], [0.55, 0.28, 0.14], [0.11, 0.25, 0.52], [0.04, 0.5, 0.36], [0.5, 0.5, 0.58]]],
+    bare: [[[0.09, 0.07, 0.4], [0.65, 0.08, 0.16], [0.1, 0.1, 0.5], [0.08, 0.2, 0.28], [0.6, 0.3, 0.5]], [[0.06, 0.18, 0.34], [0.02, 0.2, 0.14], [0.08, 0.2, 0.46], [0.6, 0.12, 0.42], [0.06, 0.4, 0.5]], [[0.62, 0.12, 0.34], [0.68, 0.16, 0.14], [0.6, 0.1, 0.46], [0.1, 0.25, 0.46], [0.62, 0.4, 0.5]]]
+  };
+  const clime = b => b.temp > 0.78 ? 'lava' : b.atm < 0.15 ? 'bare' : b.temp < 0.24 ? 'ice' : b.temp > 0.58 ? 'desert' : 'harsh';
+  function minerals(b, s) {
+    const r = new Rng(hash(b.seed, 45)), k = clime(b), turn = r.range(-0.018, 0.018), c = r.pick(ROCKS[k]).map(q => hsl(q[0] + turn, clamp(q[1] * r.range(0.85, 1.15), 0, 0.8), q[2] * r.range(0.92, 1.08)));
+    [s.rockA, s.rockB, s.sand, s.acc, s.sky] = c; s.strata = { lava: 0.45, ice: 0.5, desert: 1, harsh: 0.8, bare: 0.5 }[k]; s.dune = k === 'desert' ? 1 - KS.smooth(0.35, 0.75, b.water) * 0.6 : 0;
+  }
+
+  // Облака по климату. Без воздуха их нет; в сухой пустыне нет воды — или висит пыль; на морозе они редкие и тонкие;
+  // под плотным ядовитым воздухом сплошные; у лавовых миров небо закрывает вулканический пепел.
+  // cover — доля неба, dense — густота, tint — цвет, ash — сколько в них пепла, fall — что сыплется: 1 пепел, 2 снег, 3 пыль
+  function clouds(b, s, srf) {
+    const { smooth } = KS, t = s.temp, a = s.atm, w = s.life > 0 ? Math.max(b.water, 0.35) : b.water, none = { cover: 0, dense: 0, tint: [1, 1, 1], ash: 0, fall: 0 }; if (b.gas || a < 0.2) return none;
+    const thin = smooth(0.2, 0.32, a), ash = smooth(0.76, 0.86, t), cold = 1 - smooth(0.12, 0.28, t), dry = 1 - smooth(0.16, 0.34, w - smooth(0.55, 0.72, t) * 0.18), thick = s.life > 0 ? 0 : smooth(0.74, 0.88, a) * (1 - ash) * (1 - cold * 0.6) * (1 - dry * 0.5);
+    const dusty = dry > 0.5 && t > 0.5 && a > 0.32 && hash01(b.seed, 46) < 0.55 ? 1 : 0;
+    let cover = lerp(0.05, 0.68, a * (0.35 + 0.65 * w)) * (1 - dry), dense = lerp(1, 0.5, cold), tint = V.lerp([1, 1, 1], V.lerp(srf.sky, [0.9, 0.95, 1], 0.55), cold * 0.8);
+    if (dusty) { cover = Math.max(cover, 0.16 + 0.2 * hash01(b.seed, 47)); dense = 0.45; tint = V.lerp(srf.sand, [1, 1, 1], 0.3); }
+    cover = lerp(cover * lerp(1, 0.75, cold), 0.8, thick); dense = lerp(dense, 1.5, thick); tint = V.lerp(tint, V.lerp(srf.sky, [1, 1, 1], 0.15), thick * 0.92);
+    cover = lerp(cover, lerp(0.72, 1, a), ash) * thin; dense = lerp(dense, 2.2, ash); tint = V.lerp(tint, [0.13, 0.108, 0.1], ash);
+    if (cover < 0.045) return none; return { cover, dense, tint, ash, fall: ash > 0.5 ? 1 : cold > 0.5 && w > 0.25 ? 2 : dusty ? 3 : 0 };
   }
 
   // Предметы: их координаты тоже не хранятся — только битовая маска собранных
@@ -241,7 +271,7 @@
   // Вулканы и лавовые гейзеры. Кратеры берутся из тех же «кистей», которыми нарисован рельеф.
   function vents(b) {
     if (b.gas) return []; const srf = surface(b), r = new Rng(hash(b.seed, 8)), out = [];
-    for (const q of srf.brushes) if (q.type === BRUSH.VOLCANO) out.push({ kind: 'volcano', dir: q.dir, rad: q.rad, phase: r.next() * 40, period: r.range(26, 44), seed: r.int(9999) });
+    for (const q of srf.brushes) if (q.type === BRUSH.VOLCANO) out.push({ kind: 'volcano', dir: q.dir, rad: q.rad, phase: r.next() * 40, period: r.range(26, 44), seed: r.int(9999), tall: lerp(42, 74, KS.smooth(0.1, 0.26, q.rad)) });
     for (let i = 0; i < 16; i++) out.push({ kind: 'geyser', dir: i % 2 ? r.dir() : V.norm(V.mad(srf.siteDir, r.dir(), r.range(0.12, 0.6))), rad: 0, phase: r.next() * 12, period: r.range(7, 13), seed: r.int(9999) });
     return out;
   }
@@ -263,5 +293,5 @@
   }
 
   KS.U = { SEED, STARS, CORE, R_GAL, ARMS, TWIST, MAX_BODIES, MAX_BRUSH, BRUSH, CRYSTALS, CLASSES,
-    star, starPos, starClass, system, bodyPos, surface, items, vents, ventPower, HOT, habit, nation, ERAS, worldR, home, grainStars, kindLabel };
+    star, starPos, starClass, system, bodyPos, surface, items, vents, clouds, clime, ventPower, HOT, habit, nation, ERAS, worldR, home, grainStars, kindLabel };
 })(typeof window !== 'undefined' ? window : globalThis);

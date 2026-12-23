@@ -119,9 +119,11 @@
       const mark = (dir, col, label, near) => { // метка предмета: точка в кадре или стрелка у края
         const u = far(dir), w = V.mul(dir, pl.ground(dir) + 0.55), vis = V.dot(dir, X.cam.eye) > pl.R * 0.9, p = vis && S(w); label += ' ' + met(u);
         if (on(p)) { if (u > (near || 0)) { ring(p[0], p[1], 5, col, 2); text(label, p[0], p[1] - 14, col, 12); } } else edge(w, col, label, W, H); };
-      const kinds = { crystal: null, pod: null };
+      const kinds = {};
       for (const it of pl.items) if (X.alive(it)) { if (it.kind === 'grain') { mark(it.dir, GOLD, 'Первозерно', 3); continue; } const d = far(it.dir); if (!kinds[it.kind] || d < kinds[it.kind].d) kinds[it.kind] = { it, d }; }
       const cr = pl.e.body.gas ? '' : css(U.CRYSTALS[pl.e.body.crystal].col); if (kinds.crystal && (!foot || kinds.crystal.d < 40)) mark(kinds.crystal.it.dir, cr, U.CRYSTALS[pl.e.body.crystal].name, 1.5); if (kinds.pod && (!foot || kinds.pod.d < 40)) mark(kinds.pod.it.dir, LEAF, 'Стручок', 1.5); if (pl.e.live.post) mark(pl.siteDir, INK, 'Оранжерея', 5);
+      for (const [k, col, label] of [['spire', '#c9b6ff', 'Поющая друза'], ['ember', '#ff9a5c', 'Раскалённый слиток'], ['shard', '#ffd9a0', 'Упавший камень']]) if (kinds[k] && (!foot || kinds[k].d < 40)) mark(kinds[k].it.dir, col, label, 1.5);
+      if (pl.sights && !foot) for (const [list, col, label] of [[pl.sights.whirls, '#e8c48e', 'Вихрь'], [pl.sights.jets, '#a9e4f5', 'Ледяной фонтан']]) { let b = null, bd = 80; for (const v of list) { const d = far(v.dir); if (v.on > 0.5 && d < bd) { bd = d; b = v; } } if (b) mark(b.dir, col, label, 5); }
       if (foot && !L.call) mark(L.ship.dir, INK, 'Корабль', 6);
       if (pl.fauna) { let h = null, hd = 1e9; for (const q of pl.fauna.herds) { const u = far(q.goal); if (!q.s.pred && u < hd) { hd = u; h = q; } } if (h && hd > 26) mark(h.goal, '#e9b7d0', 'Стадо: ' + h.s.g.name, 26); }
       // подписи ближайших зверей
@@ -133,7 +135,7 @@
         pl.folk.seen.filter(a => a.far < (foot ? 12 : 17)).slice(0, 4).forEach(a => { const p = head(a), q = pl.civ.label(a).split(': '); if (on(p)) { text(q[0], p[0], p[1] - 14, '#f3cf8a', 13); text(q[1], p[0], p[1], DIM, 11); } });
       }
       const s = S(g.shipAt); if (s && L.target) { if (L.beam > 0) { c2.beginPath(); c2.arc(s[0], s[1], 34, -1.57, -1.57 + L.beam * 6.283); c2.strokeStyle = GOLD; c2.lineWidth = 4; c2.stroke(); } else if (!L.full) text('Держи пробел', s[0], s[1] - 46, GOLD, 14); }
-      if (foot) { const m = S(V.mul(me, L.foot.r + X.pilot.tall + 0.15)); if (m) { const d = far(L.ship.dir), say = L.pick ? 'E — взять' : g.nearSite && pl.e.live.post ? 'E — собрать урожай' : d < 2.6 && !L.call ? 'F — взлететь' : ''; if (say) text(say, m[0], m[1] - 10, GOLD, 14); }
+      if (foot) { const m = S(V.mul(me, L.foot.r + X.pilot.tall + 0.15)); if (m) { const d = far(L.ship.dir), say = L.pick ? L.pick.kind === 'spire' ? 'E — зажечь' : L.pick.kind === 'ember' ? 'E — расколоть' : 'E — взять' : g.nearSite && pl.e.live.post ? 'E — собрать урожай' : d < 2.6 && !L.call ? 'F — взлететь' : ''; if (say) text(say, m[0], m[1] - 10, GOLD, 14); }
         const k = clamp(1 - (g.t - g.hurtAt) / 0.7, 0, 1); if (k > 0) { const q = c2.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.8); q.addColorStop(0, 'rgba(196,60,40,0)'); q.addColorStop(1, `rgba(196,60,40,${k * 0.6})`); c2.fillStyle = q; c2.fillRect(0, 0, W, H); } }
     }
   }
@@ -145,7 +147,7 @@
   function help() {
     open('help', `<h1>Космосев</h1><p>Ты — единственный, кто летает в этой галактике. Кораблик «Крылатка» прыгает между звёздами и сеет жизнь на пустых планетах.</p>
 <table class="keys"><tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Свободный полёт в системе и над планетой, а на земле — ходьба</td></tr><tr><td><kbd>Q</kbd><kbd>E</kbd></td><td>Снижение и подъём</td></tr><tr><td><kbd>Shift</kbd></td><td>Ускорение</td></tr><tr><td>Клик по звезде</td><td>В галактике летают только от звезды к звезде: первый клик выбирает, второй отправляет</td></tr><tr><td>Зажатая левая кнопка</td><td>Вращение камеры</td></tr><tr><td>Колесо мыши</td><td>В космосе — плавно от галактики до планеты и обратно, над планетой — высота корабля, пешком — камера</td></tr><tr><td><kbd>R</kbd></td><td>Полёт к ближайшей цели</td></tr><tr><td><kbd>T</kbd></td><td>Полёт к ближайшему племени или городу, если на планете живёт народ. Ещё раз — к следующему</td></tr><tr><td><kbd>F</kbd></td><td>Спуск на планету или взлёт</td></tr><tr><td><kbd>V</kbd></td><td>Погрузиться и всплыть. Кнопка появляется, когда под кораблём глубокая вода</td></tr><tr><td><kbd>G</kbd></td><td>Плавное отдаление до всей галактики</td></tr><tr><td><kbd>Esc</kbd></td><td>Плавно подняться в космос, а в галактике — прервать маршрут</td></tr></table>
-<ul><li><b>Собирай.</b> Подлети к кристаллу и держи пробел. Кристаллы идут на рост корабля.</li><li><b>Сей.</b> Доведи тепло и воздух планеты до зелёной зоны, затем посей образец. Без жизни климат откатится назад.</li><li><b>Ищи.</b> Пять первозёрен ведут от твоего дома к центру галактики. С ними Сердцевина проснётся.</li>
+<ul><li><b>Собирай.</b> Подлети к кристаллу и держи пробел. Кристаллы идут на рост корабля. На мёртвых планетах ищи поющие друзы, вихри, ледяные фонтаны, слитки и упавшие камни: они тоже отдают кристаллы.</li><li><b>Сей.</b> Доведи тепло и воздух планеты до зелёной зоны, затем посей образец. Без жизни климат откатится назад.</li><li><b>Ищи.</b> Пять первозёрен ведут от твоего дома к центру галактики. С ними Сердцевина проснётся.</li>
 <li><b>Выходи.</b> Пешком: пробел — прыжок, E — взять, X — вспышка от хищников. Они могут напасть.</li></ul>
 <p class="keys"><kbd>B</kbd> корабль <kbd>N</kbd> существа <kbd>U</kbd> рост <kbd>M</kbd> память <kbd>H</kbd> помощь</p>
 <div class="row"><button class="go" data-close>${g.seen ? 'Продолжить' : 'Взлететь'}</button><button class="plain" data-reset>Начать заново</button></div>`);

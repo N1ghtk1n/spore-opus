@@ -143,11 +143,11 @@
 
   // Климат -> параметры шейдеров. Терраформирование меняет только эти числа, карта высот остаётся той же.
   function climate(body, live, srf) {
-    const wet = Math.max(smooth(0.1, 0.24, live.atm), smooth(0.78, 0.86, live.temp));
+    const wet = Math.max(smooth(0.1, 0.24, live.atm), smooth(0.78, 0.86, live.temp)), k = U.clouds(body, live, srf);
     const hot = smooth(0.8, 0.9, live.temp);
     return {
       uTemp: live.temp, uAtm: live.atm, uWet: wet, uSea: srf.sea - (1 - wet) * 0.5, uLife: live.lifeV === undefined ? live.life : live.lifeV,
-      uCover: lerp(0.05, 0.68, live.atm * (0.35 + 0.65 * body.water)) * (1 - hot * 0.6), uSky: V.lerp(srf.sky, hsl(0.04, 0.8, 0.5), hot * 0.8)
+      uCover: k.cover, uDense: k.dense, uTint: k.tint, uAsh: k.ash, fall: k.fall, uSky: V.lerp(srf.sky, [0.27, 0.095, 0.05], hot * 0.85)
     };
   }
   const planet = (prog, vals, o, blend, flags) => cur.add(prog, patch, vals, blend, flags, o.nodes || 6, [o.nodes ? nodeBuf.subarray(0, o.nodes * 4) : ROOTS]);
@@ -160,7 +160,7 @@
     if (e.body.gas) { planet(P.gas, { ...base, uAmp: 0, uLevel: 0, uGA: s.gas[0], uGB: s.gas[1], uGC: s.gas[2], uSeed: s.seed }, o, 'off', SOLID); return; }
     if (!gfx.ready) { planet(P.sun, { ...base, uAmp: 0, uLevel: 0, uCol: V.mul(s.rockB, 0.5) }, o, 'off', SOLID); return; }
     const c = climate(e.body, e.live, s);
-    planet(P.terrain, { ...base, ...c, uAmp: AMP, uLevel: -10, uHeight: gfx.height.tex, uNormal: gfx.normal.tex, uRockA: s.rockA, uRockB: s.rockB, uSand: s.sand, uVegA: s.vegA, uVegB: s.vegB, uFlower: s.flower, uWaterCol: s.water }, o, 'off', SOLID);
+    planet(P.terrain, { ...base, ...c, uAmp: AMP, uLevel: -10, uHeight: gfx.height.tex, uNormal: gfx.normal.tex, uRockA: s.rockA, uRockB: s.rockB, uSand: s.sand, uAcc: s.acc, uStrata: s.strata, uDune: s.dune, uVegA: s.vegA, uVegB: s.vegB, uFlower: s.flower, uWaterCol: s.water }, o, 'off', SOLID);
   }
   function drawPlanetSea(e, gfx, cam, model, sun, o) {
     if (e.body.gas || !gfx.ready) return;
@@ -176,7 +176,7 @@
     const c = e.body.gas ? { uAtm: 0.35, uSky: s.gas[0], uSea: 0 } : climate(e.body, e.live, s);
     if (c.uAtm > 0.03) cur.add(P.atmo, G.quad, { uRayX: cam.uRayX, uRayY: cam.uRayY, uRayZ: cam.uRayZ, uVP: cam.vp, uModel: model, uCam: cam.eye, uRight: cam.right, uUp: cam.up, uFullscreen: o.inside ? 1 : 0, uSurf: o.surf === undefined ? 1 : o.surf, uSun: sun, uSky: c.uSky, uAtm: c.uAtm, uTop: 1.17, uSeaR: 1 + c.uSea * (e.body.gas ? 0 : AMP) }, 'pre', 't');
     // облака после воздуха: дымку перед собой они учитывают сами
-    if (!e.body.gas && gfx.ready && c.uAtm > 0.1) {
+    if (!e.body.gas && gfx.ready && c.uCover > 0) {
       const r = V.dist(cam.eye, model) / model[3], fine = o.detail || 0, close = !!o.full && fine > 0, fade = close ? 1 : smooth(28, 80, view.px / r); if (fade <= 0) return; // у крошечного шарика на небе облака только рябят
      
       const look = { uVP: cam.vp, uModel: model, uCam: cam.eye, uSun: sun, uTime: o.t, ...c, uAmp: 1, uLo: CLO, uHi: CHI, uSteps: close ? 30 : 16, uDetail: fine, uWeather: gfx.weather.tex, uAir: air, uFocus: o.focus, uClear: o.clear, uFade: fade };
@@ -199,8 +199,8 @@
   function haze(Rp, seaR, k) { air = [Rp, 1.17, seaR, k]; }
   // камера под водой: туман, каустика и фара сразу у всех программ
   function dive(col, t, lamp, dir) { K.uWat = [...col, 1]; K.uWT = t % 900; K.uLamp = lamp || DRY; K.uLampD = dir || DRY; }
-  const motes = (cam, kind, col, al, size, box, ctx) => { if (!dust) { dust = G.mesh([['aV', 1, new Float32Array([0, 1, 2, 2, 1, 3])]], null, { inst: [['aH', 3, 420], ['aG', 3, 420]] }); dust.h = randoms(420, 11, 6); }
-    cur.add(P.motes, dust, { ...ctx, uVP: cam.vp, uCam: cam.eye, uRight: cam.right, uUp: cam.up, uCol: col, uAl: al, uSize: size, uBox: box, uKind: kind }, 'add', 't', 420, dust.h); };
+  const motes = (cam, kind, col, al, size, box, ctx, blend) => { if (!dust) { dust = G.mesh([['aV', 1, new Float32Array([0, 1, 2, 2, 1, 3])]], null, { inst: [['aH', 3, 420], ['aG', 3, 420]] }); dust.h = randoms(420, 11, 6); }
+    cur.add(P.motes, dust, { ...ctx, uVP: cam.vp, uCam: cam.eye, uRight: cam.right, uUp: cam.up, uCol: col, uAl: al, uSize: size, uBox: box, uKind: kind }, blend || 'add', 't', 420, dust.h); };
   const deep = (cam, sun) => cur.add(P.deep, G.tri, { ...rayU(cam), uSun: sun }, 'off', '');
   const shafts = (cam, sun) => cur.add(P.shafts, G.tri, { ...rayU(cam), uSun: sun }, 'add', '');
   const rayU = cam => ({ uRayX: cam.uRayX, uRayY: cam.uRayY, uRayZ: cam.uRayZ, uCam: cam.eye, uAir: air });
@@ -225,15 +225,29 @@
       cur.add(P.mesh, beamMesh, { uVP: cam.vp, uM: m, uUpV: u, uSun: sun, uCam: cam.eye, uGlow: 1, uShade: 0, uAlpha: 0.22 }, 'add', 't');
     }
   }
+  // Столб света от земли вверх
+  function pillar(cam, pos, up, len, rad, col) {
+    cur.add(P.ray, G.quad, { uVP: cam.vp, uO: pos, uUpD: up, uCam: cam.eye, uLen: len, uRad: rad, uCol: col }, 'add', 't');
+  }
   function creature(cam, mesh, bones, mat, up, sun, sky3, atm, flat, dye, tone) {
     cur.add(P.skin, mesh, { uVP: cam.vp, uM: mat, uB: bones, uUpV: up, uSun: sun, uSky: sky3, uCam: cam.eye, uAtm: atm, uGlow: 0, uFlat: flat ? 1 : 0, uShade: 0, uAir: air, uTintBad: [0, 0, 0], uDye: dye, uTone: tone }, 'off', SOLID);
   }
   function blob(cam, pos, n, f, sx, sz, al) { cur.add(P.blob, G.quad, { uVP: cam.vp, uC: pos, uN: n, uF: f, uS: [sx, sz], uAl: al }, 'alpha', 't'); }
-  function erupt(cam, v, pos, t, size) {
-    const base = { uVP: cam.vp, uO: pos, uUpD: v.dir, uRight: cam.right, uUp: cam.up, uTime: t % 5000, uPhase: v.phase + Math.floor(t / 5000) * 5000 % v.period, uPeriod: v.period, uSh: [1, 2, 3].map(k => KS.hash01(v.seed, k)) };
-    const burst = (kind, scale, n, blend) => cur.add(P.erupt, sparks, { ...base, uKind: kind, uScale: scale * size }, blend, 't', n, sparks.h.map(a => a.subarray(0, n * 3)));
-    if (v.kind === 'volcano') { burst(1, 3.1, 80, 'alpha'); burst(0, 2.6, 190, 'add'); } else burst(2, 1, 130, 'add');
+  // look: {sun, sky, atm, tint, hot} — свет планеты и цвет пепла; size — от 0 до 1, для вихрей и молний ещё и яркость
+  const SMOKE = [0.2, 0.17, 0.16]; let trail;
+  function erupt(cam, v, pos, t, size, look) {
+    const d = V.dist(pos, cam.eye), tall = v.tall || 40, base = { uVP: cam.vp, uO: pos, uUpD: v.dir, uRight: cam.right, uUp: cam.up, uCam: cam.eye, uSun: look.sun, uSky: look.sky, uAtm: look.atm, uAir: air, uTint: look.tint || SMOKE, uHot: look.hot === undefined ? 1 : look.hot, uTall: tall, uTime: t % 5000, uPhase: v.phase + Math.floor(t / 5000) * 5000 % v.period, uPeriod: v.period, uSh: [1, 2, 3].map(k => KS.hash01(v.seed, k)) };
+    const burst = (kind, scale, n, blend, h) => cur.add(P.erupt, sparks, { ...base, uKind: kind, uScale: scale * size }, blend, 't', n, (h || sparks.h).map(a => a.subarray(0, n * 3)));
+    if (v.kind === 'whirl') return burst(6, 1, d < 60 ? 150 : 70, 'pre');
+    if (v.kind !== 'volcano') { if (v.tall) burst(7, 1, d < 70 ? 80 : 40, 'pre'); return burst(2, v.tall ? v.tall / 9 : 1, 130, 'add'); }
+    const pow = U.ventPower(v, t); burst(1, 1, d < 40 ? 100 : d < 160 ? 84 : 56, 'pre'); if (d > 260) return;
+    const up = k => V.mad(pos, v.dir, k); glow(cam, up(1), 7 + 9 * pow, V.mul([1, 0.3, 0.06], size * (0.35 + 0.65 * pow)), 0, true); burst(0, 1.5, 190, 'add');
+    if (!trail) { const n = 16; trail = [0, 1].map(() => new Float32Array(190 * 3)); for (let i = 0; i < 190; i++) { const q = i % n, k = Math.floor(i / n) / 11.9; trail[0].set(sparks.h[0].subarray(q * 3, q * 3 + 3), i * 3); trail[1].set([k, sparks.h[1][q * 3 + 1], sparks.h[1][q * 3 + 2]], i * 3); } }
+    if (d < 170) { burst(4, 1.25, 190, 'pre', trail); burst(3, 1.25, 16, 'alpha'); }
+    const slot = Math.floor(t * 1.4 + v.phase), z = KS.hash01(v.seed, slot), f = (t * 1.4 + v.phase) % 1; // молнии: короткая двойная вспышка
+    if (pow > 0.55 && z < 0.4 && f < 0.3) { const k = f < 0.09 || f > 0.14 ? 1 - f * 2.6 : 0.25, sh = base.uSh; base.uSh = [sh[0], KS.hash01(slot, v.seed), KS.hash01(slot, 7)]; burst(5, k, 14, 'add', bolt); glow(cam, up(tall * (0.35 + 0.3 * z)), tall * 0.5, V.mul([0.3, 0.34, 0.6], k * size), 0, true); }
   }
+  const bolt = [new Float32Array(14 * 3).map((_, i) => i % 3 ? 0 : (i / 3 + 0.5) / 14), new Float32Array(14 * 3)];
   // Порог горизонта: направление d видно, если dot(d, глаз) не меньше. Цель сама стоит на возвышенности, поэтому видна из-за изгиба планеты раньше ровного места
   const horizon = (el, Rp) => Math.cos(Math.min(3, Math.acos(Math.min(1, Rp * 0.975 / el)) + 0.4)) * el;
   // Трава и камни: только клетки перед камерой, ближе предела видимости
@@ -341,6 +355,6 @@
     const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n); for (let y = 0; y < n; y++) im.data.set(px.subarray((n - 1 - y) * n * 4, (n - y) * n * 4), y * n * 4); x.putImageData(im, 0, 0); return c;
   }
 
-  const R = KS.R = { add, lit, dive, motes, deep, shafts, AMP, WAVE, FLORA, creature, blob, erupt, horizon, cover, thumb, sampleWet, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove,
+  const R = KS.R = { add, lit, dive, motes, deep, shafts, AMP, WAVE, FLORA, creature, blob, erupt, horizon, pillar, cover, thumb, sampleWet, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove,
     drawPlanetOpaque, drawPlanetSea, drawPlanetAir, starPos: null };
 })();

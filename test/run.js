@@ -11,7 +11,7 @@ if (!only) {
 let group = 'universe';
 const load = () => {
   const ctx = vm.createContext({ Math, btoa, atob, console, performance });
-  for (const f of ['core', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'wild', 'ships', 'fauna', 'town', 'civ', 'traffic']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
+  for (const f of ['core', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'wild', 'ships', 'fauna', 'town', 'civ', 'traffic', 'sights']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
   return ctx.KS;
 };
 const KS = load(), KS2 = load(), { U, D, V } = KS;
@@ -29,6 +29,34 @@ test('поверхность и предметы детерминированы,
     assert.equal(J(U.items(b)), J(KS2.U.items(b)));
     assert(U.surface(b).brushes.length <= U.MAX_BRUSH);
   }
+});
+test('облака по климату: без воздуха и в сухой пустыне их нет, у лавовых миров это пепел', () => {
+  const seen = {}; let none = 0, all = 0;
+  for (let i = 1; i < 1500; i++) for (const b of U.system(i).bodies) {
+    if (b.gas) { assert.equal(U.clouds(b, b, U.surface(b)).cover, 0); continue; }
+    const c = U.clouds(b, b, U.surface(b)); all++; if (!c.cover) none++;
+    assert(c.cover >= 0 && c.cover <= 1 && c.dense >= 0 && c.tint.every(x => x >= 0 && x <= 1.01));
+    if (b.atm < 0.2) assert.equal(c.cover, 0);
+    if (b.temp > 0.88 && b.atm > 0.4) { assert(c.ash > 0.9 && c.cover > 0.6 && c.tint[0] < 0.2); seen.ash = 1; }
+    if (c.fall === 2) { assert(b.temp < 0.3); seen.snow = 1; } if (c.fall === 3) { assert(b.temp > 0.5 && b.water < 0.5); seen.dust = 1; }
+  }
+  assert(seen.ash && seen.snow && seen.dust); assert(none / all > 0.2 && none / all < 0.6); console.log('      планет без облаков: ' + Math.round(none / all * 100) + '%');
+});
+test('диковины есть на каждой мёртвой планете и только на них, повторяются из seed, найденное сохраняется', () => {
+  const flat = { R: 150, height: () => 3 }, all = {};
+  for (let i = 1; i < 900; i++) for (const b of U.system(i).bodies) {
+    const srf = U.surface(b), k = KS.Sights.kinds(b, srf), some = Object.values(k).some(Boolean); assert.equal(some, !b.gas && !b.home && !b.life && !srf.nation); if (!some) continue;
+    const a = new KS.Sights(b, srf, flat), c = new KS2.Sights(b, KS2.U.surface(b), flat); assert.equal(J(a.items.map(q => [q.kind, q.idx, q.dir])), J(c.items.map(q => [q.kind, q.idx, q.dir])));
+    const ids = [...a.items, ...a.whirls, ...a.jets].map(q => q.idx).filter(q => q >= 0); assert.equal(new Set(ids).size, ids.length); assert(Math.max(0, ...ids) < 31);
+    for (const q in k) if (k[q]) all[q] = (all[q] || 0) + 1;
+    const s = D.baseline(b); assert.equal(D.encode(b, s), null); for (const q of ids) s.done |= 1 << q; if (ids.length) assert.equal(D.decode(b, D.encode(b, s), 5).done, s.done); a.rings.forEach(q => assert(a.whole(q, s)));
+  }
+  assert.equal(Object.keys(all).length, 5);
+});
+test('вихрь и фонтан подбрасывают корабль, камень падает раз в срок и оставляет осколок', () => {
+  const flat = { R: 150, height: () => 3 }, find = k => { for (let i = 1; ; i++) for (const b of U.system(i).bodies) if (KS.Sights.kinds(b, U.surface(b))[k]) return b; };
+  for (const k of ['whirl', 'jet']) { const b = find(k), S = new KS.Sights(b, U.surface(b), flat), v = (k === 'whirl' ? S.whirls : S.jets)[0]; let up = 0, first = 0; for (let t = 0; t < 30; t += 0.05) for (const e of S.step(0.05, t, D.baseline(b), { dir: v.dir, h: 4, fwd: V.anyTangent(v.dir) })) { up += e.lift || 0; first += e.first ? 1 : 0; } assert(up > 3 && first >= 1, k); }
+  const b = find('fall'), S = new KS.Sights(b, U.surface(b), flat), d = [0, 1, 0]; let boom = 0; for (let t = 0; t < KS.Sights.SLOT * 4; t += 0.05) for (const e of S.step(0.05, t, D.baseline(b), { dir: d, h: 5, fwd: [1, 0, 0] })) { assert.equal(e.kind, 'boom'); assert(V.dist(S.shard.dir, d) * 150 < 60 && S.shard.on); boom++; } assert.equal(boom, 4);
 });
 test('ключи планет уникальны и тел не больше MAX_BODIES', () => {
   const s = new Set(); let c = 0;

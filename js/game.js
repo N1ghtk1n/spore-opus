@@ -149,7 +149,7 @@
     else if (g.pl.mode === 'fly') {
       const p = stream.planet, L = g.pl; let b = null, bd = 1e9; if (g.beamOn) return;
       for (const it of p.items) if (alive(it)) { const d = V.dist(it.dir, L.dir) * (it.kind === 'grain' ? 0.4 : 1); if (d * p.R > 3.5 && d < bd) { bd = d; b = it; } }
-      if (!b) return toast('Здесь больше нечего собирать'); L.goal = { dir: b.dir, it: b }; toast(b.kind === 'crystal' ? `Летим к кристаллу: ${U.CRYSTALS[p.e.body.crystal].name}` : b.kind === 'pod' ? 'Летим к стручку' : 'Летим к первозерну');
+      if (!b) return toast('Здесь больше нечего собирать'); L.goal = { dir: b.dir, it: b }; toast(b.kind === 'crystal' ? `Летим к кристаллу: ${U.CRYSTALS[p.e.body.crystal].name}` : ({ pod: 'Летим к стручку', spire: 'Летим к поющей друзе', ember: 'Летим к раскалённому слитку', shard: 'Летим к упавшему камню' })[b.kind] || 'Летим к первозерну');
     }
   }
   // T: к ближайшему поселению. Если ты уже над ним — к следующему
@@ -269,8 +269,21 @@
     g.cargo[c] += n; s.postT = k >= D.STORE_CAP ? g.t - (k - n) * D.YIELD / Math.max(1, s.life) : s.postT + n * D.YIELD / Math.max(1, s.life);
     toast(`+${n} ${U.CRYSTALS[c].name}`, 'good'); KS.A.blip([523, 659]); save();
   }
+  // Кристаллы от диковин. false — трюм полон
+  function gift(n) { const b = cur().body, k = Math.min(n, holdCap() - g.cargo[b.crystal]); if (k <= 0) return 0; g.cargo[b.crystal] += k; return k; }
+  const plus = k => `+${k} ${U.CRYSTALS[cur().body.crystal].name}`;
+  function collectSight(it) {
+    const s = cur().live, S = stream.planet.sights, c = cur().body.crystal, full = g.cargo[c] >= holdCap(); g.pl.beam = 0; g.pl.target = null;
+    const last = it.kind !== 'spire' || S.whole(it.ring, { done: s.done | 1 << it.idx }); if (full && last) { g.pl.full = true; return toast('Трюм полон. Потрать кристаллы на рост корабля (U)'); }
+    if (it.kind === 'shard') { it.on = false; toast(plus(gift(1)) + ' из упавшего камня', 'good'); KS.A.blip([392, 587, 784]); return save(); }
+    s.done |= 1 << it.idx; it.flash = 1;
+    if (it.kind === 'ember') { toast(plus(gift(2)) + ': корка лопнула', 'good'); KS.A.boom(0.35); KS.A.blip([523, 784]); }
+    else if (last) { toast(plus(gift(5)) + ': все друзы поют вместе', 'gold'); KS.A.blip(KS.Sights.TUNE, 0.9); it.ring.sing = -2; }
+    else { const n = it.ring.list.filter(q => !alive(q)).length; toast(`Друза запела: ${n} из ${it.ring.list.length}`); KS.A.blip([KS.Sights.TUNE[it.note]], 1.1); }
+    save();
+  }
   function collect(it) {
-    const e = cur(), s = e.live, b = e.body;
+    const e = cur(), s = e.live, b = e.body; if (it.ring || it.kind === 'ember' || it.kind === 'shard') return collectSight(it);
     if (it.kind === 'crystal') {
       if (g.cargo[b.crystal] >= holdCap()) { g.pl.beam = 0; g.pl.full = true; return toast('Трюм полон. Потрать кристаллы на рост корабля (U)'); }
       g.cargo[b.crystal]++; s.taken |= 1 << it.idx; s.takenT = g.t; KS.A.blip([523 + b.crystal * 60, 784]);
@@ -284,7 +297,7 @@
     g.pl.beam = 0; g.pl.target = null; save();
   }
   const alive = it => {
-    const s = cur().live;
+    const s = cur().live; if (it.kind === 'spire' || it.kind === 'ember' || it.kind === 'shard') return KS.Sights.alive(it, s);
     return it.kind === 'crystal' ? !(s.taken >> it.idx & 1) : it.kind === 'pod' ? s.life > 0 && it.idx < s.life * 2 && !(s.pods >> it.idx & 1) : !s.grain && !(g.grains >> it.idx & 1);
   };
   function buy(kind) {
@@ -585,6 +598,14 @@
     if (p.fauna) { const E = cam ? cam.eye : L.dir; p.fauna.watch(cam && V.len(E) - p.R > 165 ? null : V.norm(E)); p.fauna.update(dt, g.t, L.mode === 'land' || wetCam ? null : { dir: me, foot: !!foot, run: foot && foot.run > 0.4, alt: foot ? 0 : L.h, flash: L.flashNow }); L.flashNow = false; if (g.level !== 'planet') return; }
     if (p.civ) { const ed2 = V.norm(eye); p.civ.update(dt, g.t, L.sun, ed2, V.len(eye) - gnd(p, ed2)); }
 
+    // диковины мёртвых планет
+    if (p.sights && p.map) for (const ev of p.sights.step(dt, g.t, p.e.live, L.mode === 'fly' && !g.out || foot ? { dir: me, h: foot ? 99 : L.h, fwd: cam ? cam.fwd : L.cf } : null)) {
+      if (ev.kind === 'boom') { KS.A.boom(0.5); continue; }
+      L.goal = null; L.hT = Math.min(L.hT + ev.lift, Rp * 0.5); if (ev.spin) { L.roll = Math.sin(g.t * 7) * 0.8; L.vel = V.mad(L.vel, V.tangent(V.sub(ev.at.dir, L.dir), L.dir), ev.spin * 20); L.cf = V.tangent(turn(L.cf, V.cross(L.cf, L.dir), dt * 0.8), L.dir); }
+      if (!ev.first) continue; const v = ev.at, s1 = p.e.live, k = s1.done >> v.idx & 1 ? 0 : gift(1); if (k) { s1.done |= 1 << v.idx; save(); }
+      const what = ev.kind === 'jet' ? 'Фонтан подбросил корабль' : 'Вихрь закрутил корабль'; toast(k ? `${what}: ${plus(k)}` : what, k ? 'good' : undefined); KS.A.blip(ev.kind === 'jet' ? [196, 294, 440, 587] : [220, 247, 196, 262], 0.4);
+    }
+
     // луч корабля
     let best = null, on = false;
     if (L.mode === 'fly') {
@@ -614,6 +635,7 @@
       const ctx = { uHeight: gfx.height.tex, uNormal: gfx.normal.tex, uR: Rp, uAmp: R.AMP, uTime: g.t, uSun: L.sun, uSky: c.uSky, uAtm: s.atm, uSea: c.uSea, uSeaH: sea, uWet: c.uWet, uLife: s.lifeV, uTemp: s.temp };
       const col = U.CRYSTALS[b.crystal].col, srf = gfx.srf, pr = p.props;
       for (const it of p.items) {
+        if (it.kind === 'spire' || it.kind === 'ember' || it.kind === 'shard') { drawSight(p, it, pr, col, kd, dt); continue; }
         const mine = it === L.target && L.beam > 0, k = mine ? ease(clamp(L.beam, 0, 1)) : 0, lift = k * Math.max(0, L.alt - gnd(p, L.dir) - 0.6), dir = mine ? V.norm(V.lerp(it.dir, L.dir, k)) : it.dir, sz = alive(it) ? it.scale * (1 - 0.6 * k) * kd : 0;
         if (it.kind === 'crystal') pr.crystal.set(it.idx, dir, lift, col, 1, sz * 0.45, it.rot, lift ? 3 : 0); else if (it.kind === 'pod') pr.pod.set(it.idx, dir, lift, srf.flower, 1, sz * 0.4, it.rot, 0); else pr.grain.set(0, dir, lift, [1, 1, 1], 1, sz * 0.9, 0, 0.3);
       }
@@ -637,10 +659,47 @@
       foam.draw(cam, dt, p.sea_, g.t, 0.3 + 0.7 * smooth(-0.15, 0.3, V.dot(sd, L.sun))); const night = 1 - smooth(-0.2, 0.08, V.dot(sd, L.sun));
       if (s.life > 0 && night > 0.02 && V.len(eye) - gnd(p, V.norm(eye)) < 20) R.motes(cam, 1, gfx.srf.flower, night * 1.3 * (1 - smooth(9, 20, V.len(eye) - gnd(p, V.norm(eye)))), 0.055, 30, { uTime: g.t % 3000, uR: Rp, uAmp: R.AMP, uSeaR: p.sea_, uHeight: gfx.height.tex }); // светляки
     }
-    if (p.vents && gfx.ready && kd > 0.15 && s.temp > U.HOT) for (const v of p.vents) { const q = V.mul(v.dir, p.ground(v.dir) + 0.05), d = V.dist(q, eye), lim = v.kind === 'volcano' ? 480 : 190; if (V.dot(v.dir, eye) < p.R * 0.8 || d > lim || v.kind === 'geyser' && p.sea_ && V.len(q) < p.sea_) continue; R.erupt(cam, v, q, g.t, 1 - smooth(lim * 0.7, lim, d)); }
+    if (p.vents && gfx.ready && kd > 0.15 && s.temp > U.HOT) for (const v of p.vents) {
+      const q = V.mul(v.dir, p.ground(v.dir) + 0.05), d = V.dist(q, eye), volcano = v.kind === 'volcano';
+      if (volcano) { const el = V.len(eye); if (Math.acos(clamp(V.dot(v.dir, eye) / el, -1, 1)) > Math.acos(clamp(p.R * 0.97 / el, -1, 1)) + Math.acos(p.R / (p.R + v.tall * 1.15))) continue; if (d < 90) { const w = U.ventPower(v, g.t); if (w > 0.5 && !v.loud) KS.A.boom(1 - d / 90); v.loud = w > 0.5; } } // столб пепла видно из-за горизонта, пока не скрылась его вершина
+      else if (V.dot(v.dir, eye) < p.R * 0.8 || d > 190 || p.sea_ && V.len(q) < p.sea_) continue;
+      R.erupt(cam, v, q, g.t, (volcano ? 1 : 1 - smooth(133, 190, d)) * smooth(0.15, 0.4, kd), { sun: L.sun, sky: c.uSky, atm: s.atm });
+    }
+    if (p.sights && gfx.ready && kd > 0.15) drawSky(p, eye, c, s, kd);
+    if (kd > 0.5 && !b.gas && !under) fallout(p, c, eye, dt, sd);
     g.nearSite = !b.gas && V.dist(gfx.srf.siteDir, me) * Rp < (foot ? 3 : 9);
     const cd = canDive(); if (cd !== g.canDive) { g.canDive = cd; UI.level(); }
     if (g.out && L.mode === 'fly' && rc > 3) leavePlanet();
+  }
+
+  // Друзы, слитки и осколки: сами предметы и их свет
+  function drawSight(p, it, pr, col, kd, dt) {
+    const L = g.pl, on = alive(it), k = it === L.target && L.beam > 0 ? clamp(L.beam, 0, 1) : 0, pos = V.mul(it.dir, gnd(p, it.dir)), far = V.dist(pos, cam.eye), seen = V.dot(it.dir, cam.eye) > p.R * 0.93 && far < 260; it.flash = Math.max(0, (it.flash || 0) - dt * 0.9);
+    if (it.kind === 'spire') {
+      it.lit = lerp(it.lit, on ? k * 0.6 : 1, 1 - Math.exp(-dt * 4)); const tint = V.lerp(V.lerp(col, [0.7, 0.72, 0.8], 0.72), col, it.lit); pr.spire.set(it.slot, it.dir, 0, tint, 0.05 + it.lit * 0.6 + it.flash * 0.7, it.scale * 0.6 * kd, it.rot, 0);
+      if (seen && it.lit > 0.05) R.glow(cam, V.mad(pos, it.dir, it.scale), 2.2 + it.flash * 5, V.mul(col, (0.35 * it.lit + it.flash * 0.9) * kd), 0, true);
+      if (it.note || !p.sights.whole(it.ring, p.e.live)) return; const q = it.ring, d = V.dist(V.mul(q.c, gnd(p, q.c)), cam.eye); // кольцо зажжено: столб света и мелодия по кругу
+      R.pillar(cam, V.mul(q.c, gnd(p, q.c) - 0.3), q.c, 60, 1.5, V.mul(col, 0.7 * kd)); q.sing += dt; const n = Math.floor(q.sing / 0.42); if (n !== q.n) { q.n = n; if (n > 16) q.sing = -1; else if (n >= 0 && n < 5) { q.list[n].flash = 1; if (d < 34) KS.A.blip([KS.Sights.TUNE[n]], 0.9); } } return;
+    }
+    const hot = it.kind === 'ember'; pr.ember.set(it.slot, it.dir, 0, hot ? [1, 1, 1] : V.lerp([1, 1, 1], col, 0.6), 1 + k, on ? it.scale * (hot ? 1.15 : 0.6) * kd * (1 + 0.12 * k * Math.sin(g.t * 40)) : 0, it.rot, 0);
+    if (seen && (on || it.flash > 0)) R.glow(cam, V.mad(pos, it.dir, 0.6), (hot ? 3 : 2.4) + it.flash * 7, V.mul(hot ? [1, 0.36, 0.08] : [1, 0.75, 0.4], ((on ? 0.4 + 0.1 * Math.sin(g.t * 3 + it.rot) + k : 0) + it.flash * 1.4) * kd), 0, true);
+  }
+  // Вихри, ледяные фонтаны и падающие камни
+  function drawSky(p, eye, c, s, kd) {
+    const S = p.sights, sun = g.pl.sun, base = { sun, sky: c.uSky, atm: s.atm, hot: 0 }, sand = V.lerp(p.e.lo.srf.sand, [1, 1, 1], 0.12), a = smooth(0.15, 0.5, kd);
+    for (const [list, tint, lim] of [[S.whirls, sand, 200], [S.jets, [0.75, 0.9, 1], 190]]) for (const v of list) { if (!(v.on > 0.02) || V.dot(v.dir, eye) < p.R * 0.86) continue; const q = V.mul(v.dir, gnd(p, v.dir)), d = V.dist(q, eye); if (d < lim) R.erupt(cam, v, q, g.t, v.on * a * (1 - smooth(lim * 0.7, lim, d)), { ...base, tint }); }
+    const m = S.sky; if (!m || m.boom > 6) return; const at = V.mul(m.to, gnd(p, m.to) + 0.3);
+    if (m.k < 1) { const h = V.mad(at, m.from, 120 * (1 - m.k)); for (let i = 15; i >= 0; i--) { const u = i / 16; R.glow(cam, V.mad(h, m.from, u * u * 26), (1.5 - u * 1.1) * (i ? 1 : 1.6), V.mul(V.lerp([1.6, 1.3, 0.9], [0.9, 0.25, 0.05], u), (1 - u) * a), i ? 0 : 1, true); } return; }
+    const f = Math.max(0, 1 - m.boom / 0.9); if (f > 0) R.glow(cam, V.mad(at, m.to, 1), 6 + (1 - f) * 16, V.mul([1.5, 1.1, 0.7], f * f * a), 1, true);
+    R.erupt(cam, { kind: 'geyser', dir: m.to, seed: m.seed, tall: 17, period: 10, phase: ((5.75 + m.boom - g.t) % 10 + 10) % 10 }, at, g.t, a * (1 - smooth(4, 6, m.boom)), { ...base, tint: V.mul(sand, 0.8) });
+  }
+
+  // Осадки вокруг камеры: пепел с искрами, снег или пыль. Под облаками гуще, выше них пропадают
+  function fallout(p, c, eye, dt, up) {
+    const f = c.fall; if (!f) return; const h = V.len(eye) / p.R, k = 1 - smooth(1.1, 1.14, h), day = smooth(-0.18, 0.25, V.dot(up, g.pl.sun)); if (k <= 0) return;
+    const wind = V.anyTangent(up), box = f === 3 ? 34 : 26, mv = V.mad(V.mul(up, [0, -0.7, -1.1, -0.15][f]), wind, [0, 0.8, 0.9, 6][f]); g.fall = V.mad(g.fall || [0, 0, 0], mv, dt / box).map(x => x % 1);
+    const ctx = { uTime: g.t % 3000, uFall: g.fall, uSolid: 1 }, tone = V.mul([null, [0.3, 0.27, 0.26], [0.95, 0.97, 1], V.lerp(p.e.lo.srf.sand, [1, 1, 1], 0.25)][f], 0.25 + 0.75 * day);
+    R.motes(cam, 2, tone, k * [0, 0.85, 0.8, 0.4][f], [0, 0.06, 0.042, 0.05][f], box, ctx, 'alpha'); if (f === 1) R.motes(cam, 2, [1.6, 0.5, 0.1], k * 0.55 * (0.6 + 0.4 * Math.sin(g.t * 3)), 0.03, 40, { ...ctx, uFall: V.mul(g.fall, -1), uSolid: 0 });
   }
 
   // --- колесо: в галактике и системе — масштаб через все уровни, до самой планеты; над планетой — высота, пешком — камера

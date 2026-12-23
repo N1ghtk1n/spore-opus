@@ -155,6 +155,18 @@
   function tuft() { const b = new Builder(); for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.4, l = 0.7 + (i % 3) * 0.22, x = Math.cos(a), z = Math.sin(a), w = 0.045, q = [[x * 0.05 - z * w, 0, z * 0.05 + x * w], [x * 0.05 + z * w, 0, z * 0.05 - x * w], [x * 0.16 + z * w * 0.6, l * 0.6, z * 0.16 - x * w * 0.6], [x * 0.16 - z * w * 0.6, l * 0.6, z * 0.16 + x * w * 0.6], [x * 0.4, l, z * 0.4]]; for (const k of [0, 1, 2, 0, 2, 3, 3, 2, 4]) { const t = q[k][1] / l; b.p.push(...q[k]); b.n.push(x * 0.5, 0.8, z * 0.5); b.c.push(0.62 + t * 0.55, 0.62 + t * 0.55, 0.62 + t * 0.55, t > 0.55 ? 1 : 0); } } return b; }
   function stone(seed) { const b = new Builder(), r = new Rng(seed), pr = [[0, -0.3], [0.5, -0.2], [0.62, 0.12], [0.42, 0.42], [0, 0.52]]; b.lathe(pr.map(p => [p[0] * r.range(0.8, 1.2), p[1]]), { scale: [r.range(0.8, 1.3), 1, r.range(0.7, 1.1)], col: [1, 1, 1], seg: 7, flat: true }); return b; }
   function boulder(seed, srf) { const b = new Builder(), r = new Rng(hash(seed, 44)); for (let i = 0; i < 3; i++) b.lathe([[0, -0.6], [0.7, -0.4], [0.95, 0.2], [0.6, 0.85], [0, 1.1]].map(p => [p[0] * r.range(0.75, 1.2), p[1] * r.range(0.8, 1.2)]), { at: [i * r.range(-0.6, 0.6), 0, i * r.range(-0.6, 0.6)], dir: [r.range(-0.4, 0.4), 1, r.range(-0.4, 0.4)], scale: V.mul([1, 1, 1], i ? 0.6 : 1), col: V.lerp(srf.rockB, srf.rockA, r.range(0.2, 0.8)), seg: 7, flat: true }); return b; }
+  // Поющая друза: высокие тонкие призмы на каменной пятке
+  function spire() {
+    const b = new Builder(), w = [1, 1, 1], st = [0.16, 0.15, 0.17]; b.lathe([[0.62, -0.5], [0.55, 0.05], [0.3, 0.2], [0, 0.24]], { col: st, seg: 7, flat: true });
+    for (const [dx, dz, h, r, l] of [[0, 0, 2.6, 0.2, 0.05], [0.2, 0.08, 1.9, 0.14, 0.2], [-0.18, 0.14, 1.6, 0.13, 0.22], [-0.06, -0.2, 2.05, 0.13, 0.16], [0.14, -0.2, 1.1, 0.1, 0.34], [-0.26, -0.1, 0.95, 0.09, 0.42]]) b.lathe([[r * 0.7, -0.2], [r, h * 0.78], [0, h]], { at: [dx, 0, dz], dir: [dx * l * 4, 1, dz * l * 4], col: w, glow: 1, seg: 6, flat: true });
+    return b;
+  }
+  // Слиток: раскалённое ядро в чёрных обломках корки
+  function ember() {
+    const b = new Builder(), r = new Rng(77); b.ball(0.62, { at: [0, 0.35, 0], col: [1, 0.3, 0.05], glow: 0.9, seg: 9 });
+    for (let i = 0; i < 13; i++) { const y = 1 - 2 * (i + 0.5) / 13, a = i * 2.4, k = Math.sqrt(1 - y * y), d = [Math.cos(a) * k, y, Math.sin(a) * k], s = r.range(0.26, 0.36); b.lathe([[s, 0], [s * 0.92, 0.14], [0, 0.24]], { at: [d[0] * 0.55, 0.35 + d[1] * 0.55, d[2] * 0.55], dir: d, col: V.mul([0.09, 0.075, 0.075], r.range(0.7, 1.3)), seg: 5, flat: true }); }
+    return b;
+  }
   KS.Builder = Builder;
-  KS.Mesh = { beam, crystal, pod, grain, post, plant, shade, tuft, stone, boulder };
+  KS.Mesh = { beam, crystal, pod, grain, post, plant, shade, tuft, stone, boulder, spire, ember };
 })(typeof window !== 'undefined' ? window : globalThis);

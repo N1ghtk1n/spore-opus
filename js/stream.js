@@ -102,7 +102,9 @@
       p.items = U.items(b); p.vents = U.vents(b);
       if (srf.nation) { p.civ = new KS.Civ.Civ(srf.nation, srf, { R: p.R, ground: d => p.ground(d), height: d => p.height(d), trunks: (d, r) => p.trunks(d, r), keep: p.items.map(q => q.dir) }); p.folk = new KS.Folk(p.civ, p); }
       const cr = U.CRYSTALS[b.crystal].col, P = R.Props, Mh = KS.Mesh;
+      p.sights = new KS.Sights(b, srf, { R: p.R, height: d => p.height(d) }); p.items.push(...p.sights.items); const cnt = k => p.sights.items.filter(q => q.kind === k).length;
       p.props = { crystal: new P(Mh.crystal(), Math.max(1, b.deposits)), pod: new P(Mh.pod(), 6), post: new P(Mh.post(cr), 1) };
+      if (cnt('spire')) p.props.spire = new P(Mh.spire(), cnt('spire')); if (cnt('ember') || p.sights.shard) p.props.ember = new P(Mh.ember(), Math.max(1, cnt('ember')));
       if (b.grain >= 0) p.props.grain = new P(Mh.grain(), 1);
       p.grove = new R.Grove(b.seed, srf, p.R, p.civ && (d => p.civ.bare(d))); p.grove.seat(p.map);
       return p;
