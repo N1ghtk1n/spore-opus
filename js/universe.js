@@ -173,6 +173,18 @@
     const r = new Rng(hash(b.seed, 42)), era = r.int(4);
     return { era, size: TOWN_R[era], towns: [5, 4, 4, 4][era], people: r.pick(PEOPLE[0]) + r.pick(PEOPLE[1]), hue: r.next(), body: r.int(5), seed: r.int(1e9) };
   }
+  // Ось z поселения (к соседу) и углы его выездов: 0 — к соседу, дальше по кругу. Нужны и планировке, и тому, что стоит за воротами.
+  // side — с какой стороны железная дорога: у соседних городов оси смотрят друг на друга, поэтому стороны зеркальны
+  const axis = (n, i, dir, link) => { if (link) return V.tangent(V.sub(link, dir), dir); const h = hash(n.seed, 500 + i); return V.tangent(V.norm([hash01(h, 1) - 0.5, hash01(h, 2) - 0.5, hash01(h, 3) - 0.5]), dir); };
+  const gates = (n, i, side) => { const r = new Rng(hash(n.seed, 500 + i)), g = (a, w) => a + r.range(-w, w), P = Math.PI; return n.era === 0 ? [0, g(2.1, 0.25), g(4.2, 0.25)] : n.era === 1 ? [0, g(1.65, 0.15), g(3.3, 0.15), g(4.8, 0.12)] : n.era === 2 ? [0, P, Math.atan2(-side * (n.size + 6), 4.2)] : [0, P, -side * P / 2]; };
+  // Малые поселения за воротами городов: размер и кто где стоит — [вид, номер города, номер выезда], важные вперёд
+  const PLACE = { hunters: 6.5, stones: 6.5, village: 9, abbey: 8.5, mine: 10, farm: 9.5, airport: 23, port: 9 };
+  const AROUND = [
+    [['stones', 0, 1], ['hunters', 1, 1], ['hunters', 2, 2], ['stones', 3, 1], ['hunters', 4, 1]],
+    [['village', 0, 1], ['abbey', 1, 2], ['village', 2, 1], ['village', 1, 1], ['abbey', 3, 2], ['village', 3, 1]],
+    [['mine', 0, 1], ['village', 1, 1], ['village', 2, 1], ['mine', 3, 1]],
+    [['airport', 0, 2], ['airport', 2, 2], ['village', 1, 1], ['farm', 1, 2], ['village', 0, 1], ['farm', 3, 2], ['village', 2, 1], ['village', 3, 1]]
+  ];
 
   // --- поверхность: параметры шума и список «кистей» для GPU
   const BRUSH = { CRATER: 0, VOLCANO: 1, MESA: 2, CANYON: 3, SITE: 4 };
@@ -202,9 +214,15 @@
       const q = new Rng(hash(b.seed, 43)), Rw = worldR(b), T = s.nation.size, flat = 2 * (T + 7) / Rw, bad = s.brushes.filter(x => x.type === BRUSH.VOLCANO || x.type === BRUSH.CRATER && x.rad > 0.12);
       const free = d => Math.abs(d[1]) < 0.8 && V.dist(d, s.siteDir) * Rw > T + 24 && (b.grain < 0 || V.dist(d, s.grainDir) * Rw > T + 20) && s.towns.every(t => V.dist(t.dir, d) * Rw > T * 2 + 20) && bad.every(x => V.dist(x.dir, d) > x.rad + (T + 4) / Rw);
       const near = (c, l) => { for (let i = 0; i < 60; i++) { const d = V.norm(V.mad(c, V.tangent(q.dir(), c), Math.tan((l + i * 0.3) / Rw))); if (free(d)) return d; } return null; }, wild = () => { for (let i = 0; i < 80; i++) { const d = q.dir(); if (free(d)) return d; } return null; };
-      for (let i = 0; i < s.nation.towns; i++) { const pair = i % 2 === 1 && s.towns.length === i, d = i === 0 ? near(s.siteDir, T + 27) : pair ? near(s.towns[i - 1].dir, T * 2 + 24) : wild(); if (d) s.towns.push({ dir: d, link: pair ? i - 1 : -1 }); }
+      for (let i = 0; i < s.nation.towns; i++) { const pair = i % 2 === 1 && s.towns.length === i, d = i === 0 ? near(s.siteDir, T + 27) || wild() : pair ? near(s.towns[i - 1].dir, T * 2 + 24) : wild(); if (d) s.towns.push({ dir: d, link: pair ? i - 1 : -1 }); }
       for (const t of s.towns) { const o = t.link >= 0 ? s.towns[t.link].dir : null; if (o) s.brushes.push({ type: BRUSH.SITE, dir: V.norm(V.add(t.dir, o)), rad: 24 / Rw, str: s.sea + 0.08 }); }
       for (const t of s.towns) s.brushes.push({ type: BRUSH.SITE, dir: t.dir, rad: flat, str: s.sea + 0.08 });
+      const main = s.towns.slice(), gap = (d, l) => V.dist(d, s.siteDir) * Rw > l && (b.grain < 0 || V.dist(d, s.grainDir) * Rw > l) && Math.abs(d[1]) < 0.9;
+      const busy = {}, tries = AROUND[s.nation.era].flatMap(([kind, i, g], n) => kind === 'airport' ? [[i, g], [i + 1, g], [i, 1], [i + 1, 1]].map(([i, g]) => [kind, i, g, n]) : [[kind, i, g, n]]); // аэропорту нужно много места: не вышло у этого города — пробуем у соседнего
+      for (const [kind, i, g, n] of tries) {
+        const t = main[i], Ts = PLACE[kind]; if (!t || busy[n] || busy[i + '/' + g] || s.brushes.length >= MAX_BRUSH - 2) continue; const mate = main.find((o, j) => o.link === i || t.link === j), side = t.link >= 0 ? -1 : 1, Z = axis(s.nation, i, t.dir, mate && mate.dir), X = V.cross(Z, t.dir), a0 = gates(s.nation, i, side)[g], D0 = T + Ts + 13;
+        for (const q of [0, 0.22, -0.22, 0.44, -0.44]) { const D = (D0 + Math.abs(q) * 34) / Rw /* сбоку от ворот — дальше: дороге нужно место на поворот */, d = V.norm(V.mad(V.mad(t.dir, X, Math.sin(a0 + q) * D), Z, Math.cos(a0 + q) * D)); if (!gap(d, Ts + 15) || !s.towns.every(o => o === t || V.dist(o.dir, d) * Rw > (o.T || T) + Ts + 10) || !bad.every(x => V.dist(x.dir, d) > x.rad * 0.8 + Ts / Rw)) continue; busy[n] = busy[i + '/' + g] = 1; s.towns.push({ dir: d, link: -1, kind, T: Ts, of: i, gate: g }); s.brushes.push({ type: BRUSH.SITE, dir: d, rad: 2 * (Ts + 7) / Rw, str: s.sea + 0.08 }); break; }
+      }
     }
     // Две последние кисти выравнивают площадки, чтобы оранжерея и первозерно всегда стояли на суше
     s.brushes.push({ type: BRUSH.SITE, dir: s.siteDir, rad: 0.17, str: s.sea + 0.07 });
@@ -293,5 +311,5 @@
   }
 
   KS.U = { SEED, STARS, CORE, R_GAL, ARMS, TWIST, MAX_BODIES, MAX_BRUSH, BRUSH, CRYSTALS, CLASSES,
-    star, starPos, starClass, system, bodyPos, surface, items, vents, clouds, clime, ventPower, HOT, habit, nation, ERAS, worldR, home, grainStars, kindLabel };
+    star, starPos, starClass, system, bodyPos, surface, items, vents, clouds, clime, ventPower, HOT, habit, nation, axis, gates, PLACE, ERAS, worldR, home, grainStars, kindLabel };
 })(typeof window !== 'undefined' ? window : globalThis);

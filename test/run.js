@@ -11,7 +11,7 @@ if (!only) {
 let group = 'universe';
 const load = () => {
   const ctx = vm.createContext({ Math, btoa, atob, console, performance });
-  for (const f of ['core', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'wild', 'ships', 'fauna', 'town', 'civ', 'traffic', 'sights']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
+  for (const f of ['core', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'wild', 'ships', 'fauna', 'town', 'civ', 'traffic', 'places', 'routes', 'sights']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
   return ctx.KS;
 };
 const KS = load(), KS2 = load(), { U, D, V } = KS;
@@ -236,8 +236,8 @@ group = 'editor';
   const world = (star, body) => { // планета без видеокарты: холмы из шума, города на выровненных площадках
     const b = U.system(star).bodies[body], srf = U.surface(b), R = U.worldR(b), n = srf.nation, flat = d => { let k = 0; for (const q of srf.brushes) if (q.type === 4) k = Math.max(k, 1 - smooth(0.5, 1, V.dist(d, q.dir) / q.rad)); return k; };
     const height = d => { const k = flat(d); return (gn(d[0] * 2.2 + 9, d[1] * 2.2, d[2] * 2.2) * 9 + 2.2) * (1 - k) + 1.3 * k; }, wood = [], r = new KS.Rng(5); for (let i = 0; i < 2600; i++) wood.push({ dir: r.dir(), r: r.range(0.15, 0.9) });
-    const civ = new Civ.Civ(n, srf, { R, height, ground: d => R + height(d), trunks: (d, q) => wood.filter(k => !k.off && V.dist(k.dir, d) * R < q + k.r) }); while (civ.step() || civ.late()); for (const k of wood) k.off = civ.bare(k.dir);
-    const fauna = new F.Fauna({ R, siteDir: srf.siteDir, height, onBite() { }, towns: srf.towns.map(t => t.dir), townR: n.size, town: d => !!civ.town(d, 0.6) }, F.species(b, b.life, null), 1000); civ.fauna = fauna; return { b, srf, R, n, civ, fauna, height, wood };
+    const civ = new Civ.Civ(n, srf, { R, height, sea: () => R, ground: d => R + height(d), trunks: (d, q) => wood.filter(k => !k.off && V.dist(k.dir, d) * R < q + k.r) }); while (civ.step() || civ.late()); for (const k of wood) k.off = civ.bare(k.dir);
+    const fauna = new F.Fauna({ R, siteDir: srf.siteDir, height, onBite() { }, towns: civ.cities.map(t => t.c), townR: n.size, town: d => !!civ.town(d, 0.6) }, F.species(b, b.life, null), 1000); civ.fauna = fauna; return { b, srf, R, n, civ, fauna, height, wood };
   };
   const sunAt = (t0, a0, t) => { const a = a0 + (t - t0) * 0.018; return V.norm([Math.cos(a), 0.28, Math.sin(a)]); };
   group = 'nations';
@@ -247,7 +247,7 @@ group = 'editor';
   });
   test('города не налезают друг на друга, а план восстанавливается из seed', () => {
     const A = world(...WORLDS[1]), B = world(...WORLDS[1]), plan = w => J(w.civ.towns.map(t => [t.b.map(b => [b.k, b.x, b.z]), t.agents.map(a => [a.name, a.role, a.size])])); assert.equal(plan(A), plan(B));
-    let c = 0; for (let i = 1; i < 900; i++) for (const b of U.system(i).bodies) { const n = U.nation(b); if (!n) continue; const s = U.surface(b), R = U.worldR(b); assert(s.towns.length >= 3); c++; for (let p = 0; p < s.towns.length; p++) for (let q = p + 1; q < s.towns.length; q++) assert(V.dist(s.towns[p].dir, s.towns[q].dir) * R > n.size * 2, b.name); } assert(c > 50);
+    let c = 0; for (let i = 1; i < 900; i++) for (const b of U.system(i).bodies) { const n = U.nation(b); if (!n) continue; const s = U.surface(b), R = U.worldR(b); const main = s.towns.filter(t => !t.kind), T = t => t.T || n.size; assert(main.length >= 4, 'мало городов: ' + b.name); assert(main.some(t => t.link >= 0), 'города ничем не связаны: ' + b.name); assert(s.towns.length > main.length, 'нет деревень: ' + b.name); if (n.era === 3) assert.equal(s.towns.filter(t => t.kind === 'airport').length, 2, 'рейсу некуда лететь: ' + b.name); c++; for (let p = 0; p < s.towns.length; p++) for (let q = p + 1; q < s.towns.length; q++) assert(V.dist(s.towns[p].dir, s.towns[q].dir) * R > T(s.towns[p]) + T(s.towns[q]) + 6, b.name); } assert(c > 50);
   });
   test('у каждой эпохи свои дома и машины, все модели целые', () => {
     const own = WORLDS.map(w => { const c = world(...w).civ; return [new Set(c.towns.flatMap(t => t.b.map(b => b.k))), new Set(c.cars.map(q => q.k).concat(c.trains.flatMap(q => q.cars.map(x => x[0]))))]; });
@@ -259,6 +259,41 @@ group = 'editor';
       for (const [k, N] of Object.entries(civ.net)) { assert(N.size >= civ.graph.lanes.length * 0.5, k + ' почти некуда ехать: ' + name + ' ' + N.size + ' из ' + civ.graph.lanes.length); for (const l of N.values()) for (const t of l) { assert(N.has(t.to.id), 'тупик: ' + name + ' ' + k); assert(t.from.e !== t.to.e, 'разворот на месте'); } }
       for (const n of civ.graph.nodes) if (n.in.length) assert(n.out.length, 'въезд без выезда: ' + name);
       civ.boats.forEach((p, i) => civ.boats.slice(i + 1).forEach(q => { const d = V.dist(p.t.at(p.x, p.z), q.t.at(q.x, q.z)) * R; assert(Math.max(d - p.rad - q.rad, Math.abs(p.rad - q.rad) - d) > (Town.WHEELS[p.k].l + Town.WHEELS[q.k].l) / 2, 'лодки столкнутся: ' + name); })); }
+  });
+  // острова среди моря: здесь есть порты и мосты
+  const isles = (star, body) => { const b = U.system(star).bodies[body], srf = U.surface(b), R = U.worldR(b), flat = d => { let k = 0; for (const q of srf.brushes) if (q.type === 4) k = Math.max(k, 1 - smooth(0.5, 1, V.dist(d, q.dir) / q.rad)); return k; }, height = d => { const k = flat(d); return (gn(d[0] * 1.5 + 9, d[1] * 1.5, d[2] * 1.5) * 18 - 4) * (1 - k) + 1.3 * k; }; const civ = new Civ.Civ(srf.nation, srf, { R, height, sea: () => R, ground: d => R + height(d), trunks: () => [] }); while (civ.step() || civ.late()); return { civ, R, height, srf }; };
+  test('каждая дорога куда-то ведёт: к соседу или на площадь, где есть чем заняться', () => {
+    for (const w of [...WORLDS, [2940, 1], [1398, 2], [1232, 0]]) { const { civ, R } = world(...w); let ends = 0;
+      for (const T of civ.towns) { const goal = (x, z) => T.discs.some(q => Math.hypot(q.x - x, q.z - z) < q.r + 1.3) || T.roads.some(q => q.kind !== undefined && q.end === undefined && q.pts.length && false) || T.b.some(b => Math.hypot(b.x - x, b.z - z) < Math.max(b.w, b.d) / 2 + 2.6);
+        for (const q of T.roads) if (q.car) for (const [i, j] of [[0, 1], [q.pts.length - 1, q.pts.length - 2]]) { const [x, z] = q.pts[i], p = T.at(x, z); if (T.roads.some(o => o !== q && o.pts.some((a, k) => { if (!k) return false; const b = o.pts[k - 1], l = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, u = Math.max(0, Math.min(1, ((x - b[0]) * (a[0] - b[0]) + (z - b[1]) * (a[1] - b[1])) / l / l)); return Math.hypot(b[0] + (a[0] - b[0]) * u - x, b[1] + (a[1] - b[1]) * u - z) < o.w / 2 + 0.6; }))) continue; ends++; assert(civ.roads.some(o => o.pts.some(a => V.dist(a, p) * R < 1.6)) || goal(x, z), 'дорога в никуда: ' + w + ' ' + (T.kind || 'город') + ' №' + T.i + ' ' + [x.toFixed(1), z.toFixed(1)]); } }
+      assert(ends > 8, 'нечего проверять'); for (const s of civ.spurs) { const near = (T, d) => V.dist(T.c, d) * R < T.T + 14; assert(near(s.a, s.pts[0]) && near(s.b, s.pts[s.pts.length - 1]), 'дорога не дошла: ' + w); } }
+  });
+  test('рельсы: уклон пологий, полотно над землёй и водой, мосты только где нужны, дороги не пересекают', () => {
+    let far = 0, bridge = 0; for (const [make, w] of [[world, [1221, 0]], [world, [402, 1]], [world, [2940, 1]], [isles, [1221, 0]], [isles, [402, 1]], [isles, [1232, 0]]]) { const { civ, R, height } = make(...w); assert(civ.tracks.length && civ.trains.length, 'нет поездов: ' + w); const base = d => R + Math.max(height(d), 0.32) + 0.035;
+      for (const L of civ.tracks) { for (const _ of civ.grade(L, base, R)); if (L.stops.length > 2) far++; const n = L.pts.length; assert(V.dist(L.pts[0], L.pts[n - 1]) * R < 0.01, 'кольцо разорвано'); for (let i = 0; i < n; i++) { const up = L.Y[i] - base(L.pts[i]); assert(up > -0.06, 'полотно в земле: ' + up); if (!L.bank[i]) bridge++; if (i) assert(Math.abs(L.Y[i] - L.Y[i - 1]) <= 0.14 * (L.cum[i] - L.cum[i - 1]) + 1e-6, 'слишком круто: ' + w); }
+        for (const s of civ.spurs) for (const a of L.pts) for (const b of s.pts) assert(V.dist(a, b) * R > 1.1, 'поезд едет через дорогу: ' + w); for (const T of civ.towns) for (const d of L.pts) if (V.dist(T.c, d) * R < T.half * 1.4) { const [x, z] = T.loc(d); for (const b of T.b) if (!Town.KIND[b.k].flat) assert(Math.max(Math.abs(b.x - x), Math.abs(b.z - z)) > 0.55, 'рельсы сквозь ' + b.k + ': ' + w); } } }
+    assert(far, 'нет ни одной дальней линии'); assert(bridge, 'мосты не проверены');
+  });
+  test('порты и корабли: рейсы идут по воде, у причала останавливаются, друг друга не задевают', () => {
+    const kinds = new Set(); let lines = 0; for (const w of [[1111, 1], [1500, 2], [3214, 1], [1398, 2], [402, 1], [1232, 0], [1221, 0], [2940, 1]]) { const { civ, R, height } = isles(...w), again = isles(...w).civ, sum = c => J(c.lines.map(l => [l.len, l.T, l.n, l.kinds])); assert.equal(sum(civ), sum(again), 'рейсы не повторяются');
+      for (const L of civ.lines.filter(l => l.sea)) { lines++; const stops = L.stops.filter(Boolean); assert(new Set(stops.map(q => q.t.i)).size >= 2, 'плывёт никуда'); for (const q of stops) assert.equal(q.t.kind, 'port'); L.kinds.forEach(k => { kinds.add(k); assert(Town.WHEELS[k].boat, k); });
+        for (let t = 0; t < L.T; t += 2) for (let k = 0; k < L.n; k++) { const q = L.pose(k, t, 1); assert(isFinite(q.d[0]) && height(q.d) < -0.2, 'корабль на суше: ' + w + ' ' + height(q.d).toFixed(2)); for (let j = k + 1; j < L.n; j++) assert(V.dist(q.d, L.pose(j, t, 1).d) * R > 5, 'корабли столкнулись: ' + w); } } }
+    { const { civ, R } = isles(1111, 1), T = civ.towns.find(t => t.kind === 'port'); for (let z = -1.2; z > T.quay + 0.3; z -= 0.2) assert(civ.deck(T.at(0, z)) > R, 'по причалу нельзя пройти: ' + z); }
+    assert(lines >= 4, 'мало рейсов: ' + lines); assert(kinds.size >= 4, 'корабли одинаковые: ' + [...kinds]);
+  });
+  test('небо: самолёты летают между двумя аэропортами, дирижабли — между мачтами, никто не задевает домов и друг друга', () => {
+    for (const w of [[1221, 0], [2940, 1], [3797, 3], [402, 1], [1232, 0], [3619, 1]]) { const { civ, R, height } = world(...w), jet = civ.n.era === 3, L = civ.lines.find(l => l.sky); assert(L, 'пустое небо: ' + w); assert(new Set(L.stops.filter(Boolean).map(q => q.t.i)).size >= 2, 'летит никуда'); assert.equal(L.kinds[0], jet ? 'jet' : 'airship'); const B = civ.towns.flatMap(T => T.b.filter(b => !b.soft && b.up === undefined && b.k !== 'mooring' && b.k !== 'terminal').map(b => ({ d: T.at(b.x, b.z), r: Math.min(b.w, b.d) / 2 + 0.6, h: b.h, k: b.k }))), P = [];
+      for (let t = 0; t < L.T; t++) { const q = L.pose(0, t, 2), g = Math.max(0, height(q.d)); P.push(V.mul(q.d, R + q.h)); assert(q.h > g - 0.35, 'в земле: ' + w + ' ' + (q.h - g)); for (const b of B) if (V.dist(b.d, q.d) * R < b.r) assert(q.h > g + b.h, L.kinds[0] + ' задел ' + b.k + ': ' + w); }
+      for (let k = 1; k < L.n; k++) for (let t = 0; t < P.length; t++) assert(V.dist(P[t], P[Math.floor(t + k * L.T / L.n) % P.length]) > 5, 'столкнулись в воздухе: ' + w); for (const b of civ.balloons) for (let a = 0; a < 48; a++) { const p = V.mul(b.t.at(Math.sin(a * 0.131) * b.rad, Math.cos(a * 0.131) * b.rad), R + b.h); assert(P.every(q => V.dist(p, q) > 3.4), 'шар на пути: ' + w); } }
+  });
+  // две грани разного цвета в одной плоскости мерцают, если не разведены по слоям (слой — длина нормали, см. layers в town.js)
+  test('у моделей нет граней, которые спорят за одно место', () => {
+    const area = p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - a[1] * b[0]; } return s / 2; };
+    const common = (o, Q) => { if (area(Q) < 0) Q = Q.slice().reverse(); for (let i = 0; i < Q.length && o.length; i++) { const a = Q[i], b = Q[(i + 1) % Q.length], side = p => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]), n = []; for (let j = 0; j < o.length; j++) { const p = o[j], q = o[(j + 1) % o.length], u = side(p), v = side(q); if (u >= 0) n.push(p); if (u * v < 0) n.push([p[0] + (q[0] - p[0]) * u / (u - v), p[1] + (q[1] - p[1]) * u / (u - v)]); } o = n; } return o.length > 2 ? Math.abs(area(o)) : 0; };
+    const n = U.nation(U.system(1221).bodies[0]), bad = []; for (const set of ['KIND', 'SPIN', 'WHEELS']) for (const k in Town[set]) { const [[, , P], [, , N], [, , c]] = Town.build(Town[set], k, n).attrs(), planes = new Map();
+      for (let i = 0; i < P.length / 9; i++) { const a = [0, 3, 6].map(j => [...P.subarray(i * 9 + j, i * 9 + j + 3)]), x = V.cross(V.sub(a[1], a[0]), V.sub(a[2], a[0])); if (V.len(x) < 1e-5) continue; const f = V.norm(x), key = f.map(v => Math.round(v * 40)).join(); if (!planes.has(key)) planes.set(key, []); planes.get(key).push({ a, f, d: V.dot(f, a[0]), lay: V.len(N.subarray(i * 9, i * 9 + 3)), c: c.subarray(i * 12, i * 12 + 4) }); }
+      for (const l of planes.values()) { l.sort((p, q) => p.d - q.d); for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length && l[j].d - l[i].d < 0.0015; j++) { const p = l[i], q = l[j]; if (Math.abs(p.lay - q.lay) > 1e-3 || p.c.every((v, t) => Math.abs(v - q.c[t]) < 0.012)) continue; const u = V.norm(V.cross(p.f, Math.abs(p.f[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), w = V.cross(p.f, u), flat = t => t.a.map(v => [V.dot(v, u), V.dot(v, w)]); if (common(flat(p), flat(q)) > 0.004) { bad.push(set + '.' + k); i = l.length; break; } } } }
+    assert.equal(bad.length, 0, 'мерцают: ' + [...new Set(bad)].join(', '));
   });
   test('жители — не люди: пять телосложений, у всех есть руки, тела проходят правила', () => { for (let k = 0; k < C.FOLK.length; k++) for (let i = 0; i < 12; i++) { const g = C.folk(1000 + i * 77, k); assert(!C.problem(g), C.FOLK[k] + ': ' + C.problem(g)); assert(C.skeleton(g).limbs.some(l => l.k === 'arm')); } assert.equal(C.FOLK.length, 5); });
   test('от взгляда игрока жизнь не меняется: откуда ни смотри, всё идёт одинаково', () => {
