@@ -23,7 +23,7 @@
       for (const who of O.CAST[k]) { const g = who.g(), set = []; let sk = null; for (const cell of [0.055, 0.12]) { const it = C.meshSteps(g, cell); let r; for (;;) { r = it.next(); if (r.done) break; yield; } sk = sk || r.value.sk; const d = O.outfit(r.value, g, k, who); set.push(G.mesh(d.attrs, d.idx)); yield; } this.skin.push({ sk, hi: set[0], lo: set[1] }); }
     }
     free() { for (const k in this.b) this.b[k].free(); for (const k in this.l) this.l[k].free(); for (const s of this.skin) { s.hi.free(); s.lo.free(); } for (const [, m] of this.roads) if (m) m.free(); for (const k of ['cast', 'pool', 'glows', 'smoke', 'streak', 'tools']) if (this[k]) this[k].free(); }
-    ground(d) { const p = this.p; return Math.max(p.ground(d), p.sea_ || 0) + 0.035; }
+    ground(d) { const p = this.p; return Math.max(p.ground(d), p.sea_ || 0) + 0.05; }
 
     // --- то, чем пользуются сцены
     hide(p, r) { const e = this.eye, F = this.fwd; return (p[0] - e[0]) * F[0] + (p[1] - e[1]) * F[1] + (p[2] - e[2]) * F[2] < -r; }

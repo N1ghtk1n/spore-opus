@@ -338,17 +338,17 @@ void main(){ vec4 p=vec4(aP,1); vec3 q=vec3(0),n=vec3(0);
   // Если iP короче двух единиц, это направление от центра планеты: высоту земли шейдер находит сам
   const DRAPE = `uniform mat4 uVP; uniform samplerCube uHeight; uniform float uR,uAmp,uSeaR; float land(vec3 d){ return uR*(1.+textureCubeLod(uHeight,d,0.).r*uAmp)+det(d*uR); }
 `;
-  S.town = [COMMON + `attribute vec3 aP,aN; attribute vec4 aC,iP,iF,iU,iT;` + DRAPE + `varying vec3 vN,vC,vUp,vP; varying float vE,vG;
+  S.town = [COMMON + `attribute vec3 aP,aN; attribute vec4 aC,iP,iF,iU,iT;` + DRAPE + `uniform vec3 uCam; varying vec3 vN,vC,vUp,vP; varying float vE,vG;
 void main(){ vec3 u=normalize(iU.xyz),r=normalize(cross(u,iF.xyz)),f=cross(r,u),o=iP.xyz; float s=iP.w; if(dot(o,o)<4.) o*=land(o); mat3 m=mat3(r,u,f);
-  vP=o+m*(aP*s); vN=m*aN; vUp=normalize(o); vC=aC.rgb; vE=0.; vG=0.; float g=aC.a;
+  vP=o+m*(aP*s); vec3 at=vP; if(iF.w>.5){ vec3 d=normalize(o+m*vec3(aP.x*s,0.,aP.z*s)); vP=d*(land(d)+aP.y*s); at=vP+normalize(uCam-vP)*(.02+distance(uCam,vP)*.012); } /* грядки и стоянки лежат по рельефу, а не доской */ vN=m*aN; vUp=normalize(o); vC=aC.rgb; vE=0.; vG=0.; float g=aC.a;
   if(g<-.5) vC*=iT.rgb; else if(g>.3&&g<2.){ float on=g<.9?0.:step(fract(g)*.97+.012,iU.w); vC=mix(vec3(.045,.065,.085),vC,on); vE=on*.62; vG=1.-on; } else if(g>=2.) vE=(g-1.)*.55;
-  if(iT.w>.5) vC*=mix(.55,1.,smoothstep(-.1,.55,aP.y)); gl_Position=uVP*vec4(vP,1); gl_Position.z-=(floor(length(aN)+.5)-1.)*2.4e-6*gl_Position.w; }`, LITFS.replace(/uGloss/g, 'vG').replace(',vG; uniform vec3 uTintBad;', '; varying float vG; uniform vec3 uTintBad;')];
+  if(iT.w>.5) vC*=mix(.55,1.,smoothstep(-.1,.55,aP.y)); gl_Position=uVP*vec4(at,1); gl_Position.z-=(floor(length(aN)+.5)-1.)*2.4e-6*gl_Position.w; }`, LITFS.replace(/uGloss/g, 'vG').replace(',vG; uniform vec3 uTintBad;', '; varying float vG; uniform vec3 uTintBad;')];
 
   // Улицы лежат на рельефе лентами. aC: поперёк -1..1, вдоль, вид покрытия, ширина (минус — между городами: над водой это мост)
   S.road = [COMMON + `attribute vec3 aP; attribute vec4 aC;` + DRAPE + `uniform vec3 uCam; varying vec3 vP; varying vec4 vQ;
-void main(){ float q=length(aP); vec3 d=aP/q; float r=land(d); if(aC.w<0.&&uSeaR>0.) r=max(r,uSeaR+.32); r+=(q-1.)*50.; vQ=vec4(aC.xyz,abs(aC.w)); vP=d*(r+.045+(aC.z>7.5&&aC.z<9.5?.05:0.)); float l=distance(uCam,vP); gl_Position=uVP*vec4(vP+d*l*.0016+normalize(uCam-vP)*(.015+l*.013),1); }`,
+void main(){ float q=length(aP); vec3 d=aP/q; float r=land(d); if(aC.w<0.&&uSeaR>0.) r=max(r,uSeaR+.32); r+=(q-1.)*50.; vQ=vec4(aC.xyz,abs(aC.w)); vP=d*(r+.06+(aC.z>7.5&&aC.z<9.5?.05:0.)); float l=distance(uCam,vP); gl_Position=uVP*vec4(vP+d*l*.0016+normalize(uCam-vP)*(.035+l*.013),1); }`,
   COMMON + VEIL + NZ + `varying vec3 vP; varying vec4 vQ; uniform vec3 uCam,uSun,uSky; uniform float uAtm;
-void main(){ vec3 d=normalize(vP); float l=distance(uCam,vP),near=1.-smoothstep(10.,38.,l),k=vQ.z,a=1.,e=abs(vQ.x); if(k<4.&&fract(k)>.2) e=1.-(1.-e)*max(1.,vQ.w/1.4); vec2 q=vec2(vQ.x*vQ.w*.5,vQ.y); vec4 n1=nz(vP*1.9),n2=nz(vP*9.); vec3 c;
+void main(){ vec3 d=normalize(vP); float l=distance(uCam,vP),near=1.-smoothstep(10.,38.,l),k=vQ.z,a=1.,e=abs(vQ.x),fk=k<5.?fract(k):0.; vec2 q=vec2(vQ.x*vQ.w*.5,vQ.y); if(fk>.36) e=length(q)/(vQ.w*.5); if(fk>.2) e=1.-(1.-e)*max(1.,vQ.w/1.4); /* доля .3 — раструб, .42 — круг: край у них одной ширины при любом размере */ vec4 n1=nz(vP*1.9),n2=nz(vP*9.); vec3 c;
   if(k<.5){ c=mix(vec3(.2,.13,.075),vec3(.29,.2,.12),n1.w*.5+.5)*(1.+n2.w*.22*near); a=1.-smoothstep(.55,1.,e+n1.w*.4); }
   else if(k<2.5){ float z=k<1.5?4.2:6.5; vec2 p=q*z; p.x+=mod(floor(p.y),2.)*.5; vec2 g=abs(fract(p)-.5),id=floor(p); float h=fract(sin(dot(id,vec2(12.9,78.2)))*437.5),m=smoothstep(.5,.38,max(g.x,g.y)); c=(k<1.5?vec3(.24,.215,.19):vec3(.125,.12,.125))*(.75+.5*h*near)*mix(1.,.45+.55*m,near); c*=1.+n1.w*.25; if(k<1.5) a=1.-smoothstep(.86,1.,e+n1.w*.12); }
   else if(k<3.5) c=vec3(.052,.053,.058)*(1.+n1.w*.3+n2.w*.25*near);
@@ -364,7 +364,7 @@ void main(){ vec3 d=normalize(vP); float l=distance(uCam,vP),near=1.-smoothstep(
 
   // Тень дома или жителя: коробка, протянутая от солнца по земле. iP — место и полуширина, iF — вперёд и полудлина, iU.x — высота, iU.y — сила
   S.cast = [COMMON + `attribute vec3 aP; attribute vec4 iP,iF,iU;` + DRAPE + `uniform vec3 uCam,uSun; varying vec2 vQ,vS,vH; varying float vA,vR;
-void main(){ vec3 u=iP.xyz,r=normalize(cross(u,iF.xyz)),f=cross(r,u); vH=vec2(iP.w,iF.w); float sy=dot(uSun,u); vS=-vec2(dot(uSun,r),dot(uSun,f))/max(sy,.34)*iU.x; vR=iU.z; vec2 lo=min(-vH,-vH+vS)-.1,hi=max(vH,vH+vS)+.1; vQ=mix(lo,hi,aP.xz*.5+.5); vec3 d=normalize(u*uR+r*vQ.x+f*vQ.y); vec3 p=d*(land(d)+.03); float l=distance(uCam,p); vA=iU.y*smoothstep(-.02,.2,sy); gl_Position=uVP*vec4(p+d*l*.002+normalize(uCam-p)*(.02+l*.015),1); }`,
+void main(){ vec3 u=iP.xyz,r=normalize(cross(u,iF.xyz)),f=cross(r,u); vH=vec2(iP.w,iF.w); float sy=dot(uSun,u); vS=-vec2(dot(uSun,r),dot(uSun,f))/max(sy,.34)*iU.x; vR=iU.z; vec2 lo=min(-vH,-vH+vS)-.1,hi=max(vH,vH+vS)+.1; vQ=mix(lo,hi,aP.xz*.5+.5); vec3 d=normalize(u*uR+r*vQ.x+f*vQ.y); vec3 p=d*(land(d)+.05); float l=distance(uCam,p); vA=iU.y*smoothstep(-.02,.2,sy); gl_Position=uVP*vec4(p+d*l*.002+normalize(uCam-p)*(.045+l*.015),1); }`,
   `varying vec2 vQ,vS,vH; varying float vA,vR; void main(){ if(vR>.5){ vec2 q=vQ/vH,s=vS/vH; float t=clamp(dot(q,s)/(dot(s,s)+1e-5),0.,1.),k=1.-smoothstep(vR>1.5?.88:.5,1.,length(q-s*t)); if(k<=0.) discard; gl_FragColor=vec4(0.,.012,.03,vA*k*(1.-t*.45)); return; } vec2 s=vS+vec2(1e-4),a=(vQ-vH)/s,b=(vQ+vH)/s,lo=min(a,b),hi=max(a,b); float t0=max(max(lo.x,lo.y),0.),t1=min(min(hi.x,hi.y),1.),w=t1-t0; if(w<=0.) discard; float soft=mix(.03,.3,t0); gl_FragColor=vec4(0.,.012,.03,vA*smoothstep(0.,soft,w)*(1.-t0*.35)); }`];
 
   // Огни: iP — место и размер, iT — цвет и яркость середины. Плоские (iT.w<0) лежат на земле пятном света

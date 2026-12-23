@@ -42,6 +42,7 @@
   // Стаи планеты. env: { R, ground(d), sea() } — высота дна и радиус моря
   // Дальше s.far стаю не видно: к этой границе размер плавно сходит в ноль, поэтому никто не возникает рывком. В небе видно дальше, чем в воде
   const reach = (s, sky) => sky ? clamp(s.size * 200, 42, 190) : s.size > 5 ? 84 : clamp(56 + s.size * 6, 58, 72); // в воде рыба уходит в ноль там, где её уже закрыла муть
+  const TIGHT = [[1, 1], [0.7, 1], [0.5, 1], [0.35, 0.8], [0.22, 0.6], [0.12, 0.4]]; // круги стаи от полного до самого тесного: доля радиуса и доля разброса
   const CLEAR = [0, 0, 0, 0]; // сверху дымку воздуха уже дала поверхность моря
   class Shoals {
     constructor(seed, life, env, sky) {
@@ -51,23 +52,39 @@
     }
     // где центр стаи в момент t: круги вокруг дома и медленное покачивание
     center(o, t) {
-      const s = o.s, r = (3 + 6 * o.h[0]) * (s.size > 5 ? 2.2 : 1), w = s.v / r * (o.h[2] > 0.5 ? 1 : -1), a = o.h[1] * 40 + t * w; if (!o.x) { o.x = V.anyTangent(o.d); o.z = V.cross(o.d, o.x); }
-      return V.add(V.mul(o.x, Math.cos(a) * r + Math.sin(a * 2.3) * r * 0.25), V.mul(o.z, Math.sin(a) * r));
+      const s = o.s, r0 = this.girth(o), f = o.fit, r = f ? r0 * f.k : r0, a = o.h[1] * 40 + (f ? f.ph + t * f.w : t * this.pace(o, r0)); if (!o.x) { o.x = V.anyTangent(o.d); o.z = V.cross(o.d, o.x); }
+      return V.add(V.mul(o.x, Math.cos(a) * r + Math.sin(a * 2.3) * r * 0.25 + (f ? f.x : 0)), V.mul(o.z, Math.sin(a) * r + (f ? f.z : 0)));
+    }
+    girth(o) { return (3 + 6 * o.h[0]) * (o.s.size > 5 ? 2.2 : 1); }
+    pace(o, r) { return o.s.v / Math.max(1, r) * (o.h[2] > 0.5 ? 1 : -1); }
+    // Круг стаи должен целиком лежать в воде: иначе рыбы уходят в берег и выныривают из него с другой стороны.
+    // Ищется самый широкий круг у дома или рядом, где глубины хватает всем; k — доля полного круга, q — насколько стая сбилась. Нет такого — стаи здесь нет
+    room(o, t) {
+      const { env } = this, R = env.R, s = o.s, sea = env.sea(), r0 = this.girth(o), deep = (x, z) => sea - env.ground(V.norm(V.add(V.mul(o.d, R), V.add(V.mul(o.x, x), V.mul(o.z, z))))); if (!o.x) { o.x = V.anyTangent(o.d); o.z = V.cross(o.d, o.x); }
+      const fits = (cx, cz, k, q) => { const m = s.spread * 0.5 * q + s.size * 0.75, a = r0 * k * 1.25 + m, b = r0 * k + m, n = a > 5 ? 16 : 10; for (const l of a > 5 ? [1, 0.66, 0.33] : [1, 0.5]) for (let i = 0; i < n; i++) { const e = (i + l) / n * TAU; if (deep(cx + Math.cos(e) * a * l, cz + Math.sin(e) * b * l) < s.need) return false; } return true; };
+      const best = (cx, cz) => { if (deep(cx, cz) >= s.need) for (const [k, q] of TIGHT) if (fits(cx, cz, k, q)) return { k, q, x: cx, z: cz }; return null; };
+      let f = best(0, 0); if (!f || f.k < 0.3) { const L = []; for (const l of [3.5, 7]) for (let i = 0; i < 8; i++) { const x = Math.cos(i * 0.785 + l) * l, z = Math.sin(i * 0.785 + l) * l; L.push([deep(x, z), x, z]); } L.sort((p, q) => q[0] - p[0]); for (const [d, x, z] of L.slice(0, 3)) { if (d < s.need) break; const g = best(x, z); if (g && (!f || g.k > f.k)) f = g; } }
+      o.map = env.map && env.map(); o.sea = Math.round(sea * 4); if (!f) { o.goal = null; if (!o.fit) o.fit = null; return; }
+      const w = this.pace(o, r0 * f.k), F = o.fit; o.goal = f; if (!F) o.fit = { ...f, w, ph: 0 }; else { F.ph += t * (F.w - w); F.w = w; } // круг сменился — место на нём прежнее
     }
     // разложить видимых рыб по буферам видов; ship — от чего шарахаться, fwd — куда смотрит камера (стаи за спиной не считаются)
     update(t, eye, ship, fwd) {
-      const { env } = this, R = env.R, el = V.len(eye), low = R * 0.97, hor = this.sky ? Math.cos(Math.acos(Math.min(1, low / el)) + Math.acos(low / (R + 22)) + 14 / R) * el : 0, up = R + (this.sky ? 8 : -3), sea = env.sea(); for (const s of this.species) s.count = 0; if (!this.sky && !sea) return 0; let total = 0;
+      const { env } = this, R = env.R, el = V.len(eye), low = R * 0.97, hor = this.sky ? Math.cos(Math.acos(Math.min(1, low / el)) + Math.acos(low / (R + 22)) + 14 / R) * el : 0, up = R + (this.sky ? 8 : -3), sea = env.sea(); for (const s of this.species) s.count = 0; if (!this.sky && !sea) return 0; let total = 0, jobs = 8; const map = env.map && env.map(), lvl = Math.round(sea * 4), ease = 1 - Math.exp(-clamp(Math.abs(t - (this.t || t)), 0, 1) * 0.7); this.t = t;
       for (const o of this.home) {
         const s = o.s, D = o.d; if (D[0] * eye[0] + D[1] * eye[1] + D[2] * eye[2] < hor) continue;
-        const X = D[0] * up - eye[0], Y = D[1] * up - eye[1], Z0 = D[2] * up - eye[2], far = s.far + (s.size > 5 ? 32 : 22); if (X * X + Y * Y + Z0 * Z0 > far * far || fwd && X * fwd[0] + Y * fwd[1] + Z0 * fwd[2] < -26) continue;
-        const c = this.center(o, t), c1 = this.center(o, t + 0.12), mv = V.sub(c1, c), wob = Math.sin(t * 0.13 + o.h[0] * 30) * 0.16;
+        const X = D[0] * up - eye[0], Y = D[1] * up - eye[1], Z0 = D[2] * up - eye[2], far = s.far + (s.size > 5 ? 32 : 22), q2 = X * X + Y * Y + Z0 * Z0; if (q2 > far * far) continue;
+        // круг считается заранее, пока стая далеко или за спиной; если её уже видно — сразу, иначе она возникла бы на глазах
+        if (!this.sky && (o.sea !== lvl || o.map !== map) && (o.goal === undefined && q2 < (far - 12) ** 2 || jobs-- > 0)) this.room(o, t);
+        if (fwd && X * fwd[0] + Y * fwd[1] + Z0 * fwd[2] < -26) continue;
+        if (!this.sky) { const F = o.fit, g = o.goal; if (!F || !g) { if (!g) o.fit = null; continue; } if (F.k !== g.k || F.q !== g.q || F.x !== g.x || F.z !== g.z) for (const n of ['k', 'q', 'x', 'z']) F[n] = Math.abs(F[n] - g[n]) < 1e-3 ? g[n] : lerp(F[n], g[n], ease); }
+        const q = this.sky ? 1 : o.fit.q, c = this.center(o, t), c1 = this.center(o, t + 0.12), mv = V.sub(c1, c), wob = Math.sin(t * 0.13 + o.h[0] * 30) * 0.16;
         for (let k = 0; k < s.n && s.count < s.max; k++) {
-          const h = hv(o.i * 64 + k, s.seed & 0xffff), b = t * (0.35 + h[0] * 0.3) + h[1] * 20, off = [(h[0] - 0.5) * s.spread + Math.sin(b) * 0.22 * s.size, (h[2] - 0.5) * s.spread + Math.cos(b * 0.8) * 0.22 * s.size];
+          const h = hv(o.i * 64 + k, s.seed & 0xffff), b = t * (0.35 + h[0] * 0.3) + h[1] * 20, off = [(h[0] - 0.5) * s.spread * q + Math.sin(b) * 0.22 * s.size, (h[2] - 0.5) * s.spread * q + Math.cos(b * 0.8) * 0.22 * s.size];
           const flat = V.add(V.add(V.mul(o.d, R), c), V.add(V.mul(o.x, off[0]), V.mul(o.z, off[1]))), d = V.norm(flat), gr = env.ground(d); let r, sc = s.size * (this.sky ? 1 : s.size < 5 ? 1.3 : 1) * (0.75 + h[1] * 0.5);
           if (this.sky) { const base = Math.max(gr, sea || 0); if (s.lvl[0] < 3 && gr < (sea || 0) + 0.2) continue; r = base + lerp(s.lvl[0], s.lvl[1], o.h[2]) + (h[1] - 0.5) * s.spread * 0.4 + Math.sin(b * 1.7) * 0.2; }
           else { const dep = sea - gr; if (dep < s.need * 0.7) continue; sc *= smooth(s.need * 0.7, s.need, dep); const lo = gr + 0.22 + sc * 0.2, hi = sea - 0.3 - sc * 0.22; r = clamp(lerp(lo, hi, clamp(s.lvl + wob + (o.h[1] - 0.5) * 0.5, 0.03, 0.97)) + (h[1] - 0.5) * s.spread * 0.55, lo, Math.max(lo, hi)); }
           let p = V.mul(d, r), f = V.tangent(V.add(mv, V.mul(o.x, Math.cos(b) * 0.01)), d);
-          if (ship) { const q = V.sub(p, ship), l = V.len(q), far = s.size > 3 ? 5.5 : 3.4; if (l < far) { const k2 = (1 - l / far); p = V.mad(p, V.mul(q, 1 / (l || 1)), k2 * far * 0.7); f = V.tangent(V.lerp(f, V.mul(q, 1 / (l || 1)), Math.min(1, k2 * 1.6)), d); const pr = V.len(p); if (!this.sky) p = V.mul(p, clamp(pr, gr + 0.2, sea - 0.2) / pr); } }
+          if (ship) { const q = V.sub(p, ship), l = V.len(q), far = s.size > 3 ? 5.5 : 3.4; if (l < far) { let k2 = (1 - l / far); if (!this.sky) for (let i = 0; i < 3 && sea - env.ground(V.norm(V.mad(p, V.mul(q, 1 / (l || 1)), k2 * far * 0.7))) < s.need * 0.7; i++) k2 *= 0.45; /* не в берег */ p = V.mad(p, V.mul(q, 1 / (l || 1)), k2 * far * 0.7); f = V.tangent(V.lerp(f, V.mul(q, 1 / (l || 1)), Math.min(1, k2 * 1.6)), d); const pr = V.len(p); if (!this.sky) p = V.mul(p, clamp(pr, gr + 0.2, sea - 0.2) / pr); } }
           if (this.sky) sc *= 1 - smooth(s.far * 0.68, s.far, V.dist(p, eye)); else if (V.dist(p, eye) > s.far) continue; if (sc < 0.004) continue; // рыбы вдали не мельчают, а тают: это делает шейдер
           const j = s.count++ * 4; s.buf[0][j] = p[0]; s.buf[0][j + 1] = p[1]; s.buf[0][j + 2] = p[2]; s.buf[0][j + 3] = sc; s.buf[1][j] = f[0]; s.buf[1][j + 1] = f[1]; s.buf[1][j + 2] = f[2]; s.buf[1][j + 3] = t % 600 * s.hz * (0.9 + h[2] * 0.2) + h[0] * 6.28; total++;
         }
@@ -113,7 +130,7 @@
     refresh(d, stamp, now, step = 5) {
       if (this.stamp !== stamp) { this.at = this.job = null; this.stamp = stamp; }
       if (!this.job) { if (this.at && V.dist(this.at, d) * this.env.R < step) return; this.job = this.gather(d); this.goal = d; }
-      const end = performance.now() + 1.2; while (!this.job.next().done) if (!now && performance.now() > end) return;
+      const lag = this.at ? V.dist(this.at, d) * this.env.R : 36, end = performance.now() + 1.2 * clamp(lag / 12, 1, 3); /* отстал от корабля — наверстывает */ while (!this.job.next().done) if (!now && performance.now() > end) return;
       this.job = null; this.at = this.goal; for (const k of this.kinds) { [k.buf, k.next] = [k.next, k.buf]; k.n = k.m; }
     }
     *gather(d) {

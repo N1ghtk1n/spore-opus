@@ -16,6 +16,12 @@
       this.quad([a, y, e], [b, y, e], [b, t, e], [a, t, e], col, g).quad([b, y, c], [a, y, c], [a, t, c], [b, t, c], col, g).quad([b, y, e], [b, y, c], [b, t, c], [b, t, e], col, g).quad([a, y, c], [a, y, e], [a, t, e], [a, t, c], col, g);
       return this.quad([a, t, e], [b, t, e], [b, t, c], [a, t, c], top || col, top ? 0 : g);
     }
+    // плита из n × k кусков: её можно гнуть по рельефу
+    slab(x, y, z, w, h, d, col, n, k) {
+      const t = y + h, X = i => x + (i / n - 0.5) * w, Q = j => z + (j / k - 0.5) * d, a = X(0), b = X(n), c = Q(0), e = Q(k);
+      for (let i = 0; i < n; i++) { const p = X(i), q = X(i + 1); this.quad([p, y, e], [q, y, e], [q, t, e], [p, t, e], col).quad([q, y, c], [p, y, c], [p, t, c], [q, t, c], col); for (let j = 0; j < k; j++) this.quad([p, t, Q(j + 1)], [q, t, Q(j + 1)], [q, t, Q(j)], [p, t, Q(j)], col); }
+      for (let j = 0; j < k; j++) { const p = Q(j), q = Q(j + 1); this.quad([b, y, q], [b, y, p], [b, t, p], [b, t, q], col).quad([a, y, p], [a, y, q], [a, t, q], [a, t, p], col); } return this;
+    }
     // двускатная крыша, конёк вдоль X; wall — цвет фронтона
     gable(x, y, z, w, h, d, o, col, g, wall, wg) {
       const a = x - w / 2, b = x + w / 2, c = z - d / 2, e = z + d / 2, t = y + h, k = o * h / (d / 2), A = a - o, D = b + o;
@@ -129,8 +135,8 @@
     pump: { w: 0.4, d: 0.4, h: 0.5, make(b, P) { b.cyl(0, -0.1, 0, 0.07, 0.36, [0.6, 0.05, 0.03], 0, 7); b.ball(0.08, { at: [0, 0.27, 0], col: [0.6, 0.05, 0.03], seg: 7, st: 4 }); } }
   };
   function crops(b, w, d, rows, per, r, leaf, ear, lift) {
-    const y0 = lift || 0; b.box(0, y0 - 0.5, 0, w, 0.53, d, [0.12, 0.065, 0.035]);
-    for (let j = 0; j < rows; j++) { const z = ((j + 0.5) / rows - 0.5) * d; b.box(0, y0 + 0.02, z, w * 0.98, 0.05, d / rows * 0.45, [0.17, 0.095, 0.05]); for (let i = 0; i < per; i++) { const x = ((i + 0.5) / per - 0.5) * w * 0.96 + r.range(-0.03, 0.03), h = r.range(0.16, 0.28), a = r.next() * 3; b.quad([x - Math.cos(a) * 0.05, y0 + 0.05, z - Math.sin(a) * 0.05], [x + Math.cos(a) * 0.05, y0 + 0.05, z + Math.sin(a) * 0.05], [x + Math.cos(a) * 0.08, y0 + h, z + Math.sin(a) * 0.08], [x - Math.cos(a) * 0.08, y0 + h, z - Math.sin(a) * 0.08], leaf); b.tri([x - 0.05, y0 + h * 0.7, z], [x + 0.05, y0 + h * 0.7, z], [x, y0 + h + 0.07, z], ear); } }
+    const y0 = lift || 0, S = Math.ceil(w / 0.42); b.slab(0, y0 - 0.5, 0, w, 0.53, d, [0.12, 0.065, 0.035], S, Math.ceil(d / 0.42));
+    for (let j = 0; j < rows; j++) { const z = ((j + 0.5) / rows - 0.5) * d; b.slab(0, y0 + 0.02, z, w * 0.98, 0.05, d / rows * 0.45, [0.17, 0.095, 0.05], S, 1); for (let i = 0; i < per; i++) { const x = ((i + 0.5) / per - 0.5) * w * 0.96 + r.range(-0.03, 0.03), h = r.range(0.16, 0.28), a = r.next() * 3; b.quad([x - Math.cos(a) * 0.05, y0 + 0.05, z - Math.sin(a) * 0.05], [x + Math.cos(a) * 0.05, y0 + 0.05, z + Math.sin(a) * 0.05], [x + Math.cos(a) * 0.08, y0 + h, z + Math.sin(a) * 0.08], [x - Math.cos(a) * 0.08, y0 + h, z - Math.sin(a) * 0.08], leaf); b.tri([x - 0.05, y0 + h * 0.7, z], [x + 0.05, y0 + h * 0.7, z], [x, y0 + h + 0.07, z], ear); } }
   }
   // вращаются отдельно: лопасти в плоскости XY вокруг начала координат
   const SPIN = {

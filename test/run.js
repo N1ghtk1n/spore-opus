@@ -9,8 +9,9 @@ if (!only) {
   return;
 }
 let group = 'universe';
+const CLOCK = { now: () => performance.now() }; // часы игры: тест может подменить их, чтобы не зависеть от загрузки машины
 const load = () => {
-  const ctx = vm.createContext({ Math, btoa, atob, console, performance });
+  const ctx = vm.createContext({ Math, btoa, atob, console, performance: CLOCK });
   for (const f of ['core', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'wild', 'ships', 'fauna', 'town', 'civ', 'traffic', 'places', 'routes', 'sights', 'relics', 'orders']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
   return ctx.KS;
 };
@@ -180,6 +181,8 @@ test('море: рыбы держатся между дном и поверхн�
     }
     assert(n > 1000 && worst * 900 < 1.5, `${sky ? 'небо' : 'море'}: рывок ${(worst * 900).toFixed(2)} пикселя, особей ${n}`);
   }
+  // в заливах и озёрах стая плавает там, где ей хватает глубины, и не уходит в берег
+  { const pond = { R: 150, sea: () => 150, ground: d => 148.5 - K0.gn(d[0] * 9 + 3, d[1] * 9, d[2] * 9) * 14 }, f = new K0.O.Shoals(777, 3, pond, false); let n = 0, shy = 0; for (let i = 0; i < 260; i++) { f.update(50 + i / 4, [0, 151, 0]); if (i > 40) for (const s of f.species) for (let k = 0; k < s.count; k++) { const p = [...s.buf[0].subarray(k * 4, k * 4 + 3)], dep = 150 - pond.ground(K0.V.norm(p)); n++; assert(dep > s.need * 0.7, s.name + ' ушёл в берег'); if (dep < s.need) shy++; } } assert(n > 10000 && shy < n * 0.001, `рыб ${n}, на мелководье ${shy}`); }
   const a = at(KS); assert(a[0] > 100, 'рыб ' + a[0]); assert.deepEqual(a, at(KS2)); assert.equal(new KS.O.Shoals(12345, 0, env, false).species.length, 0);
 });
 test('море: кораллы гаснут только там, где их уже закрыла муть, и не мельтешат на границе', () => {
@@ -193,7 +196,8 @@ test('море: кораллы гаснут только там, где их у�
   // с воздуха: сначала разметка, где кораллы видны, потом они сами, и ровно те же
   got.length = 0; const above = mark => reef.draw({ eye: [0, 165, 0], fwd: [0, -1, 0] }, { uSeaR: 150 }, [0, 1, 0], true, mark); above(true); above(false); const cnt = n => got.filter(q => q[0] === n).reduce((a, q) => a + q[2], 0); assert(cnt('coraltop') > 100, 'с воздуха рифа не видно'); assert.equal(cnt('coralmark'), cnt('coraltop')); assert.equal(cnt('coraltop') + cnt('coralmark'), cnt('coraltop') * 2);
   // размер коралла не зависит от того, откуда на него смотрят, а список сменяется незаметно: всё новое ещё за границей видимости
-  { const size = new Map(); let worst = 0, before = null; for (let i = 0; i < 400; i++) { const w = i * 0.5 / 160, eye = [Math.sin(w) * 160, Math.cos(w) * 160, 0], dir = [Math.sin(w), Math.cos(w), 0], now = new Map(); got.length = 0; reef.draw({ eye, fwd: [Math.cos(w) * 0.8, -Math.sin(w) * 0.8 - 0.1, 0] }, { uSeaR: 150 }, dir, true, true); for (const [, , n, d] of got) for (let j = 0; j < n; j++) { const id = [0, 1, 2].map(q => d[0][j * 4 + q].toFixed(2)).join(), s = d[0][j * 4 + 3]; if (size.has(id)) assert(size.get(id) === s, 'коралл растёт на глазах'); size.set(id, s); now.set(id, [d[2][j * 4 + 3], d[0][j * 4] * dir[0] + d[0][j * 4 + 1] * dir[1]]); } if (before) for (const [id, [a]] of now) if (!before.has(id) && !size.seen?.has(id)) worst = Math.max(worst, a); size.seen = size.seen || new Set(); for (const id of now.keys()) size.seen.add(id); before = now; } assert(worst < 0.35, 'коралл выскакивает: ' + worst.toFixed(2)); }
+  // часы здесь условные: список собирается порциями по времени, и на занятой машине порции выходили бы меньше
+  { const clock = CLOCK.now; let tick = 0; CLOCK.now = () => tick += 0.3; const size = new Map(); let worst = 0, before = null; for (let i = 0; i < 400; i++) { const w = i * 0.5 / 160, eye = [Math.sin(w) * 160, Math.cos(w) * 160, 0], dir = [Math.sin(w), Math.cos(w), 0], now = new Map(); got.length = 0; reef.draw({ eye, fwd: [Math.cos(w) * 0.8, -Math.sin(w) * 0.8 - 0.1, 0] }, { uSeaR: 150 }, dir, true, true); for (const [, , n, d] of got) for (let j = 0; j < n; j++) { const id = [0, 1, 2].map(q => d[0][j * 4 + q].toFixed(2)).join(), s = d[0][j * 4 + 3]; if (size.has(id)) assert(size.get(id) === s, 'коралл растёт на глазах'); size.set(id, s); now.set(id, [d[2][j * 4 + 3], d[0][j * 4] * dir[0] + d[0][j * 4 + 1] * dir[1]]); } if (before) for (const [id, [a]] of now) if (!before.has(id) && !size.seen?.has(id)) worst = Math.max(worst, a); size.seen = size.seen || new Set(); for (const id of now.keys()) size.seen.add(id); before = now; } CLOCK.now = clock; assert(worst < 0.35, 'коралл выскакивает: ' + worst.toFixed(2)); }
   delete KS.R;
   for (const c of KS.O.CORAL) { const size = lod => { const b = new KS.Builder(lod); c.make(b, new KS.Rng(5)); assert(b.p.length && ![...b.p, ...b.n].some(x => !isFinite(x)), c.name); return b.p.length; }; assert(size(0.42) <= size(1), c.name); }
 });

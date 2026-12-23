@@ -2,16 +2,18 @@
 (function () {
   'use strict';
   const KS = window.KS, { V, M3, G, R, C, Civ, clamp, lerp, smooth, hash, hash01, Rng } = KS, T0 = KS.Town, UM = 0.3, TAU = 6.28318531;
-  const ROUND = new Set(['tree', 'slag', 'hay', 'silo', 'tipi', 'hut', 'water', 'pots', 'well', 'coal', 'totem', 'menhir', 'statue', 'fountain', 'light', 'turret', 'round', 'gazebo']); // тень у круглого круглая
+  const ROUND = new Set(['tree', 'cairn', 'slag', 'hay', 'silo', 'tipi', 'hut', 'water', 'pots', 'well', 'coal', 'totem', 'menhir', 'statue', 'fountain', 'light', 'turret', 'round', 'gazebo']); // тень у круглого круглая
+  const LAY = new Set(['garden', 'field', 'carpark']); // не стоят, а лежат: каждая вершина ставится на землю под собой
   const MAX = 900, NEAR = 64, CROWD = 44, fade = (d, lim) => 1 - smooth(lim * 0.75, lim, d); // копий одной модели; дальность, с которой видно жителей; сколько их рисуется сразу
   const INST = [['iP', 4, MAX], ['iF', 4, MAX], ['iU', 4, MAX], ['iT', 4, MAX]];
 
   // Списки копий: один на модель, заполняется заново каждый кадр
   class Batch {
     constructor(builder) { this.m = G.mesh(builder.attrs(), null, { inst: INST }); this.a = [0, 1, 2, 3].map(() => new Float32Array(64 * 4)); this.n = 0; }
-    add(p, s, f, u, light, t, own) {
+    add(p, s, f, u, light, t, own, lay) { // lay — модель ложится по рельефу
+     
       if (this.n >= MAX) return; const k = this.n++ * 4; if (k >= this.a[0].length) this.a = this.a.map(x => { const y = new Float32Array(x.length * 2); y.set(x); return y; }); const [P, F, U, T] = this.a;
-      P[k] = p[0]; P[k + 1] = p[1]; P[k + 2] = p[2]; P[k + 3] = s; F[k] = f[0]; F[k + 1] = f[1]; F[k + 2] = f[2]; U[k] = u[0]; U[k + 1] = u[1]; U[k + 2] = u[2]; U[k + 3] = light; T[k] = t[0]; T[k + 1] = t[1]; T[k + 2] = t[2]; T[k + 3] = own ? 1 : 0;
+      P[k] = p[0]; P[k + 1] = p[1]; P[k + 2] = p[2]; P[k + 3] = s; F[k] = f[0]; F[k + 1] = f[1]; F[k + 2] = f[2]; F[k + 3] = lay ? 1 : 0; U[k] = u[0]; U[k + 1] = u[1]; U[k + 2] = u[2]; U[k + 3] = light; T[k] = t[0]; T[k + 1] = t[1]; T[k + 2] = t[2]; T[k + 3] = own ? 1 : 0;
     }
     draw(vals) { if (this.n) R.add('town', this.m, vals, 'off', 'tw', this.n, this.a.map(x => x.subarray(0, this.n * 4))); this.n = 0; }
     free() { this.m.free(); }
@@ -39,7 +41,7 @@
     const globe = (pts, w, kind, off) => { const L = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + V.dist(pts[i], pts[i - 1]) * R0); strip((i, u) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], d = pts[i], s = V.cross(d, V.tangent(V.sub(b, a), d)); return V.norm(V.mad(d, s, (u + (off || 0)) / R0)); }, L, w, kind, true); };
     if (!t) { for (const q of civ.roads || []) globe(q.pts, q.w, q.kind); if (e === 3) for (const q of civ.roads || []) for (let i = 0; i + 1 < q.pts.length; i += 2) globe([q.pts[i], V.norm(V.lerp(q.pts[i], q.pts[i + 1], 0.7))], 0.09, 5); }
     else {
-      const disc = q => { const n = Math.max(3, Math.ceil(q.r / 0.7)), m = 30; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const c = (a, b) => { const l = q.r * a / n, g = b / m * TAU; return [q.x + Math.sin(g) * l, q.z + Math.cos(g) * l]; }; for (const [a, b] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]) { const p = c(a, b), x = p[0] - q.x, z = p[1] - q.z; P.push(...t.at(p[0], p[1])); A.push(q.kind === 0 ? a / n : clamp(x / q.r, -0.8, 0.8) * (q.kind === 1 && a === n ? 1.25 : 1), z, q.kind, q.r * 2); } } };
+      const disc = q => { const n = Math.max(3, Math.ceil(q.r / 0.7)), m = 30; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const c = (a, b) => { const l = q.r * a / n, g = b / m * TAU; return [q.x + Math.sin(g) * l, q.z + Math.cos(g) * l]; }; for (const [a, b] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]) { const p = c(a, b), x = p[0] - q.x, z = p[1] - q.z; P.push(...t.at(p[0], p[1])); if (q.kind < 5) A.push(x / q.r, z, q.kind + 0.42, q.r * 2); else A.push(clamp(x / q.r, -0.8, 0.8), z, q.kind, q.r * 2); } } };
       // раструб: ряд за рядом от дороги к кругу; кладка продолжает ту дорогу, на которой он стоит
       const flare = f => {
         let y0 = 0, ys = 1; for (const q of t.roads) if (!q.ring && q.kind === f.kind) { let s = 0; for (let i = 0; i + 1 < q.pts.length; i++) { const [a, b] = [q.pts[i], q.pts[i + 1]], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, px = f.x - a[0], pz = f.z - a[1]; if (Math.abs(dx * f.gz - dz * f.gx) / l < 0.02 && Math.abs(px * f.gz - pz * f.gx) < 0.05) { const k = (px * dx + pz * dz) / l; if (k > -9 && k < l + 9) { ys = Math.sign(dx * f.gx + dz * f.gz); y0 = s + k; } } s += l; } }
@@ -87,7 +89,7 @@
     }
     free() { for (const k in this.b) this.b[k].free(); for (const s of this.skin) s.forEach(m => m.free()); for (const [, m] of this.roads) if (m) m.free(); if (this.rail) this.rail.flat().forEach(m => m.free()); for (const k of ['cast', 'pool', 'glow', 'smoke']) if (this[k]) this[k].free(); }
 
-    ground(d) { const p = this.p; return Math.max(p.ground(d), p.sea_ ? p.sea_ + 0.32 : 0) + 0.035; } // верх дороги
+    ground(d) { const p = this.p; return Math.max(p.ground(d), p.sea_ ? p.sea_ + 0.32 : 0) + 0.05; } // верх дороги
     // сколько окон горит: вечером почти все, ночью единицы, под утро снова загораются
     windows(t) { const n = 1 - t.light, h = t.day, late = [0.85, 0.85, 0.88, 0.95][t.era]; return n < 0.05 ? 0 : n * (h > 0.5 && h < late ? 0.95 : h > 0.23 && h < 0.4 ? 0.6 : t.era === 3 ? 0.3 : 0.12); }
 
@@ -102,7 +104,7 @@
       for (const T of c.towns) {
         if (!T.ready || !this.inView(cam, T, el)) continue; T.light = day(T.c); T.day = T.hour(sun); const night = 1 - T.light, win = this.windows(T);
         for (const b of T.b) { const batch = B[b.k]; if (!batch) continue; if (!b.dir) { b.dir = T.at(b.x, b.z); b.F = T.vec(b.fx, b.fz, b.dir); b.big = Math.max(b.w, b.d, b.h); } if (b.map !== this.p.map) { b.map = this.p.map; b.p = V.mul(b.dir, b.up === undefined ? this.p.ground(b.dir) : this.p.sea_ + b.up); }
-          const d = V.dist(b.p, eye); const lim = b.big * 105, z = fade(d, lim); if (d >= lim || d > 7 && hide(b.p, b.big)) continue; batch.add(b.up === undefined ? b.dir : b.p, b.s * z, b.F, b.dir, win && clamp(win * (0.62 + 0.55 * b.q), 0.02, 1), b.tint, !b.soft && b.k !== 'field'); if (T.light > 0.03 && d < 130 && b.up === undefined && b.h > 0.5 && b.k !== 'field' && b.k !== 'fire') this.cast.add([...b.dir, b.w / 2 * (b.k === 'tree' ? 0.8 : 0.94)], [...b.F, b.d / 2 * (b.k === 'tree' ? 0.8 : 0.94)], [b.h * (b.k === 'tree' ? 0.95 : 0.88), 0.5 * o.pull * z * fade(d, 130), ROUND.has(b.k) ? 2 : 0, 0]);
+          const d = V.dist(b.p, eye); const lim = b.big * 105, z = fade(d, lim); if (d >= lim || d > 7 && hide(b.p, b.big)) continue; batch.add(b.up === undefined ? b.dir : b.p, b.s * z, b.F, b.dir, win && clamp(win * (0.62 + 0.55 * b.q), 0.02, 1), b.tint, !b.soft && b.k !== 'field', LAY.has(b.k)); if (T.light > 0.03 && d < 130 && b.up === undefined && b.h > 0.5 && b.k !== 'field' && b.k !== 'fire') this.cast.add([...b.dir, b.w / 2 * (b.k === 'tree' ? 0.8 : 0.94)], [...b.F, b.d / 2 * (b.k === 'tree' ? 0.8 : 0.94)], [b.h * (b.k === 'tree' ? 0.95 : 0.88), 0.5 * o.pull * z * fade(d, 130), ROUND.has(b.k) ? 2 : 0, 0]);
           if (T0.SPIN[b.k]) { const H = T0.KIND[b.k].hub, a = b.k === 'headframe' ? Math.sin(t * 0.35 + b.q * 6) * 14 : t * (b.k === 'mill' ? 0.55 : 1.1) + b.q * 6, rt = V.cross(b.dir, b.F), o3 = V.mad(V.mad(b.p, b.dir, H[1] * b.s * z), b.F, H[2] * b.s * z); if (b.k === 'radar') this.put('spin:radar', o3, b.s * z, V.add(V.mul(b.F, Math.cos(a)), V.mul(rt, Math.sin(a))), b.dir, 0, b.tint); else this.put('spin:' + b.k, o3, b.s * z, b.F, V.add(V.mul(b.dir, Math.cos(a)), V.mul(rt, Math.sin(a))), 0, b.tint); }
           if (b.beam && night > 0.1) { const o3 = V.mad(b.p, b.dir, b.beam * b.s), rt = V.cross(b.dir, b.F), a = t * 0.8 + b.q * 6, f = V.add(V.mul(b.F, Math.cos(a)), V.mul(rt, Math.sin(a))); this.glow.add([...o3, 1.5 + d * 0.014], [...V.mul([1, 0.85, 0.55], night), 1]); for (let i = 1; i < 9; i++) this.glow.add([...V.mad(o3, f, i * (0.7 + i * 0.16)), 0.45 + i * 0.24], [...V.mul([1, 0.88, 0.62], night * 0.3 * (1 - i / 9)), 0]); } // луч маяка
         }
@@ -177,7 +179,7 @@
     people(cam, o, hide, day) {
       if (this.skin.length < 1 || !this.skin[0][3]) return; const c = this.civ, eye = cam.eye, L = [], P = this.p;
       for (const T of c.towns) if (T.awake) for (const a of T.agents) { if (a.hide) { a.out = 0; continue; } a.out = a.out === undefined ? 1 : Math.min(1, a.out + o.dt * 2.5); /* из двери выходят, а не возникают */ const d0 = V.dist(V.mul(a.dir, V.len(eye)), eye); if (d0 > NEAR) continue; let up = a.dir, fwd = T.vec(Math.sin(a.h), Math.cos(a.h), a.dir), pos; if (a.ride) { const q = a.ride, i = T.trips.find(x => x.car === q) ? T.trips.find(x => x.car === q).m.indexOf(a) : 0; if (!q.p || i > 3) continue; const S = [[0.15, -0.08], [-0.15, -0.08], [0.15, -0.42], [-0.15, -0.42]][Math.max(0, i)]; up = q.U; fwd = q.F; pos = V.mad(V.mad(V.mad(q.p, q.U, 0.3 - this.sk.reach * UM * a.size * 0.45), q.F, S[1]), V.cross(q.U, q.F), S[0]); }
-          else { const on = T.get(a.x, a.z); let y = P.ground(a.dir) + (on === Civ.ROAD || on === Civ.WALK ? 0.035 : 0); if (a.act === 'train') y += 0.12; if (a.act === 'swing') y += 0.06; if (a.act === 'dance') y += Math.abs(Math.sin(o.t * 5 + a.q % 7)) * 0.05; if (P.sea_) y = Math.max(y, P.sea_ + (on === Civ.DECK ? 0.43 : -0.05)); pos = V.mul(a.dir, y); if (a.swing) { pos = V.mad(V.mad(pos, fwd, a.swing * 0.7), up, Math.abs(a.swing) * 0.12); const s = Math.sin(a.swing * 0.8), k = Math.cos(a.swing * 0.8), f = fwd; fwd = V.add(V.mul(f, k), V.mul(up, s)); up = V.sub(V.mul(up, k), V.mul(f, s)); } }
+          else { const on = T.get(a.x, a.z); let y = P.ground(a.dir) + (on === Civ.ROAD || on === Civ.WALK ? 0.05 : 0); if (a.act === 'train') y += 0.12; if (a.act === 'swing') y += 0.06; if (a.act === 'dance') y += Math.abs(Math.sin(o.t * 5 + a.q % 7)) * 0.05; if (P.sea_) y = Math.max(y, P.sea_ + (on === Civ.DECK ? 0.43 : -0.05)); pos = V.mul(a.dir, y); if (a.swing) { pos = V.mad(V.mad(pos, fwd, a.swing * 0.7), up, Math.abs(a.swing) * 0.12); const s = Math.sin(a.swing * 0.8), k = Math.cos(a.swing * 0.8), f = fwd; fwd = V.add(V.mul(f, k), V.mul(up, s)); up = V.sub(V.mul(up, k), V.mul(f, s)); } }
           const d = V.dist(pos, eye); if (d > NEAR || hide(pos, 0.8)) continue; a.wp = pos; a.far = d; L.push([d, a, T, up, fwd]); }
       L.sort((x, y) => x[0] - y[0]); const edge = L.length > CROWD ? L[CROWD][0] : NEAR; if (L.length > CROWD) L.length = CROWD; // лишние в толпе сходят в ноль так же плавно, как дальние
       for (const [d, a, T, up, fwd] of L) {
