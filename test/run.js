@@ -318,6 +318,7 @@ group = 'editor';
     assert.equal(bad.length, 0, 'мерцают: ' + [...new Set(bad)].join(', '));
   });
   test('жители — не люди: пять телосложений, у всех есть руки, тела проходят правила', () => { for (let k = 0; k < C.FOLK.length; k++) for (let i = 0; i < 12; i++) { const g = C.folk(1000 + i * 77, k); assert(!C.problem(g), C.FOLK[k] + ': ' + C.problem(g)); assert(C.skeleton(g).limbs.some(l => l.k === 'arm')); } assert.equal(C.FOLK.length, 5); });
+  test('лица жителей смотрят вперёд: рот и глаза не на макушке', () => { for (let k = 0; k < C.FOLK.length; k++) for (let i = 0; i < 6; i++) { const g = C.folk(500 + i * 91, k), m = C.mesh(g, 0.12); g.parts.forEach((p, j) => { const c = C.PARTS[p.k].cat, n = m.sk.parts[j].n; if (c === 'mouth') assert(n[2] > 0.5, C.FOLK[k].name + ': рот смотрит не вперёд'); if (c === 'eye') assert(n[2] > 0.2 || Math.abs(n[0]) > 0.7, C.FOLK[k].name + ': глаза смотрят не вперёд'); }); } });
   test('от взгляда игрока жизнь не меняется: откуда ни смотри, всё идёт одинаково', () => {
     const run = (x, z, alt) => { const w = world(...WORLDS[1]), T = w.civ.towns[0], a0 = Math.atan2(T.c[2], T.c[0]) - 0.7; for (let f = 1; f <= 900; f++) { const t = 1000 + f / 30; w.fauna.update(1 / 30, t, null); w.civ.update(1 / 30, t, sunAt(1000, a0, t), T.at(x, z), alt); } return J(T.agents.map(a => [a.act, a.x, a.z, a.h])); };
     assert.equal(run(0, 0, 3), run(3, 4, 60));
