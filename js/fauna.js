@@ -5,6 +5,9 @@
   const KS = root.KS, { V, C, Rng, hash, hash01, clamp, lerp } = KS;
   const UM = 0.3;                 // единиц мира в метре: персонаж ~0.5, дерево ~4
   const HERD = 7, PACK = 2, HUNT = 42, SCARE = 7;
+  const CELL = 34, WAKE = 104, SEEN = 82; // дикие стада: шаг сетки, где просыпаются и где уже видны
+
+  const TALL = [2, 1.7, 2.9, 1.5, 2, 2.3, 1.7, 1.6]; // рост вида в метрах: от козы до небольшого слона, иначе с корабля их не разглядеть
 
   // Состав видов планеты: только seed и ступень жизни. released — вид, выпущенный игроком.
   function species(b, life, released) {
@@ -12,10 +15,10 @@
     const r = new Rng(hash(b.seed, 21)), all = [...C.PRESETS, ...C.WILD], herb = all.filter(g => C.diet(g) === 'herb'), pred = all.filter(g => C.diet(g) === 'pred'), kin = C.kin(b.seed), out = [];
     const deal = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = r.int(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }, H = deal(herb), P = deal(pred); // виды на планете не повторяются
     const list = [H[0], P[0], H[1], H[2], P[1], H[3], H[4], P[2]];
-    const need = [1, 2, 1, 2, 3, 3, 3, 3]; // с какой ступени жизни вид появляется
+    const need = [1, 2, 1, 2, 2, 3, 3, 3]; // с какой ступени жизни вид появляется
     list.forEach((g, i) => { if (life >= need[i]) out.push({ id: i, g: C.native(g, hash(b.seed, 60 + i), kin) }); });
     if (released) out.push({ id: 9, g: released, own: true });
-    for (const s of out) { s.st = C.stats(s.g); s.pred = s.st.diet === 'pred'; s.seed = hash(b.seed, 80 + s.id); }
+    for (const s of out) { s.st = C.stats(s.g); s.pred = s.st.diet === 'pred'; s.seed = hash(b.seed, 80 + s.id); s.k = s.own ? 1 : clamp(Math.min(TALL[s.id] * lerp(0.85, 1.15, hash01(s.seed, 7)) / s.st.height, 5.5 / s.st.length), 1, 2.4); }
     return out;
   }
 
@@ -28,6 +31,37 @@
       // у каждого поселения есть своё стадо по соседству: охота, пастьба и всё остальное держатся на нём
       const herb = list.filter(s => !s.pred && !s.own), towns = env.towns || []; if (herb.length) towns.forEach((c, k) => { if (!this.herds.some(h => !h.s.pred && this.dist(h.home, c) < 62)) this.settle(herb[k % herb.length], 20 + k, c); });
       for (const h of this.herds) this.spawn(h);
+      this.roots = this.herds.slice(); this.cells = new Map();
+      const kin = list.filter(s => !s.own); this.herb = kin.filter(s => !s.pred); this.pred = kin.filter(s => s.pred); this.seed = kin.length ? kin[0].seed : 0; this.full = Math.min(0.85, 0.25 + this.herb.length * 0.15); // чем богаче жизнь, тем меньше пустых клеток
+      this.lands = this.herb.map(s => { const r = new Rng(hash(s.seed, 500)); return [r.dir(), r.dir(), r.dir()]; }); // где какой вид обычен
+    }
+    // Дикие стада живут по всей суше: по одному на клетку сетки. Место, вид и путь стада считаются из seed и времени,
+    // поэтому в памяти есть только те, что рядом с точкой обзора; остальные засыпают за горизонтом
+    watch(eye) {
+      if (!this.herb.length) return; const R = this.env.R, n = Math.round(4 * Math.PI * R * R / (CELL * CELL)), y0 = eye && eye[1], lim = (WAKE + 2) / R; // не больше одного стада за кадр
+      if (eye) for (let i = Math.max(0, Math.floor((1 - y0 - lim) * n / 2)), born = 0; i < n && born < 1 && 1 - (i + 0.5) * 2 / n > y0 - lim; i++) {
+        const y = 1 - (i + 0.5) * 2 / n, q = Math.sqrt(1 - y * y), a = i * 2.399963, d = [Math.cos(a) * q, y, Math.sin(a) * q]; if (this.dist(d, eye) > WAKE) continue;
+        let h = this.cells.get(i); if (h === undefined) { this.cells.set(i, h = this.wild(i, d)); born++; } if (h && !h.on) { h.on = true; this.herds.push(h); this.spawn(h); born++; }
+      }
+      for (const h of this.herds) if (h.on && !h.lead && (!eye || this.dist(h.home, eye) > WAKE + 24)) h.on = false;
+      if (this.herds.some(h => h.on === false)) { this.herds = this.herds.filter(h => h.on !== false); this.animals = this.animals.filter(a => a.h.on !== false); for (const a of this.animals) if (a.target && a.target.h && a.target.h.on === false) a.target = null; }
+    }
+    wild(i, c) {
+      const r = new Rng(hash(this.seed, 7000 + i)), R = this.env.R, T = this.env.townR || 0, towns = this.env.towns || []; if (r.next() > this.full) return null;
+      const pred = this.pred.length && r.next() < 0.24, free = pred ? 32 : 24; let s, best = null, bw = 1e9;
+      if (pred) s = r.pick(this.pred); else { let bd = 9; this.lands.forEach((l, k) => { for (const p of l) { const d = V.dist(p, c) + r.next() * 0.35; if (d < bd) { bd = d; s = this.herb[k]; } } }); }
+      for (let k = 0; k < 7; k++) {
+        const d = k ? V.norm(V.mad(c, V.tangent(r.dir(), c), r.range(4, 16) / R)) : c, h = this.env.height(d); if (h < 0.4 || h > 9 || towns.some(t => this.dist(t, d) < T + free) || this.roots.some(q => this.dist(q.home, d) < 26)) continue;
+        const x = V.anyTangent(d), z = V.cross(d, x); let wet = 0; for (let q = 0; q < 6; q++) { const a = q * 1.047; if (!this.dry(V.norm(V.add(d, V.add(V.mul(x, Math.cos(a) * 7 / R), V.mul(z, Math.sin(a) * 7 / R)))))) wet++; }
+        if (wet > 2) continue; const wood = this.env.wood ? this.env.wood(d) : 0; if (wood < bw) { bw = wood; best = d; } if (wood < 4) break;
+      }
+      return best && { s, i: 50 + i, home: best, range: pred ? 24 : 15, goal: best, alarm: 0, next: 0, n: pred ? 1 + r.int(3) : 4 + r.int(5), seed: hash(s.seed, 9000 + i), on: false };
+    }
+    // Кто с кем вообще может встретиться: соседние стада целиком, чтобы не сравнивать каждого с каждым
+    around() {
+      const L = this.herds; for (const h of L) { h.all = []; h.mid = [0, 0, 0]; } for (const a of this.animals) { a.h.all.push(a); a.h.mid = V.add(a.h.mid, a.dir); }
+      for (const h of L) { h.mid = V.norm(h.mid); h.rad = 0; for (const a of h.all) h.rad = Math.max(h.rad, this.dist(a.dir, h.mid)); }
+      for (const h of L) { h.near = []; for (const q of L) if (q === h || this.dist(q.mid, h.mid) < q.rad + h.rad + 11) for (const a of q.all) h.near.push(a); }
     }
     dist(a, b) { return V.dist(a, b) * this.env.R; }
     dry(d) { return this.env.height(d) > 0.12 && !(this.env.town && this.env.town(d)); } // в поселения звери не заходят
@@ -46,37 +80,37 @@
         else if (by && k < 50) d = V.norm(V.mad(by, V.tangent(r.dir(), by), r.range(T + 17, T + 33) / R));
         else if (i === 0 || s.own || k > 45) d = V.norm(V.mad(this.env.siteDir, V.tangent(r.dir(), this.env.siteDir), r.range(20, 60) / R)); else d = r.dir();
         const h = this.env.height(d); let wet = 0; for (let q = 0; q < 8; q++) { const a = q * 0.785, x = V.anyTangent(d), z = V.cross(d, x); if (!this.dry(V.norm(V.add(d, V.add(V.mul(x, Math.cos(a) * 11 / R), V.mul(z, Math.sin(a) * 11 / R)))))) wet++; }
-        const near = this.herds.some(q => q.s.pred === s.pred && this.dist(q.home, d) < 40); const sc = (h > 0.4 ? 10 : -30) - wet * 3 - Math.max(0, h - 5) - (near ? 6 : 0) - k * 0.02 - (towns.some(c => this.dist(c, d) < T + 13) ? 25 : 0);
+        const near = this.herds.some(q => q.s.pred === s.pred && this.dist(q.home, d) < 40); let sc = (h > 0.4 ? 10 : -30) - wet * 3 - Math.max(0, h - 5) - (near ? 6 : 0) - k * 0.02 - (towns.some(c => this.dist(c, d) < T + 13) ? 25 : 0); if (sc > bs && this.env.wood) sc -= Math.min(20, this.env.wood(d)) * 0.4; // на поляне стадо видно, в чаще нет
         if (sc > bs) { bs = sc; best = d; }
       }
       if (this.env.height(best) < 0.12) return; // водный мир: жить негде
       this.herds.push({ s, i, home: best, range: s.pred ? 34 : 24, goal: best, alarm: 0, next: 0 });
     }
     spawn(h) {
-      const n = h.s.pred ? PACK : HERD; this.steer(h);
+      const n = h.n || (h.s.pred ? PACK : HERD), seed = h.seed || h.s.seed; this.steer(h);
       for (let k = 0; k < n; k++) {
-        const q = hash(h.s.seed, 300 + k), x = V.anyTangent(h.goal), z = V.cross(h.goal, x), a = hash01(q, 1) * 6.283, l = Math.sqrt(hash01(q, 2)) * (h.s.pred ? 5 : 7);
+        const q = hash(seed, 300 + k), x = V.anyTangent(h.goal), z = V.cross(h.goal, x), a = hash01(q, 1) * 6.283, l = Math.sqrt(hash01(q, 2)) * (h.s.pred ? 5 : 7);
         let d = V.norm(V.add(h.goal, V.add(V.mul(x, Math.cos(a) * l / this.env.R), V.mul(z, Math.sin(a) * l / this.env.R)))); if (!this.dry(d)) d = h.home;
         this.animals.push(this.born(h, d, q, k && k % 4 === 3 ? 0.62 : lerp(0.9, 1.08, hash01(q, 3))));
       }
     }
-    born(h, d, q, size) { return { h, s: h.s, dir: d, fwd: V.tangent(V.add(V.anyTangent(d), V.mul(V.cross(d, V.anyTangent(d)), hash01(q, 4) * 4 - 2)), d), v: 0, want: 0, state: h.s.pred ? 'rest' : 'graze', timer: hash01(q, 5) * 6, hp: 1, hunger: 0.25 + hash01(q, 6) * 0.45, stam: 1, size, grown: size, phase: hash01(q, 7), gait: 0, run: 0, graze: 0, yaw: 0, pitch: 0, bite: 0, dead: 0, cd: 0, target: null, q }; }
+    born(h, d, q, size) { size *= h.s.k; return { h, s: h.s, dir: d, fwd: V.tangent(V.add(V.anyTangent(d), V.mul(V.cross(d, V.anyTangent(d)), hash01(q, 4) * 4 - 2)), d), v: 0, want: 0, state: h.s.pred ? 'rest' : 'graze', timer: hash01(q, 5) * 6, hp: 1, hunger: 0.25 + hash01(q, 6) * 0.45, stam: 1, size, grown: size, phase: hash01(q, 7), gait: 0, run: 0, graze: 0, yaw: 0, pitch: 0, bite: 0, dead: 0, cd: 0, target: null, q }; }
 
     // Куда стадо бредёт сейчас: точка внутри ареала, новая каждые ~22 с, вычислена из времени
     steer(h) {
       if (h.lead) { h.goal = h.lead; h.k = null; return; } // стадо ведёт пастух
-      const k = Math.floor(this.t / 22 + h.i * 0.37); if (k === h.k) return; h.k = k; const r = new Rng(hash(h.s.seed, 1000 + k)), x = V.anyTangent(h.home), z = V.cross(h.home, x);
+      const k = Math.floor(this.t / 22 + h.i * 0.37); if (k === h.k) return; h.k = k; const r = new Rng(hash(h.seed || h.s.seed, 1000 + k)), x = V.anyTangent(h.home), z = V.cross(h.home, x);
       for (let i = 0; i < 6; i++) { const a = r.next() * 6.283, l = Math.sqrt(r.next()) * h.range * 0.7 / this.env.R, d = V.norm(V.add(h.home, V.add(V.mul(x, Math.cos(a) * l), V.mul(z, Math.sin(a) * l)))); if (this.dry(d)) { h.goal = d; return; } } h.goal = h.home;
     }
 
     // player: { dir, foot (пешком), run, alt (высота корабля), flash (вспышка) } | null
     update(dt, t, player) {
-      this.t = t; const A = this.animals, R = this.env.R;
+      this.t = t; const A = this.animals, R = this.env.R; this.around();
       for (const h of this.herds) { this.steer(h); h.alarm = Math.max(0, h.alarm - dt); }
       for (const a of A) {
-        a.cd = Math.max(0, a.cd - dt); a.timer -= dt; a.bite = Math.max(0, a.bite - dt * 3); if (a.size < a.grown) a.size = Math.min(a.grown, a.size + dt * 0.012);
+        a.cd = Math.max(0, a.cd - dt); a.timer -= dt; a.bite = Math.max(0, a.bite - dt * 3); if (a.size < a.grown) a.size = Math.min(a.grown, a.size + dt * 0.012 * a.s.k);
         if (a.hp <= 0) { this.corpse(a, dt); continue; }
-        let W = [0, 0, 0], sp = 0, look = null; const top = a.s.st.speed * UM * lerp(0.8, 1, a.size), walk = Math.min(top * 0.33, 0.42);
+        let W = [0, 0, 0], sp = 0, look = null; const top = a.s.st.speed * UM * lerp(0.8, 1, Math.min(1, a.size)), walk = Math.min(top * 0.33, 0.42);
         const toward = (d, k) => { W = V.add(W, V.mul(V.tangent(V.sub(d, a.dir), a.dir), k)); }, pd = player ? this.dist(player.dir, a.dir) : 1e9;
         if (player && player.flash && pd < 10) { a.state = 'scared'; a.timer = 6; a.target = null; if (!a.s.pred) a.h.alarm = 3; }
         if (a.s.pred) {
@@ -101,18 +135,18 @@
             if (a.state === 'rest' || a.state === 'roam') {
               a.stam = Math.min(1, a.stam + dt / 9);
               if (player && player.foot && pd < (a.hunger > 0.45 ? 11 : 4.5) && a.timer < 5) { a.state = pd < 6 ? 'chase' : 'stalk'; a.target = { player: true }; a.stam = 1; }
-              else if (a.hunger > 0.55 && a.stam > 0.8) { let b = null, bd = HUNT; for (const q of this.folk) if (!q.safe) { const d = this.dist(q.dir, a.dir) * 2.2; if (d < bd) { bd = d; b = q; } } for (const q of A) if (!q.s.pred && q.hp > 0) { const d = this.dist(q.dir, a.dir) + q.size * 6; if (d < bd) { bd = d; b = q; } } if (b) { a.state = 'stalk'; a.target = b; } }
+              else if (a.hunger > 0.55 && a.stam > 0.8) { let b = null, bd = HUNT; for (const q of this.folk) if (!q.safe) { const d = this.dist(q.dir, a.dir) * 2.2; if (d < bd) { bd = d; b = q; } } for (const q of A) if (!q.s.pred && q.hp > 0) { const d = this.dist(q.dir, a.dir) + q.size / q.s.k * 6; if (d < bd) { bd = d; b = q; } } if (b) { a.state = 'stalk'; a.target = b; } }
               else if (a.timer <= 0) { a.state = a.state === 'rest' ? 'roam' : 'rest'; a.timer = 5 + hash01(a.q, Math.floor(t)) * 8; }
               if (a.state === 'roam') { toward(a.h.goal, 1); sp = this.dist(a.dir, a.h.goal) > 3 ? walk : 0; }
             }
           }
         } else {
           // угроза: хищник рядом, бегущий человек, низко летящий корабль
-          let danger = null, bd = SCARE; for (const q of A) if (q.s.pred && q.hp > 0 && q.state !== 'eat') { const d = this.dist(q.dir, a.dir) * (q.state === 'chase' ? 0.7 : q.state === 'stalk' ? 1.5 : 1.8); if (d < bd) { bd = d; danger = q.dir; } }
+          let danger = null, bd = SCARE; for (const q of a.h.near) if (q.s.pred && q.hp > 0 && q.state !== 'eat') { const d = this.dist(q.dir, a.dir) * (q.state === 'chase' ? 0.7 : q.state === 'stalk' ? 1.5 : 1.8); if (d < bd) { bd = d; danger = q.dir; } }
           for (const q of this.folk) { const d = this.dist(q.dir, a.dir) * (q.calm ? (a.h.lead || a.h.trust > this.t ? 20 : 6) : q.run > 0.4 ? 1.1 : 1.9); if (d < bd) { bd = d; danger = q.dir; } }
           if (player) { const d = player.foot ? pd * (player.run ? 1.6 : 2.8) : pd + player.alt; if (d < bd) { bd = d; danger = player.dir; } }
           if (danger) { if (a.state !== 'flee') a.h.alarm = Math.max(a.h.alarm, 2.5); a.state = 'flee'; a.timer = 3 + hash01(a.q, 9); a.threat = danger; }
-          else if (a.h.alarm > 0 && a.state !== 'flee') { const s = A.find(q => q.h === a.h && q.state === 'flee' && this.dist(q.dir, a.dir) < 9); if (s) { a.state = 'flee'; a.timer = 2.4; a.threat = s.threat; } else { a.state = 'alert'; a.timer = 1.5; } }
+          else if (a.h.alarm > 0 && a.state !== 'flee') { const s = a.h.all.find(q => q.state === 'flee' && this.dist(q.dir, a.dir) < 9); if (s) { a.state = 'flee'; a.timer = 2.4; a.threat = s.threat; } else { a.state = 'alert'; a.timer = 1.5; } }
           if (a.state === 'scared') { a.state = 'flee'; a.threat = player ? player.dir : a.h.home; }
           if (a.state === 'flee') { toward(a.threat, -1.4); const off = this.dist(a.dir, a.h.home); toward(a.h.home, clamp(off / a.h.range - 0.7, 0, 1.6)); a.stam = Math.max(0, a.stam - dt / 14); sp = top * (a.stam > 0 ? 1 : 0.8) * (a.hp < 1 ? lerp(0.45, 0.85, a.hp) : 1); if (a.timer <= 0) { a.state = 'alert'; a.timer = 2; } }
           else {
@@ -125,7 +159,7 @@
           }
         }
         // не толкаться: расталкивание и общий курс
-        if (a.state !== 'eat') for (const q of A) if (q !== a && q.hp > 0 && a.target !== q) { const d = this.dist(q.dir, a.dir), m = (a.s.st.length * a.size + q.s.st.length * q.size) * 0.5 * UM + 0.12; if (d < m) { toward(q.dir, -(1 - d / m) * 2.2); if (sp < walk * 0.4) sp = walk * 0.4; } else if (q.h === a.h && a.state === 'flee' && d < 6) W = V.add(W, V.mul(V.tangent(q.fwd, a.dir), 0.12)); }
+        if (a.state !== 'eat') for (const q of a.h.near) if (q !== a && q.hp > 0 && a.target !== q) { const d = this.dist(q.dir, a.dir), m = (a.s.st.length * a.size + q.s.st.length * q.size) * 0.5 * UM + 0.12; if (d < m) { toward(q.dir, -(1 - d / m) * 2.2); if (sp < walk * 0.4) sp = walk * 0.4; } else if (q.h === a.h && a.state === 'flee' && d < 6) W = V.add(W, V.mul(V.tangent(q.fwd, a.dir), 0.12)); }
         if (a.state !== 'graze' && a.state !== 'eat') a.graze = Math.max(0, a.graze - dt * (a.state === 'flee' ? 5 : 1.6)); else if (a.state === 'graze' && a.v < walk * 0.5) a.graze = Math.min(1, a.graze + dt * 0.9);
         this.move(a, W, sp, dt, look);
       }
@@ -148,10 +182,10 @@
     corpse(a, dt) {
       a.dead = Math.min(1, a.dead + dt * 1.8); a.v = 0; a.graze = 0;
       if (a.timer <= 0) { // место погибшего занимает детёныш того же стада
-        const m = this.animals.find(q => q.h === a.h && q.hp > 0), q = hash(a.q, Math.floor(this.t)), d = m ? m.dir : a.h.goal; const n = this.born(a.h, V.norm(V.mad(d, V.tangent(new Rng(q).dir(), d), 0.8 / this.env.R)), q, 0.4); n.grown = 1; Object.assign(a, n, { target: null, eater: null, dead: 0 });
+        const m = this.animals.find(q => q.h === a.h && q.hp > 0), q = hash(a.q, Math.floor(this.t)), d = m ? m.dir : a.h.goal; const n = this.born(a.h, V.norm(V.mad(d, V.tangent(new Rng(q).dir(), d), 0.8 / this.env.R)), q, 0.4); n.grown = a.s.k; Object.assign(a, n, { target: null, eater: null, dead: 0 });
       }
     }
     label(a) { if (a.say) return a.say; if (a.lure && this.t < a.lure.till && a.hp > 0) return a.state === 'graze' ? 'ест из рук' : 'идёт за угощением'; const w = { graze: 'пасётся', walk: 'бредёт со стадом', alert: 'насторожился', flee: 'убегает', rest: 'отдыхает', roam: 'обходит владения', stalk: a.target && a.target.player ? 'следит за тобой' : 'крадётся к добыче', chase: a.target && a.target.player ? 'нападает!' : 'гонит добычу', eat: 'ест', scared: 'напуган', dead: 'погиб' }; return a.hp <= 0 ? w.dead : w[a.state]; }
   }
-  KS.F = { Fauna, species, UM, HERD, PACK };
+  KS.F = { Fauna, species, UM, HERD, PACK, SEEN };
 })(typeof window !== 'undefined' ? window : globalThis);

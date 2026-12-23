@@ -525,10 +525,11 @@
   // Звери: поза и матрица для каждого видимого
   const bones = new Float32Array(C.RULE.bones * 12);
   function drawFauna(p, sky3, atm, sunk) {
-    if (!p.fauna) return; const eye = cam.eye, shades = [], hz = R.horizon(V.len(eye), p.R); p.seen = [];
+    if (!p.fauna) return; const eye = cam.eye, ed = V.norm(eye), tn = R.view.h * 0.5 / R.view.px * 1.05, shades = [], hz = R.horizon(V.len(eye), p.R); p.seen = [];
     for (const a of p.fauna.animals) {
-      const k = p.kinds.find(q => q.s === a.s); if (!k || !k.hi) continue; const gr = p.ground(a.dir), pos = V.mul(a.dir, gr), to = V.sub(pos, eye), d = V.len(to), s = UM * a.size * (1 - smooth(125, 170, d)); if (d > 169 || V.dot(to, cam.fwd) < -1.5) continue; a.wp = pos; a.far = d;
+      const k = p.kinds.find(q => q.s === a.s); if (!k || !k.hi) continue; const gr = p.ground(a.dir), pos = V.mul(a.dir, gr), to = V.sub(pos, eye), d = V.len(to), s = UM * a.size * (1 - smooth(125, 170, d)) * (a.h.on ? 1 - smooth(KS.F.SEEN - 22, KS.F.SEEN, V.dist(a.dir, ed) * p.R) : 1); if (s <= 0 || d > 169 || V.dot(to, cam.fwd) < -1.5) continue; a.wp = pos; a.far = d;
       if (V.dot(a.dir, eye) < hz) continue; // за горизонтом
+      const vx = Math.abs(V.dot(to, cam.right)), vy = Math.abs(V.dot(to, cam.up)), vz = Math.max(0, V.dot(to, cam.fwd)); if (vy > vz * tn + 2 || vx > vz * tn * R.view.asp + 2) continue; // за краем экрана
       const up = d < 40 ? V.norm(V.lerp(a.dir, p.normal(a.dir), 0.45)) : a.dir, fw = V.tangent(a.fwd, up), rt = V.cross(up, fw), near = d < 13;
       const o = C.pose(k.sk, { phase: a.phase, gait: a.gait, run: a.run, yaw: a.yaw, pitch: a.pitch, graze: a.graze, bite: a.bite, dead: a.dead, t: g.t + a.q % 97, ground: near ? (x, z) => { const q = V.add(pos, V.add(V.mul(rt, x * s), V.mul(fw, z * s))), l = V.len(q), n = V.mul(q, 1 / l); return (p.ground(n) - V.dot(q, n)) / s; } : undefined }, bones);
       R.creature(cam, d < 26 ? k.hi : k.lo, o, R.shipMatrix({ up, fwd: fw, pos, size: s }), a.dir, L0(), sky3, atm); shades.push([pos, up, fw, k, s, d]); p.seen.push(a);
@@ -581,7 +582,7 @@
     const under = wetCam && V.len(eye) < p.sea_ + KS.wave(V.mul(V.norm(eye), Rp), g.t) * R.WAVE; if (under !== !!g.under) { g.under = under; g.cross = g.t; KS.A.level(under ? 'sea' : 'planet'); }
 
     // звери живут на планете всё время, пока ты здесь
-    if (p.fauna) { p.fauna.update(dt, g.t, L.mode === 'land' || wetCam ? null : { dir: me, foot: !!foot, run: foot && foot.run > 0.4, alt: foot ? 0 : L.h, flash: L.flashNow }); L.flashNow = false; if (g.level !== 'planet') return; }
+    if (p.fauna) { const E = cam ? cam.eye : L.dir; p.fauna.watch(cam && V.len(E) - p.R > 165 ? null : V.norm(E)); p.fauna.update(dt, g.t, L.mode === 'land' || wetCam ? null : { dir: me, foot: !!foot, run: foot && foot.run > 0.4, alt: foot ? 0 : L.h, flash: L.flashNow }); L.flashNow = false; if (g.level !== 'planet') return; }
     if (p.civ) { const ed2 = V.norm(eye); p.civ.update(dt, g.t, L.sun, ed2, V.len(eye) - gnd(p, ed2)); }
 
     // луч корабля

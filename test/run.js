@@ -165,6 +165,15 @@ test('жизнь: стада держатся ареала, ареалы мал�
   const q = new F.Fauna(env, F.species(b, 3), 100), z = new F.Fauna(env, F.species(b, 3), 100); assert.equal(J(q.animals.map(a => a.dir)), J(z.animals.map(a => a.dir)));
 });
 
+test('дикие стада есть по всей суше, а в памяти только ближние', () => {
+  const b = U.system(U.home()).bodies[1], R = 150, srf = U.surface(b), env = { R, siteDir: srf.siteDir, height: d => 1.5 + KS.gn(d[0] * 5, d[1] * 5, d[2] * 5) * 5, onBite() { } }, mk = () => new F.Fauna(env, F.species(b, 2), 100), fa = mk(), base = fa.animals.length, r = new KS.Rng(3), go = (f, d) => { for (let i = 0; i < 90; i++) { f.watch(d); f.update(1 / 30, 100, null); } };
+  let n = 0, empty = 0, most = 0, prey = 0, pred = 0; while (n < 40) { const d = r.dir(); if (env.height(d) < 0.5) continue; n++; go(fa, d); const near = fa.animals.filter(a => fa.dist(a.dir, d) < 60); if (!near.length) empty++; prey += near.filter(a => !a.s.pred).length; pred += near.filter(a => a.s.pred).length; most = Math.max(most, fa.animals.length); for (const h of fa.herds) assert(!h.on || fa.dist(h.home, d) < 135, 'далёкое стадо не уснуло'); }
+  assert(empty <= 2, 'пустых мест ' + empty); assert(prey / n > 5 && pred / n > 0.5, `травоядных ${prey / n}, хищников ${pred / n}`); assert(most < 320, 'в памяти ' + most);
+  const at = V.norm([1, 0.2, 0.3]), away = V.mul(at, -1), // сначала улететь: у границы стадо засыпает позже, чем просыпается
+    list = f => J(f.herds.filter(h => h.on).map(h => [h.s.id, h.home, h.n]).sort()); go(fa, away); go(fa, at); const was = list(fa); go(fa, away); go(fa, at); assert.equal(list(fa), was); const q = mk(); go(q, at); assert.equal(list(q), was); fa.watch(null); assert.equal(fa.animals.length, base);
+  console.log(`      вокруг точки: травоядных ${(prey / n).toFixed(1)}, хищников ${(pred / n).toFixed(1)}, пустых мест ${empty} из ${n}, в памяти до ${most}`);
+});
+
 group = 'editor';
 {
   const { C, Ship } = KS, near = (a, b, e) => V.dist(a, b) < e;

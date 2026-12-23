@@ -25,7 +25,7 @@
       this.kinds = list.map(q => { const o = old.find(k => k.s.id === q.id && k.s.g.name === q.g.name); if (o) { q.st = o.s.st; o.s = q; return o; } return { s: q, hi: null, lo: null, sk: null }; });
       for (const k of old) if (!this.kinds.includes(k)) this.drop(k);
       if (s.life !== this.seaLife) this.settle(s.life);
-      this.fauna = list.length ? new F.Fauna({ R: this.R, siteDir: this.siteDir, height: d => this.height(d), onBite, towns: this.civ && this.civ.towns.map(q => q.c), townR: this.civ && this.civ.n.size, town: this.civ && (d => !!this.civ.town(d, 0.6)) }, list, t) : null; if (this.civ) { this.civ.fauna = this.fauna; this.civ._b = undefined; }
+      this.fauna = list.length ? new F.Fauna({ R: this.R, siteDir: this.siteDir, height: d => this.height(d), onBite, towns: this.civ && this.civ.towns.map(q => q.c), townR: this.civ && this.civ.n.size, town: this.civ && (d => !!this.civ.town(d, 0.6)), wood: d => this.trunks(d, 8, true).length }, list, t) : null; if (this.civ) { this.civ.fauna = this.fauna; this.civ._b = undefined; }
     }
     // Море и небо: стаи и кораллы. Сами сетки строятся, только когда их впервые видно
     settle(life) {
