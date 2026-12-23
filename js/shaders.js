@@ -179,7 +179,7 @@ void main(){
 }`];
 
   S.sea = [PATCH, COMMON + CLIMATE + NZ + VEIL + `
-varying vec3 vDir,vWorld; varying float vH; uniform samplerCube uHeight; uniform vec3 uWaterCol,uSand; uniform vec4 uShip; uniform float uDetail,uR,uWave;
+varying vec3 vDir,vWorld; varying float vH; uniform samplerCube uHeight; uniform vec3 uWaterCol,uSand; uniform vec4 uShip; uniform float uDetail,uR,uWave,uAmp;
 void main(){
   vec3 d=normalize(vDir); vec4 H=textureCube(uHeight,d); float depth=uSea-H.r; if(depth<-.02) discard;
   float day=smoothstep(-.18,.25,dot(d,uSun)); vec3 view=normalize(uCam-vWorld); vec3 q=d*uR*.9; float cd=distance(vWorld,uCam);
@@ -194,6 +194,7 @@ void main(){
   float dd=clamp(depth*5.,0.,1.);
   vec3 shallow=mix(uWaterCol*2.6+vec3(.02,.09,.08),uSand,.18); vec3 c=mix(shallow,uWaterCol*.55,sqrt(dd));
   float al=mix(.45,.96,smoothstep(0.,.4,dd));
+  float clr=uDetail*(1.-smoothstep(54.,110.,cd)); if(clr>0.){ float mu=max(dot(view,d),0.),dep=max(depth,0.)*uAmp*uR,path=dep/sqrt(1.-(1.-mu*mu)*.565); al=mix(al,max(mix(.3,.97,1.-exp(-path*.17)),.75*pow(1.-mu,4.)),clr); } // вблизи вода прозрачна: дно темнеет с глубиной
   vec3 L=light(n,d); vec3 col=c*L;
   float fr=pow(1.-max(dot(view,n),0.),4.); col=mix(col,uSky*(.25+.75*day)*.8,fr*.6*uAtm);
   col+=vec3(1.4,1.25,1.)*pow(max(dot(n,normalize(uSun+view)),0.),160.)*day*(1.-ice)*1.3;
@@ -396,6 +397,14 @@ void main(){ vec3 d=normalize(iP.xyz),a0=normalize(cross(d,abs(d.y)<.9?vec3(0,1,
   sc*=nr; float w=uTall>.5?1.7*iT.a*nr:sc; vec3 p=aP; vec3 q=vec3(p.x*w,p.y*sc,p.z*w); float y=max(p.y,0.);
   float t1=sin(uTime*.8+iS.y*9.+dot(d,vec3(70.,50.,60.))),t2=cos(uTime*.63+iS.x+y*2.2); vP=iP.xyz+m*q+(a0*(t1+.4*sin(uTime*1.9+y*4.+iS.x))+b0*t2)*uSway*y*y*(uTall>.5?.38:.09*sc);
   vN=m*aN; vC=aC.rgb*iT.rgb; vE=aC.a; vUp=d; gl_Position=uVP*vec4(vP,1); }`, LITFS];
+  // Те же рыбы и кораллы, когда смотришь сквозь воду сверху. Рисуются после моря: точка остаётся на своём луче зрения, но глубину берёт
+  // чуть ближе поверхности воды — так волна её не прячет, а берег, причал и корабль заслоняют. Чем толще вода над ней, тем она прозрачнее
+  for (const k of ['fish', 'coral']) S[k + 'top'] = [S[k][0].replace('void main(){', `uniform float uSeaR,uTemp; varying float vA,vDep;
+void main(){`).replace('gl_Position=uVP*vec4(vP,1);', `{ vec3 rd=vP-uCam; float l=length(rd); rd/=l; float bq=dot(uCam,rd),D=bq*bq-dot(uCam,uCam)+uSeaR*uSeaR,ts=D>0.?min(-bq-sqrt(D),l):l; vec3 w0=normalize(uCam+rd*ts);
+  float mu=max(-dot(rd,w0),0.),dep=max(uSeaR-length(vP),0.),m=min(.45/max(mu,.15),ts*.3); vDep=dep; float path=dep/sqrt(1.-(1.-mu*mu)*.565); // путь света в воде с преломлением, как у самого моря
+  vA=exp(-path*.17)*(1.-smoothstep(11.,15.,dep))*(1.-.75*pow(1.-mu,4.))*(1.-smoothstep(54.,82.,l))*smoothstep(.2,.25,uTemp-pow(abs(w0.y),2.5)*.3); gl_Position=uVP*vec4(uCam+rd*(ts-m*(1.-.8*(l-ts)/(l-ts+12.))),1); }`),
+    LITFS.replace('void main(){', 'varying float vA,vDep;\nvoid lit0(){') + `
+void main(){ if(vA<.015) discard; lit0(); gl_FragColor=vec4(gl_FragColor.rgb*exp(-vDep*vec3(.11,.03,.02)),vA); }`];
   // Толща воды позади всего, косые лучи солнца и взвесь
   const RAY = `attribute float aV; uniform vec3 uRayX,uRayY,uRayZ; varying vec3 vW; void main(){ vec2 p=vec2(aV==1.?3.:-1.,aV==2.?3.:-1.); vW=uRayZ+uRayX*p.x+uRayY*p.y; gl_Position=vec4(p,.99999,1); }`;
   S.deep = [RAY, COMMON + VEIL + `varying vec3 vW; uniform vec3 uCam,uSun; void main(){ gl_FragColor=vec4(deepCol(normalize(vW),uCam,uSun),1.); }`];

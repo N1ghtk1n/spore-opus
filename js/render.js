@@ -194,7 +194,7 @@
   const DRY = [0, 0, 0, 0], K = G.glob;
   function begin() { air = [0, 0, 0, 0]; K.uWat = K.uLamp = DRY; cur = main; two = false; main.begin(); }
   // дальше всё рисуется поверх космоса с чистой глубиной: так небо планеты ложится и на солнце, и на луны
-  function split() { two = true; cur = front; front.begin(); }
+  function split() { two = true; cur = front; front.begin(main); }
   // дымка между камерой и предметами на планете; k — её сила
   function haze(Rp, seaR, k) { air = [Rp, 1.17, seaR, k]; }
   // камера под водой: туман, каустика и фара сразу у всех программ

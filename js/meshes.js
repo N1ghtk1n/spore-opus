@@ -4,10 +4,12 @@
   const KS = root.KS, { V, Rng, hash, hsl } = KS;
 
   class Builder {
-    constructor() { this.p = []; this.n = []; this.c = []; }
+    // lod меньше 1 — та же фигура из меньшего числа граней, для предметов вдали
+    constructor(lod) { this.p = []; this.n = []; this.c = []; this.lod = lod || 1; }
+    cut(n, min) { return this.lod < 1 ? Math.max(Math.min(n, min), Math.round(n * this.lod)) : n; }
     // profile: [[радиус, высота]...]; o: at, dir (ось Y), scale, col, glow, seg, flat, lit {номер пояска: цвет свечения}
     lathe(profile, o) {
-      const seg = o.seg || 8, y = V.norm(o.dir || [0, 1, 0]), x = V.anyTangent(y), z = V.cross(x, y), s = o.scale || [1, 1, 1], at = o.at || [0, 0, 0];
+      const seg = this.cut(o.seg || 8, o.seg > 13 ? 12 : 4), y = V.norm(o.dir || [0, 1, 0]), x = V.anyTangent(y), z = V.cross(x, y), s = o.scale || [1, 1, 1], at = o.at || [0, 0, 0];
       const pt = (r, h, a) => {
         const l = [Math.cos(a) * r * s[0], h * s[1], Math.sin(a) * r * s[2]];
         return [0, 1, 2].map(i => at[i] + x[i] * l[0] + y[i] * l[1] + z[i] * l[2]);
@@ -28,13 +30,15 @@
       return this;
     }
     ball(r, o) {
-      const st = o.st || 5, pr = [];
+      if (this.lod < 1 && r < 0.036) return this; // бусины издали не видны
+      const st = this.cut(o.st || 5, 2), pr = [];
       for (let i = 0; i <= st; i++) { const a = i / st * Math.PI; pr.push([Math.sin(a) * r, -Math.cos(a) * r]); }
       return this.lathe(pr, o);
     }
     // Труба вдоль ломаной: рога, усы, пальцы
     tube(path, radii, o) {
-      const seg = o.seg || 7, fr = path.map((p, i) => V.norm(V.sub(path[Math.min(path.length - 1, i + 1)], path[Math.max(0, i - 1)])));
+      if (this.lod < 1 && path.length > 5) { const keep = (_, i) => i % 2 === 0 || i === path.length - 1; radii = radii.filter(keep); path = path.filter(keep); }
+      const seg = this.cut(o.seg || 7, 3), fr = path.map((p, i) => V.norm(V.sub(path[Math.min(path.length - 1, i + 1)], path[Math.max(0, i - 1)])));
       let x = V.anyTangent(fr[0]); const rings = path.map((p, i) => { x = V.tangent(x, fr[i]); const z = V.cross(x, fr[i]), out = []; for (let j = 0; j < seg; j++) { const a = j / seg * 6.28318531, n = V.add(V.mul(x, Math.cos(a)), V.mul(z, Math.sin(a))); out.push([V.mad(p, n, radii[i] * (o.flat || 1) * 1), n]); } return out; });
       for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < seg; j++) {
         const q = (j + 1) % seg, v = [rings[i][j], rings[i + 1][j], rings[i + 1][q], rings[i][q]];

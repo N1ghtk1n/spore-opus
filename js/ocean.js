@@ -41,7 +41,8 @@
 
   // Стаи планеты. env: { R, ground(d), sea() } — высота дна и радиус моря
   // Дальше s.far стаю не видно: к этой границе размер плавно сходит в ноль, поэтому никто не возникает рывком. В небе видно дальше, чем в воде
-  const reach = (s, sky) => sky ? clamp(s.size * 200, 42, 190) : s.size > 5 ? 64 : 52;
+  const reach = (s, sky) => sky ? clamp(s.size * 200, 42, 190) : s.size > 5 ? 84 : clamp(56 + s.size * 6, 58, 72); // в воде рыба уходит в ноль там, где её уже закрыла муть
+  const CLEAR = [0, 0, 0, 0]; // сверху дымку воздуха уже дала поверхность моря
   class Shoals {
     constructor(seed, life, env, sky) {
       this.env = env; this.sky = sky; this.species = shoalSpecies(seed, life, sky, env.folk); const N = this.N = sky ? 420 : 3000, small = this.species.filter(s => s.size < 5), big = this.species.find(s => s.size >= 5); this.home = []; if (!small.length) return;
@@ -67,7 +68,7 @@
           else { const dep = sea - gr; if (dep < s.need * 0.7) continue; sc *= smooth(s.need * 0.7, s.need, dep); const lo = gr + 0.22 + sc * 0.2, hi = sea - 0.3 - sc * 0.22; r = clamp(lerp(lo, hi, clamp(s.lvl + wob + (o.h[1] - 0.5) * 0.5, 0.03, 0.97)) + (h[1] - 0.5) * s.spread * 0.55, lo, Math.max(lo, hi)); }
           let p = V.mul(d, r), f = V.tangent(V.add(mv, V.mul(o.x, Math.cos(b) * 0.01)), d);
           if (ship) { const q = V.sub(p, ship), l = V.len(q), far = s.size > 3 ? 5.5 : 3.4; if (l < far) { const k2 = (1 - l / far); p = V.mad(p, V.mul(q, 1 / (l || 1)), k2 * far * 0.7); f = V.tangent(V.lerp(f, V.mul(q, 1 / (l || 1)), Math.min(1, k2 * 1.6)), d); const pr = V.len(p); if (!this.sky) p = V.mul(p, clamp(pr, gr + 0.2, sea - 0.2) / pr); } }
-          sc *= 1 - smooth(s.far * 0.68, s.far, V.dist(p, eye)); if (sc < 0.004) continue;
+          sc *= 1 - smooth(s.far * (this.sky ? 0.68 : 0.8), s.far, V.dist(p, eye)); if (sc < 0.004) continue;
           const j = s.count++ * 4; s.buf[0][j] = p[0]; s.buf[0][j + 1] = p[1]; s.buf[0][j + 2] = p[2]; s.buf[0][j + 3] = sc; s.buf[1][j] = f[0]; s.buf[1][j + 1] = f[1]; s.buf[1][j + 2] = f[2]; s.buf[1][j + 3] = t % 600 * s.hz * (0.9 + h[2] * 0.2) + h[0] * 6.28; total++;
         }
       }
@@ -76,9 +77,10 @@
     build(s) { const b = new Builder(); s.make(b, s.col); s.mesh = KS.G.mesh(b.attrs(), null, { inst: [['iP', 4, s.max], ['iF', 4, s.max]] }); }
     // модели готовятся заранее, по одной за раз, чтобы погружение не дёргалось
     step() { const s = this.max && this.species.find(q => !q.mesh); if (!s) return false; this.build(s); return true; }
-    draw(cam, ctx) {
+    // top — смотрим сквозь поверхность моря сверху
+    draw(cam, ctx, top) {
       const { R } = KS; for (const s of this.species) { if (!s.count) continue; if (!s.mesh) this.build(s);
-        R.add('fish', s.mesh, { ...R.lit(cam), ...ctx, uMode: s.mode, uAmp: s.amp }, 'off', 'tw', s.count, s.buf.map(q => q.subarray(0, s.count * 4))); }
+        R.add(top ? 'fishtop' : 'fish', s.mesh, { ...R.lit(cam), ...ctx, uMode: s.mode, uAmp: s.amp, ...(top ? { uAir: CLEAR } : null) }, top ? 'alpha' : 'off', 'tw', s.count, s.buf.map(q => q.subarray(0, s.count * 4))); }
     }
     free() { for (const s of this.species) if (s.mesh) { s.mesh.free(); s.mesh = null; } }
   }
@@ -98,19 +100,19 @@
     { name: 'морская трава', sway: 1.1, size: 0.6, grass: true, make(b, r) { for (let i = 0; i < 13; i++) { const a = i * 2.4, l = Math.sqrt(i / 13) * 0.5, x = Math.cos(a) * l, z = Math.sin(a) * l, h = r.range(0.55, 1.1), c = a * 1.7, w = 0.035, sx = Math.cos(c) * w, sz = Math.sin(c) * w, P = [[x - sx, -0.05, z - sz], [x + sx, -0.05, z + sz], [x * 1.2 + sx * 0.8, h * 0.6, z * 1.2 + sz * 0.8], [x * 1.2 - sx * 0.8, h * 0.6, z * 1.2 - sz * 0.8], [x * 1.5, h, z * 1.5]]; for (const k of [0, 1, 2, 0, 2, 3, 3, 2, 4]) { b.p.push(...P[k]); b.n.push(x * 0.4, 0.9, z * 0.4); const q = 0.45 + 0.6 * P[k][1] / h; b.c.push(q, q, q, 0); } } } },
     { name: 'камень', sway: 0, size: 1.5, rock: true, make(b, r) { for (let i = 0; i < 3; i++) b.lathe([[0, -0.5], [0.5, -0.3], [0.62, 0.1], [0.4, 0.45], [0, 0.55]].map(p => [p[0] * r.range(0.7, 1.2), p[1] * r.range(0.8, 1.2)]), { at: [i * r.range(-0.4, 0.4), 0, i * r.range(-0.4, 0.4)], dir: [r.range(-0.4, 0.4), 1, r.range(-0.4, 0.4)], scale: V.mul([1, 1, 1], i ? 0.6 : 1), col: W, seg: 7, flat: true }); } }
   ];
-  const FAR = 40, POINTS = 90000, CAP = 700;
+  const FAR = 66, TOP = 84, POINTS = 90000, CAP = 1600, NEAR = 24; // дальше FAR всё закрывает муть, а сверху сквозь воду видно на TOP
   class Reef {
     constructor(seed, srf, env, life) {
       this.seed = seed; this.env = env; this.life = life; const r = new Rng(hash(seed, 33)), hue = r.next(); this.at = null;
       this.pal = [hsl(hue, 0.85, 0.6), hsl(hue + r.range(0.25, 0.45), 0.85, 0.58), hsl(hue + r.range(0.55, 0.75), 0.8, 0.62), hsl(0.95 + r.range(-0.06, 0.09), 0.85, 0.62)]; this.rock = V.lerp(srf.rockB, srf.rockA, 0.4); this.weed = V.lerp(srf.vegA, hsl(0.2 + r.range(-0.08, 0.12), 0.7, 0.42), 0.6);
       const pool = CORAL.filter(c => !c.tall && !c.rock && !c.grass); while (pool.length > [0, 4, 6, 8][life]) pool.splice(r.int(pool.length), 1);
-      this.kinds = [...(life ? [...pool, CORAL.find(c => c.tall), CORAL.find(c => c.grass)] : []), CORAL.find(c => c.rock)].map(c => ({ c, n: 0, buf: [0, 1, 2].map(() => new Float32Array(CAP * 4)), out: [0, 1, 2].map(() => new Float32Array(CAP * 4)), mesh: null, next: [0, 1, 2].map(() => new Float32Array(CAP * 4)), m: 0 }));
+      this.kinds = [...(life ? [...pool, CORAL.find(c => c.tall), CORAL.find(c => c.grass)] : []), CORAL.find(c => c.rock)].map(c => ({ c, n: 0, buf: [0, 1, 2].map(() => new Float32Array(CAP * 4)), out: [0, 1, 2].map(() => new Float32Array(CAP * 4)), mesh: null, thin: null, away: [0, 1, 2].map(() => new Float32Array(CAP * 4)), next: [0, 1, 2].map(() => new Float32Array(CAP * 4)), m: 0 }));
     }
     // Пересобрать список вокруг камеры. Точки — золотая спираль по сфере, поэтому швов и повторов нет
     // Новый список собирается порциями в запасные массивы, а потом они меняются местами с рабочими
-    refresh(d, stamp, now) {
+    refresh(d, stamp, now, step = 5) {
       if (this.stamp !== stamp) { this.at = this.job = null; this.stamp = stamp; }
-      if (!this.job) { if (this.at && V.dist(this.at, d) * this.env.R < 5) return; this.job = this.gather(d); this.goal = d; }
+      if (!this.job) { if (this.at && V.dist(this.at, d) * this.env.R < step) return; this.job = this.gather(d); this.goal = d; }
       const end = performance.now() + 1.2; while (!this.job.next().done) if (!now && performance.now() > end) return;
       this.job = null; this.at = this.goal; for (const k of this.kinds) { [k.buf, k.next] = [k.next, k.buf]; k.n = k.m; }
     }
@@ -128,17 +130,25 @@
         if (k.m >= CAP) continue; const o = k.m++ * 4; k.next[0].set([p[0] * g, p[1] * g, p[2] * g, sc], o); k.next[1].set([h[0] * TAU, h[1], (h2[1] - 0.5) * 0.35, (h2[2] - 0.5) * 0.35], o); k.next[2].set([col[0], col[1], col[2], 0], o);
       }
     }
-    build(k) { const b = new Builder(); k.c.make(b, new Rng(hash(this.seed, 800 + CORAL.indexOf(k.c)))); k.mesh = KS.G.mesh(b.attrs(), null, { inst: [['iP', 4, CAP], ['iS', 4, CAP], ['iT', 4, CAP]] }); }
-    step() { const k = this.kinds.find(q => !q.mesh); if (!k) return false; this.build(k); return true; }
-    draw(cam, ctx, dir) {
-      const { R } = KS, e = cam.eye, F = cam.fwd; this.refresh(dir, ctx.stamp, !this.at);
+    // у каждого вида две сетки: подробная вблизи и простая дальше NEAR
+    build(k, thin) { const b = new Builder(thin ? 0.42 : 1); k.c.make(b, new Rng(hash(this.seed, 800 + CORAL.indexOf(k.c)))); k[thin ? 'thin' : 'mesh'] = KS.G.mesh(b.attrs(), null, { inst: [['iP', 4, CAP], ['iS', 4, CAP], ['iT', 4, CAP]] }); }
+    step() { const k = this.kinds.find(q => !q.mesh || !q.thin); if (!k) return false; this.build(k, !!k.mesh); return true; }
+    draw(cam, ctx, dir, top) {
+      const { R } = KS, e = cam.eye, F = cam.fwd, lim = top ? TOP : FAR, deep = top ? (ctx.uSeaR - 15) ** 2 : 0, near = (top ? 16 : NEAR) ** 2; this.refresh(dir, ctx.stamp, !this.at && !top, top ? 10 : 5);
       for (const k of this.kinds) {
-        if (!k.n) continue; let n = 0; for (let i = 0; i < k.n; i++) { const o = i * 4, x = k.buf[0][o] - e[0], y = k.buf[0][o + 1] - e[1], z = k.buf[0][o + 2] - e[2], f = x * F[0] + y * F[1] + z * F[2], q = x * x + y * y + z * z; if (q > FAR * FAR || f < -3 - k.buf[0][o + 3] || q > 90 && f * f < q * 0.3) continue; for (let b = 0; b < 3; b++) for (let c = 0; c < 4; c++) k.out[b][n * 4 + c] = k.buf[b][o + c]; k.out[2][n * 4 + 3] = 1 - smooth(FAR * 0.8, FAR, Math.sqrt(q)); n++; }
-        if (!n) continue; if (!k.mesh) this.build(k);
-        R.add('coral', k.mesh, { ...R.lit(cam), ...ctx, uSway: k.c.sway, uTall: k.c.tall ? 1 : 0 }, 'off', 'tw', n, k.out.map(q => q.subarray(0, n * 4)));
+        let n = 0, m = 0; const [P, S] = k.buf;
+        for (let i = 0; i < k.n; i++) {
+          const o = i * 4, x = P[o] - e[0], y = P[o + 1] - e[1], z = P[o + 2] - e[2], f = x * F[0] + y * F[1] + z * F[2], q = x * x + y * y + z * z, far = Math.min(lim, (top ? 64 : 50) + P[o + 3] * 16) * (top ? 0.5 + 0.5 * S[o + 1] : 0.88 + 0.12 * S[o + 1]); // сверху чем дальше, тем реже: каждый куст гаснет на своём расстоянии
+          if (q > far * far || f < -3 - P[o + 3] || q > 90 && f * f < q * 0.3 || top && P[o] * P[o] + P[o + 1] * P[o + 1] + P[o + 2] * P[o + 2] < deep) continue;
+          const away = q > near, T = away ? k.away : k.out, j = (away ? m++ : n++) * 4; for (let b = 0; b < 3; b++) for (let c = 0; c < 4; c++) T[b][j + c] = k.buf[b][o + c]; T[2][j + 3] = 1 - smooth(far * 0.8, far, Math.sqrt(q));
+        }
+        for (const [key, count, data] of [['mesh', n, k.out], ['thin', m, k.away]]) {
+          if (!count) continue; if (!k[key]) this.build(k, key === 'thin'); const u = { ...R.lit(cam), ...ctx, uSway: k.c.sway, uTall: k.c.tall ? 1 : 0 }; if (top) u.uAir = CLEAR;
+          R.add(top ? 'coraltop' : 'coral', k[key], u, top ? 'alpha' : 'off', 'tw', count, data.map(q => q.subarray(0, count * 4)));
+        }
       }
     }
-    free() { for (const k of this.kinds) if (k.mesh) { k.mesh.free(); k.mesh = null; } }
+    free() { for (const k of this.kinds) for (const q of ['mesh', 'thin']) if (k[q]) { k[q].free(); k[q] = null; } }
   }
   KS.O = { kit: { body, put, sides, flat, eyes, paint }, FISH, CORAL, Shoals, Reef, shoalSpecies };
 })(typeof window !== 'undefined' ? window : globalThis);

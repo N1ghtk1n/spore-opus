@@ -182,6 +182,28 @@ test('море: рыбы держатся между дном и поверхн�
   }
   const a = at(KS); assert(a[0] > 100, 'рыб ' + a[0]); assert.deepEqual(a, at(KS2)); assert.equal(new KS.O.Shoals(12345, 0, env, false).species.length, 0);
 });
+test('море: кораллы гаснут только там, где их уже закрыла муть, и не мельтешат на границе', () => {
+  const env = { R: 150, sea: () => 150, ground: () => 142 }, murk = l => 1 - Math.exp(-Math.pow(l * 0.036, 1.45)), got = []; // murk — та же формула, что в шейдере воды
+  const reef = new KS.O.Reef(4242, { rockA: [.4, .4, .4], rockB: [.3, .3, .3], vegA: [.2, .5, .2] }, env, 3); reef.build = (k, thin) => { k[thin ? 'thin' : 'mesh'] = { thin }; };
+  KS.R = { lit: () => ({}), add: (prog, m, u, blend, flags, n, data) => got.push([prog, m.thin, n, data.map(q => q.slice())]) };
+  let far = 0, near = 0, soon = 1; const eye = [0, 146, 0];
+  reef.draw({ eye, fwd: [1, 0, 0] }, {}, [0, 1, 0]); for (const k of reef.kinds) assert(k.n < 1600, k.c.name + ': не хватило места');
+  for (const [prog, thin, n, d] of got) for (let i = 0; i < n; i++) { const l = Math.hypot(...[0, 1, 2].map(j => d[0][i * 4 + j] - eye[j])), k = d[2][i * 4 + 3]; assert(prog === 'coral' && thin === l > 24); if (l > 45) far++; else near++; if (k < 1) soon = Math.min(soon, murk(l)); }
+  assert(near > 100 && far > 100, `вблизи ${near}, вдали ${far}`); assert(soon > 0.74, 'коралл тает при мути ' + soon.toFixed(2));
+  got.length = 0; reef.draw({ eye: [0, 165, 0], fwd: [0, -1, 0] }, { uSeaR: 150 }, [0, 1, 0], true); assert(got.length && got.every(q => q[0] === 'coraltop') && got.reduce((a, q) => a + q[2], 0) > 100, 'с воздуха рифа не видно'); delete KS.R;
+  for (const c of KS.O.CORAL) { const size = lod => { const b = new KS.Builder(lod); c.make(b, new KS.Rng(5)); assert(b.p.length && ![...b.p, ...b.n].some(x => !isFinite(x)), c.name); return b.p.length; }; assert(size(0.42) <= size(1), c.name); }
+});
+test('кадр из двух слоёв: планета не затирает буферы солнца и лун, нарисованных до неё', () => {
+  class Obj { constructor() { this.children = []; this.attributes = {}; } setAttribute(n, a) { this.attributes[n] = a; } setDrawRange() {} } class Attr { constructor(a) { this.array = a; } setUsage() {} clearUpdateRanges() {} addUpdateRange() {} }
+  const three = { Scene: Obj, BufferGeometry: Obj, InstancedBufferGeometry: Obj, BufferAttribute: Attr, InstancedBufferAttribute: Attr, RawShaderMaterial: class { constructor(o) { Object.assign(this, o); } }, Mesh: class { constructor(g, m) { this.geometry = g; this.material = m; } } };
+  const ctx = vm.createContext({ console }); ctx.window = { KS: {}, THREE: three }; vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/gl.js'), 'utf8'), ctx); const G = ctx.window.KS.G;
+  const patch = G.mesh([['aP', 3, new Float32Array(9)]], null, { inst: [['iNode', 4, 8]] }), sun = G.program('', '', 'sun'), land = G.program('', '', 'land'), main = new G.Pass(), front = new G.Pass(), nodes = (n, v) => [new Float32Array(n * 4).fill(v)];
+  for (let i = 0; i < 3; i++) {
+    main.begin(); main.add(sun, patch, {}, 'off', 'tw', 6, nodes(6, 1)); front.begin(main); front.add(land, patch, {}, 'off', 'tw', 2, nodes(2, 9));
+    const g = main.scene.children[0].geometry; assert.equal(g.instanceCount, 6, 'у солнца осталось заплаток: ' + g.instanceCount); assert.equal(g.attributes.iNode.array[0], 1); assert.equal(front.scene.children[0].geometry.instanceCount, 2);
+  }
+  assert(/front\.begin\(main\)/.test(fs.readFileSync(path.join(__dirname, '../js/render.js'), 'utf8')), 'второй слой кадра должен продолжать счёт первого');
+});
 group = 'fauna';
 test('жизнь: стада держатся ареала, ареалы малы, хищники охотятся, добыча убегает', () => {
   const b = U.system(U.home()).bodies[1], R = 150, srf = U.surface(b), env = { R, siteDir: srf.siteDir, height: d => 1.5 + KS.gn(d[0] * 5, d[1] * 5, d[2] * 5) * 5, onBite() { env.bites = (env.bites || 0) + 1; } };

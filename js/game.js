@@ -653,7 +653,11 @@
       R.creature(cam, pilot.mesh, C.pose(pilot.sk, st, pilot.bones), R.shipMatrix({ up: foot.dir, fwd: foot.fwd, pos: fp, size: UM }), foot.dir, L.sun, sky3, s.atm);
       if (L.flash > 0) R.glow(cam, V.mad(fp, foot.dir, pilot.tall), 2 + (1 - L.flash) * 14, V.mul([1, 0.95, 0.75], L.flash), 1, false);
     }
-    R.drawPlanetSea(e, gfx, cam, model, L.sun, o); if (p.folk && kd > 0.01) p.folk.after(); R.drawPlanetAir(e, gfx, cam, model, L.sun, o);
+    R.drawPlanetSea(e, gfx, cam, model, L.sun, o);
+    if (p.sea_ && gfx.ready && kd > 0.5 && c.uWet > 0.3 && s.temp < 0.78 && V.len(eye) - p.sea_ < 75) { // риф и рыбы видны и сверху, сквозь воду
+      const wl = { ...life, uSeaR: p.sea_, uTemp: s.temp }; if (p.reef) p.reef.draw(cam, wl, V.norm(eye), true); if (p.fish) { p.fish.update(g.t, eye, null, cam.fwd); p.fish.draw(cam, wl, true); }
+    }
+    if (p.folk && kd > 0.01) p.folk.after(); R.drawPlanetAir(e, gfx, cam, model, L.sun, o);
     if (!foot && !b.gas && rc > 1.1 && kd > 0) g.again(); // облако рисуется целым столбом: то, что позади корабля, ложилось и на него
     if (kd > 0.5 && !b.gas) {
       foam.draw(cam, dt, p.sea_, g.t, 0.3 + 0.7 * smooth(-0.15, 0.3, V.dot(sd, L.sun))); const night = 1 - smooth(-0.2, 0.08, V.dot(sd, L.sun));

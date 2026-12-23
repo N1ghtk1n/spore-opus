@@ -98,7 +98,8 @@
   const BLEND = { off: [T && T.NoBlending], alpha: [T && T.CustomBlending, T && T.SrcAlphaFactor, T && T.OneMinusSrcAlphaFactor], add: [T && T.CustomBlending, T && T.OneFactor, T && T.OneFactor], pre: [T && T.CustomBlending, T && T.OneFactor, T && T.OneMinusSrcAlphaFactor] };
   class Pass {
     constructor() { this.scene = new T.Scene(); this.scene.matrixAutoUpdate = this.scene.matrixWorldAutoUpdate = false; this.pool = new Map(); this.stamp = 0; }
-    begin() { this.stamp = ++serial; this.scene.children.length = 0; for (const p of this.pool.values()) p.n = 0; }
+    // same — проход того же кадра: буферы экземпляров у них общие, и второй не должен занимать те, что первый ещё не нарисовал
+    begin(same) { this.stamp = same ? same.stamp : ++serial; this.scene.children.length = 0; for (const p of this.pool.values()) p.n = 0; }
     get empty() { return !this.scene.children.length; }
     // blend: off | alpha | add | pre; flags: 'w' — писать глубину, 't' — проверять глубину
     add(prog, m, vals, blend, flags, n, data) {
