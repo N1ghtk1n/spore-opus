@@ -385,12 +385,18 @@ void main(){ vQ=vec2(mod(aV,2.),floor(aV*.5))*2.-1.; vec3 u=normalize(iP.xyz),a=
     `varying vec2 vQ; varying vec4 vC; void main(){ float r=dot(vQ,vQ); if(r>1.) discard; float k=1.-r; vec3 c=vC.rgb; if(vC.a>0.) c=pow(1.-exp(-c*1.35),vec3(1./2.2)); gl_FragColor=vC.a>0.?vec4(c*vC.a*k,vC.a*k):vec4(c*k*k,0.); }`];
   // --- свет орденов (js/orders.js). Всё идёт в режиме pre: яркий свет прибавляется к кадру, чёрный — закрывает его
   // Фигуры из света: iP — место и размер, iF — вперёд и растяжение вдоль него, iU — вверх и сила, iT — цвет и признак чёрного света
-  S.light = [`attribute vec3 aP,aN; attribute vec4 aC,iP,iF,iU,iT; uniform mat4 uVP; varying vec3 vN,vP; varying vec4 vT; varying vec3 vA;
-void main(){ vec3 u=normalize(iU.xyz),r=normalize(cross(u,iF.xyz)),f=cross(r,u); mat3 m=mat3(r,u,f); vP=iP.xyz+m*(aP*vec3(iP.w,iP.w,iP.w*(iF.w>0.?iF.w:1.))); vN=m*aN; vT=iT; vA=vec3(aC.a,iU.w,aP.y); gl_Position=uVP*vec4(vP,1); }`,
+  // iT.w: растяжение вдоль верха, минус — чёрный свет. Под землю фигуры не уходят: вершина, попавшая ниже грунта или воды, ложится на них
+  S.light = [COMMON + `attribute vec3 aP,aN; attribute vec4 aC,iP,iF,iU,iT;` + DRAPE + `varying vec3 vN,vP; varying vec4 vT; varying vec3 vA;
+void main(){ vec3 u=normalize(iU.xyz),r=normalize(cross(u,iF.xyz)),f=cross(r,u),k=vec3(1.,abs(iT.w),iF.w>0.?iF.w:1.); mat3 m=mat3(r,u,f); vP=iP.xyz+m*(aP*k*iP.w); float l=length(vP),g=max(land(vP/l),uSeaR)+.07; if(l<g) vP*=g/l;
+  vN=m*(aN/k); vT=vec4(iT.rgb,step(iT.w,0.)); vA=vec3(aC.a,iU.w,aP.y); gl_Position=uVP*vec4(vP,1); }`,
     `varying vec3 vN,vP,vA; varying vec4 vT; uniform vec3 uCam; uniform float uTime;
-void main(){ float rim=1.-abs(dot(normalize(vN),normalize(uCam-vP))),r2=rim*rim,scan=.5+.5*sin(vA.z*22.-uTime*5.),hot=r2*rim;
-  if(vT.w>.5){ gl_FragColor=vec4((vec3(.006,.006,.012)+vT.rgb*(hot*.95+vA.x*.6))*vA.y,(.74+.26*r2)*vA.y); return; }
-  gl_FragColor=vec4((vT.rgb*(.17+.14*scan+1.05*r2+vA.x)+vec3(1.)*hot*.4)*vA.y,vA.y*(.22+.3*r2)); }`];
+void main(){ float rim=1.-abs(dot(normalize(vN),normalize(uCam-vP))),r2=rim*rim,scan=.5+.5*sin(vA.z*22.-uTime*5.),hot=r2*rim,ed=max(vA.x,0.); // минус в яркости рёбер — это сияние вокруг тела: сквозь него видно хозяина
+  if(vT.w>.5){ gl_FragColor=vec4((vec3(.006,.006,.012)+vT.rgb*(hot*.95+ed*.6))*vA.y,(vA.x<0.?.16+.5*r2:.74+.26*r2)*vA.y); return; }
+  gl_FragColor=vec4((vT.rgb*(.17+.14*scan+1.05*r2+ed)+vec3(1.)*hot*.4)*vA.y,vA.y*(.22+.3*r2)); }`];
+  // Волна света на земле и воде: iP — середина и радиус гребня, iF — ось и ширина шлейфа, iT — цвет и сила (минус — чёрный свет). aP: по кругу и поперёк, 1 — гребень
+  S.wave = [COMMON + `attribute vec3 aP; attribute vec4 iP,iF,iT;` + DRAPE + `uniform vec3 uCam; varying float vK; varying vec4 vT;
+void main(){ vec3 z=cross(iP.xyz,iF.xyz),d=normalize(iP.xyz+(iF.xyz*aP.x+z*aP.y)*(iP.w-(1.-aP.z)*iF.w)/uR); vec3 p=d*(max(land(d),uSeaR)+.08); float l=distance(uCam,p); vK=aP.z; vT=iT; gl_Position=uVP*vec4(p+d*l*.002+normalize(uCam-p)*(.06+l*.014),1); }`,
+    `varying float vK; varying vec4 vT; void main(){ float a=abs(vT.w),e=smoothstep(1.,.93,vK),b=vK*vK*e,h=pow(vK,9.)*e; if(vT.w<0.){ gl_FragColor=vec4((vec3(.01,.01,.02)*b+vT.rgb*h*.9)*a,(b*.8+h*.15)*a); return; } gl_FragColor=vec4((vT.rgb*b*.5+mix(vT.rgb,vec3(1.),.45)*h*.8)*a,b*.12*a); }`];
   // Лучи, следы и молнии: отрезок от iP к iF, четвёртое число — полуширина. iU: яркость в начале и в конце, вид (2 — бегущие волны), сдвиг
   S.streak = [`attribute float aV; attribute vec4 iP,iF,iU,iT; uniform mat4 uVP; uniform vec3 uCam; varying vec3 vQ; varying vec4 vU,vT;
 void main(){ vec2 q=vec2(mod(aV,2.)*2.-1.,floor(aV*.5)); vec3 d=iF.xyz-iP.xyz,p=mix(iP.xyz,iF.xyz,q.y); float w=max(mix(iP.w,iF.w,q.y),distance(uCam,p)*.0011); vQ=vec3(q,length(d)); vU=iU; vT=iT; gl_Position=uVP*vec4(p+normalize(cross(d,uCam-p)+vec3(1e-6))*q.x*w,1); }`,

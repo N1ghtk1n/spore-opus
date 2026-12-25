@@ -6,7 +6,7 @@
 
   // Копии одной фигуры из света
   class Glass extends Batch {
-    put(p, s, f, u, pw, st, col, dark) { this.add(p, s, f, u, pw, col, dark); if (st) this.a[1][(this.n - 1) * 4 + 3] = st; else this.a[1][(this.n - 1) * 4 + 3] = 1; }
+    put(p, s, f, u, pw, st, col, dark, tall) { this.add(p, s, f, u, pw, col); const k = this.n * 4 - 1; this.a[1][k] = st || 1; this.a[3][k] = (tall || 1) * (dark ? -1 : 1); } // st — растяжение вдоль f, tall — вдоль u
     draw(vals) { if (this.n) R.add('light', this.m, vals, 'pre', 't', this.n, this.a.map(x => x.subarray(0, this.n * 4))); this.n = 0; }
   }
 
@@ -15,22 +15,28 @@
     step() { if (this.done) return false; if (this.job.next().done) { this.done = true; this.job = null; } return true; }
     *build() {
       const c = this.civ, k = this.k; while (!c.ready) yield; const grid = []; for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) grid.push((i + a) / 7 * 2 - 1, 0, (j + b) / 7 * 2 - 1);
-      const quad = [['aV', 1, new Float32Array([0, 1, 2, 2, 1, 3])]]; this.cast = new Quads([['aP', 3, new Float32Array(grid)]], ['iP', 'iF', 'iU'], 420); this.pool = new Quads(quad, ['iP', 'iT'], 160); this.glows = new Quads(quad, ['iP', 'iT'], 700); this.smoke = new Quads(quad, ['iP', 'iT'], 1300); this.streak = new Quads(quad, ['iP', 'iF', 'iU', 'iT'], 1900); yield;
+      const quad = [['aV', 1, new Float32Array([0, 1, 2, 2, 1, 3])]]; this.cast = new Quads([['aP', 3, new Float32Array(grid)]], ['iP', 'iF', 'iU'], 420); this.pool = new Quads(quad, ['iP', 'iT'], 160); { const W = []; for (let i = 0; i < 120; i++) for (let j = 0; j < 4; j++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const q = (i + a) / 120 * 6.2831853; W.push(Math.sin(q), Math.cos(q), (j + b) / 4); } this.waves = new Quads([['aP', 3, new Float32Array(W)]], ['iP', 'iF', 'iT'], 48); } this.glows = new Quads(quad, ['iP', 'iT'], 700); this.smoke = new Quads(quad, ['iP', 'iT'], 1300); this.streak = new Quads(quad, ['iP', 'iF', 'iU', 'iT'], 1900); yield;
       for (const t of c.towns) { this.roads.push([t, pave(c, t)]); yield; }
       for (const q of new Set(c.towns.flatMap(t => t.b.map(b => b.k)).concat(k === 0 ? ['gblock'] : []))) { this.b[q] = new Batch(Rl.build(Rl.TOWERS, q, k, c.n.seed)); yield; }
-      for (const q of [['egg', 'dome', 'shield', 'fist', 'hammer', 'sword', 'gear', 'ram', 'bridge', 'hand', 'bird', 'wing', 'globe', 'hoop', 'drop'], ['egg', 'hoop', 'maw', 'scythe', 'sword', 'shield'], ['egg', 'hoop', 'drop', 'chain'], ['egg', 'hoop', 'scythe', 'dome']][k]) { this.l[q] = new Glass(Rl.build(Rl.LIGHT, q, k)); yield; }
+      for (const q of [['aura', 'egg', 'dome', 'shield', 'fist', 'hammer', 'sword', 'gear', 'ram', 'bridge', 'hand', 'bird', 'wing', 'globe', 'hoop', 'drop'], ['aura', 'egg', 'hoop', 'maw', 'jaw', 'scythe', 'sword', 'shield'], ['aura', 'egg', 'hoop', 'drop', 'link'], ['aura', 'egg', 'hoop', 'scythe', 'dome']][k]) { this.l[q] = new Glass(Rl.build(Rl.LIGHT, q, k)); yield; }
       if (k === 1) this.tools = new Batch(T0.build(T0.TOOL, 'hammer', { seed: 1, pal: {} }));
-      for (const who of O.CAST[k]) { const g = who.g(), set = []; let sk = null; for (const cell of [0.055, 0.12]) { const it = C.meshSteps(g, cell); let r; for (;;) { r = it.next(); if (r.done) break; yield; } sk = sk || r.value.sk; const d = O.outfit(r.value, g, k, who); set.push(G.mesh(d.attrs, d.idx)); yield; } this.skin.push({ sk, hi: set[0], lo: set[1] }); }
+      for (const who of O.CAST[k]) { const g = who.g(), set = []; let sk = null, box = null; for (const cell of [0.055, 0.12]) { const it = C.meshSteps(g, cell); let r; for (;;) { r = it.next(); if (r.done) break; yield; } sk = sk || r.value.sk; const d = O.outfit(r.value, g, k, who); if (!box) { const p = r.value.pos; let x = 0, y = 0, a = 1e9, b = -1e9; for (let i = 0; i < p.length; i += 3) { x = Math.max(x, Math.abs(p[i])); y = Math.max(y, p[i + 1]); a = Math.min(a, p[i + 2]); b = Math.max(b, p[i + 2]); } box = [Math.max(0.42 * y, x * 1.25), y * 1.12 / 2, Math.max(0.42 * y, (b - a) * 0.66), (a + b) / 2]; } set.push(G.mesh(d.attrs, d.idx)); yield; } this.skin.push({ sk, hi: set[0], lo: set[1], box }); }
     }
-    free() { for (const k in this.b) this.b[k].free(); for (const k in this.l) this.l[k].free(); for (const s of this.skin) { s.hi.free(); s.lo.free(); } for (const [, m] of this.roads) if (m) m.free(); for (const k of ['cast', 'pool', 'glows', 'smoke', 'streak', 'tools']) if (this[k]) this[k].free(); }
+    free() { for (const k in this.b) this.b[k].free(); for (const k in this.l) this.l[k].free(); for (const s of this.skin) { s.hi.free(); s.lo.free(); } for (const [, m] of this.roads) if (m) m.free(); for (const k of ['cast', 'waves', 'pool', 'glows', 'smoke', 'streak', 'tools']) if (this[k]) this[k].free(); }
     ground(d) { const p = this.p; return Math.max(p.ground(d), p.sea_ || 0) + 0.05; }
 
     // --- то, чем пользуются сцены
     hide(p, r) { const e = this.eye, F = this.fwd; return (p[0] - e[0]) * F[0] + (p[1] - e[1]) * F[1] + (p[2] - e[2]) * F[2] < -r; }
     near(T, s) { const p = V.mul(s.dir, T.base), d = V.dist(p, this.eye); return d < NEAR + 4 + s.r + s.far && !this.hide(p, s.r + 5) && T.seen; }
     see(p, lim) { const d = V.dist(p, this.eye); if (d >= lim || d > 6 && this.hide(p, 4) || V.dot(p, this.eye) < this.low * V.len(p)) return 0; return fade(d, lim); }
-    man(a, P, F, U1, st, act) { a.act = act; a.F = F; const d = V.dist(P, this.eye), lim = st && st.fly ? SKY : NEAR; if (d > lim || d > 4 && this.hide(P, 2 + a.size) || V.dot(P, this.eye) < this.low * V.len(P)) return; a.far = d; a.wp = P; a.dir = V.norm(P); a.U = U1; a.st = st || {}; a.lim = lim; this.crowd.push(a); }
-    light(n, P, s, F, U1, pw, st, dark) { if (pw < 0.012 || s < 0.01) return; const d = V.dist(P, this.eye), lim = 70 + s * 75; if (d > lim || this.hide(P, s * 3 + 2)) return; const b = this.l[n]; if (b) b.put(P, s, F, U1, pw * fade(d, lim) * this.pull, st, this.civ.col, this.k === 3); }
+    man(a, P, F, U1, st, act) { a.act = act; a.F = F; a.P = P; a.up = U1; const d = V.dist(P, this.eye), lim = st && st.fly ? SKY : NEAR; if (d > lim || d > 4 && this.hide(P, 2 + a.size) || V.dot(P, this.eye) < this.low * V.len(P)) return; a.far = d; a.wp = P; a.dir = V.norm(P); a.U = U1; a.st = st || {}; a.lim = lim; this.crowd.push(a); }
+    light(n, P, s, F, U1, pw, st, tall) { if (pw < 0.012 || s < 0.01) return; const d = V.dist(P, this.eye), lim = 70 + s * 75; if (d > lim || this.hide(P, s * 3 + 2)) return; const b = this.l[n]; if (b) b.put(P, s, F, U1, pw * fade(d, lim) * this.pull, st, this.civ.col, this.k === 3, tall); }
+    // сияние вокруг тела, которое только что поставили через man: по его росту и ширине, низ — у ступней
+    aura(a, pw, k) { const S = this.skin[a.kind]; if (!S) return; const b = S.box, s = UM * a.size * (k || 1); this.light('aura', V.mad(V.mad(a.P, a.F, b[3] * s), a.up, -0.012), b[0] * s, a.F, a.up, pw, b[2] / b[0], b[1] / b[0]); }
+    // волна света бежит по земле и воде, поэтому постройки её загораживают, а не протыкают. r — где гребень, w — ширина шлейфа
+    wave(P, r, w, pw) { if (pw < 0.02 || V.dist(P, this.eye) > 90 + r || this.hide(P, r + 3)) return; const c = this.civ.col, z = pw * this.pull, d = V.norm(P); this.waves.add([d[0], d[1], d[2], r], [...V.anyTangent(d), Math.min(w, r)], [c[0], c[1], c[2], this.k === 3 ? -z : z]); }
+    // цепь от A до B: звенья одного размера, соседние повёрнуты на четверть. sag — провис
+    chain(A, B, sag, pw, w) { const l = V.dist(A, B), n = Math.max(2, Math.round((l + sag * sag * 2.6 / l) / (0.94 * w))), up = V.norm(A), q = k => V.mad(V.lerp(A, B, k), up, -4 * k * (1 - k) * sag); let p = A; for (let i = 0; i < n; i++) { const e = q((i + 1) / n), f = V.norm(V.sub(e, p)), x = V.norm(V.cross(up, f)); this.light('link', V.lerp(p, e, 0.5), w, f, i % 2 ? x : V.cross(f, x), pw); p = e; } }
     line(A, B, a, b, c, d, kind, q) { if (c < 0.01 && d < 0.01) return; const s = this.streak; if (this.hide(A, 6) && this.hide(B, 6)) return; const z = this.pull; s.add([A[0], A[1], A[2], a], [B[0], B[1], B[2], b], [c * z, d * z, kind || 0, q || 0], [this.civ.col[0], this.civ.col[1], this.civ.col[2], this.k === 3 ? 1 : 0]); }
     glow(P, s, pw, core) { if (pw < 0.01) return; const d = V.dist(P, this.eye); if (d > 240 || this.hide(P, s)) return; const c = this.civ.col, z = pw * 0.8 * this.pull * fade(d, 240) * (this.k === 3 ? 0.55 : 1); this.glows.add([P[0], P[1], P[2], s + d * 0.004], [c[0] * z, c[1] * z, c[2] * z, core === undefined ? 0.5 : core]); }
     puddle(P, s, pw) { const c = this.civ.col, z = pw * 0.55 * this.pull; this.pool.add([P[0], P[1], P[2], s], [c[0] * z, c[1] * z, c[2] * z, -1]); }
@@ -50,7 +56,7 @@
         if (Lp < 230) { for (const f of T.fires) { if (f.map !== map) { const d = T.at(f.x, f.z); f.map = map; f.p = V.mad(V.mul(d, this.p.ground(d)), d, f.h); } this.puff(f.p, 0.9, 5, 9, T.seed + (f.x * 7 | 0)); this.glow(f.p, 1.6 + 0.8 * night, 0.5 + 0.4 * night, 0.1); if (night > 0.05) this.puddle(f.p, 3, night * 0.7); } T.smokes.forEach((s, i) => { const d = T.at(s.x, s.z), p = V.mul(d, this.p.ground(d) + s.h); if (V.dist(p, eye) < 160 && !this.hide(p, 4)) for (let j = 0; j < 12; j++) this.smoke.add([...p, 1.4 * fade(V.dist(p, eye), 160)], [hash01(i + 60, j * 3), hash01(i + 60, j * 3 + 1), hash01(i + 60, j * 3 + 2), 2]); }); }
       }
       c.act(this, t); this.people(cam, o, day);
-      for (const [T, m] of this.roads) if (m && T.seen) R.add('road', m, V0, 'alpha', 't'); this.cast.draw('cast', V0, 'alpha'); this.pool.draw('lights', V0, 'add'); for (const k in this.b) this.b[k].draw(V0); if (this.tools) this.tools.draw(V0); this.V0 = V0;
+      for (const [T, m] of this.roads) if (m && T.seen) R.add('road', m, V0, 'alpha', 't'); this.cast.draw('cast', V0, 'alpha'); this.pool.draw('lights', V0, 'add'); this.waves.draw('wave', V0, 'pre'); for (const k in this.b) this.b[k].draw(V0); if (this.tools) this.tools.draw(V0); this.V0 = V0;
     }
     // свет — после всего твёрдого
     after() { if (!this.V0) return; this.smoke.draw('smoke', this.V0, 'pre'); for (const k in this.l) this.l[k].draw(this.V0); this.streak.draw('streak', this.V0, 'pre'); this.glows.draw('lights', this.V0, 'add'); this.V0 = null; }
