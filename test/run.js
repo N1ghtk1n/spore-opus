@@ -391,6 +391,21 @@ test('кости Ада свои и одного цвета', () => {
   const { TOWERS, INK, build } = KS.Relics, trim = INK[4].trim, key = (k, i) => { const b = build(TOWERS, k, i); return b.p.length + ':' + b.p.slice(0, 90).map(v => v.toFixed(2)).join(); }, others = new Set(['rskull', 'kskull', 'rribs', 'kribs'].map((k, i) => key(k, i % 2 ? 3 : 2)));
   for (const k of ['hskull', 'hram', 'hbones', 'hcoil']) { assert(!others.has(key(k, 4)), k + ' взят с другой планеты'); const b = build(TOWERS, k, 4); let bone = 0, all = 0; for (let i = 0; i < b.c.length; i += 4) { if (b.c[i + 3] > 0) continue; all++; const q = b.c[i] / trim[0]; if (Math.abs(b.c[i + 1] / trim[1] - q) < 0.02 && Math.abs(b.c[i + 2] / trim[2] - q) < 0.02) bone++; } assert(bone > all * 0.85, k + ': другой цвет кости ' + bone + '/' + all); }
 });
+test('глаза черепов горят всегда, а не стеклом окна; у ноздрей нет чёрных кругов', () => {
+  const { TOWERS, build } = KS.Relics; for (const [k, n] of [['hskull', 2], ['hram', 4]]) { const b = build(TOWERS, k, 4); let lit = 0, black = 0; for (let i = 0; i < b.c.length; i += 4) { const g = b.c[i + 3]; assert(g < 0.3 || g >= 2, k + ': свечение ' + g + ' шейдер примет за окно'); if (g >= 2) lit++; else if (b.c[i] < 0.007 && b.p[i / 4 * 3 + 1] > 1.5) black++; } assert(lit >= n * 14 * 9 && black === 0, J([k, lit, black])); }
+});
+test('за горизонтом прячется только то, чего правда не видно', () => {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/folk.js'), 'utf8'), vm.createContext({ window: { KS }, Math })); const { horizon, sunk } = KS.Folk, S = { p: { sea_: 100, map: {} } }, r = new KS.Rng(5); let hid = 0, saw = 0;
+  for (let i = 0; i < 6000; i++) { // луч от глаза к верхушке пересекает шар моря — значит, предмет закрыт планетой
+    const eye = [0, 100 + r.range(1, 150), 0], a = r.range(0, 3), l = r.range(99, 112), H = r.range(1, 14), q = { p: [Math.sin(a) * l, Math.cos(a) * l, 0] }, top = [Math.sin(a) * (l + H), Math.cos(a) * (l + H), 0], v = V.sub(top, eye), t = Math.max(0, Math.min(1, -V.dot(eye, v) / V.dot(v, v)));
+    horizon(S, eye, 100); const gone = V.len(V.mad(eye, v, t)) < 100 - 1e-6; if (sunk(S, q, H)) { hid++; assert(gone, J([a, l, H, eye[1]])); } else if (l >= 100) assert(!gone, 'лишнее: ' + J([a, l, H, eye[1]])); else saw++;
+  }
+  assert(hid > 1000); horizon(S, [0, 95, 0], 100); assert(!sunk(S, { p: [0, -90, 0] }, 2), 'из-под воды не прячем');
+});
+test('в Аду нет площадок с дорожками: у каждого места своя земля, пятна сходят на нет', () => {
+  const o = world(KS, U.system(U.HELL).bodies[0]), sets = new Map(); for (const T of o.towns) { assert.equal(T.discs.length + T.roads.length + T.paint.length, 0, T.title[0] + ': нарисована площадка или дорожка'); assert(T.soil.length > 5, T.title[0] + ': голая земля'); for (const q of T.soil) assert(q.rx > 0.2 && q.ry > 0.2 && Number.isFinite(q.x + q.z + q.fx + q.fz) && q.kind >= 0 && q.kind < 10, J(q)); sets.set(T.kind, T.soil.length); }
+  assert(new Set(o.towns.flatMap(T => T.soil.map(q => q.kind))).size === 10); for (const T of o.towns) assert(Math.max(...T.soil.map(q => q.rx)) < 26);
+});
 test('Ад: повторяется из seed, места по всему шару, нигде нет пустого края', () => {
   const b = U.system(U.HELL).bodies[0], o = world(KS, b), R = KS.U.worldR(b), f = o => J([o.towns.map(t => [t.title, t.b.map(b => [b.k, b.x, b.z, b.s]), t.play.length]), o.bands.map(q => [q.what, q.c]), o.ways]); assert.equal(f(o), f(world(KS2, KS2.U.system(U.HELL).bodies[0])));
   assert(U.surface(b).order.sites.length >= 20 && o.bands.length > 70 && new Set(o.towns.map(t => t.kind)).size >= 12); assert(U.surface(b).brushes.length <= U.MAX_BRUSH); assert.equal(D.encode(b, D.baseline(b)), null);

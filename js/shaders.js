@@ -333,7 +333,8 @@ void main(){ vec4 p=vec4(aP,1); vec3 q=vec3(0),n=vec3(0);
   { int b=int(aB.y+.5)*3; q+=aW.y*vec3(dot(uB[b],p),dot(uB[b+1],p),dot(uB[b+2],p)); n+=aW.y*vec3(dot(uB[b].xyz,aN),dot(uB[b+1].xyz,aN),dot(uB[b+2].xyz,aN)); }
   { int b=int(aB.z+.5)*3; q+=aW.z*vec3(dot(uB[b],p),dot(uB[b+1],p),dot(uB[b+2],p)); n+=aW.z*vec3(dot(uB[b].xyz,aN),dot(uB[b+1].xyz,aN),dot(uB[b+2].xyz,aN)); }
   { int b=int(aB.w+.5)*3; q+=aW.w*vec3(dot(uB[b],p),dot(uB[b+1],p),dot(uB[b+2],p)); n+=aW.w*vec3(dot(uB[b].xyz,aN),dot(uB[b+1].xyz,aN),dot(uB[b+2].xyz,aN)); }
-  vec4 w=uM*vec4(q,1); vP=w.xyz; vN=mat3(uM[0].xyz,uM[1].xyz,uM[2].xyz)*n; vC=aC.a<-.5?aC.rgb*uDye:aC.rgb*(uTone>0.?uTone:1.); vE=max(aC.a,0.); vUp=uUpV; gl_Position=uVP*w; }`, LITFS];
+  vec4 w=uM*vec4(q,1); vP=w.xyz; vN=mat3(uM[0].xyz,uM[1].xyz,uM[2].xyz)*n; vC=aC.a<-.5?aC.rgb*uDye:aC.rgb*(uTone>0.?uTone:1.); vE=max(aC.a,0.); vUp=uUpV; gl_Position=uVP*w; }`,
+    LITFS.replace('void main(){', 'uniform float uVeil; void main(){ if(uVeil>0.&&fract(52.98292*fract(dot(gl_FragCoord.xy,vec2(.0671106,.0058372))))<uVeil) discard;')]; // вдали житель тает точками, а не уменьшается
 
   // --- поселения. Копии одной модели: iP — место и размер, iF — вперёд, iU — вверх и доля горящих окон, iT — краска.
   // Если iP короче двух единиц, это направление от центра планеты: высоту земли шейдер находит сам
@@ -360,8 +361,42 @@ void main(){ vec3 d=normalize(vP); float l=distance(uCam,vP),near=1.-smoothstep(
   else if(k<8.5) c=vec3(.4,.4,.43);
   else if(k<9.5) c=mix(vec3(.15,.125,.095),vec3(.1,.13,.06),smoothstep(-.2,.5,n1.w))*(1.+n2.w*.5*near);
   else if(k<11.5){ vec2 g=abs(fract(q*(k<10.5?.9:1.3))-.5); float m=smoothstep(.5,.46,max(g.x,g.y)); c=(k<10.5?vec3(.2,.25,.215):vec3(.075,.062,.045))*(1.+n1.w*.2+n2.w*.12*near)*mix(1.,.5+.5*m,near); }
-  else { c=(k<12.5?vec3(.15,.045,.035):k<13.5?vec3(.1,.1,.112):vec3(.07,.046,.042))*(1.+n1.w*.35+n2.w*.3*near); a=1.-smoothstep(.72,1.,e+n1.w*.25); }
-  float day=smoothstep(-.18,.25,dot(d,uSun)),dif=max(dot(d,uSun)*.8+.2,0.); vec3 amb=mix(vec3(.12,.13,.18),uSky*.4+.12,day*(.4+.6*uAtm)); c*=vec3(1.3,1.2,1.05)*dif*day+amb; if(k>13.5) c+=vec3(1.,.13,.006)*pow(1.-smoothstep(0.,.13,abs(n1.w+n2.w*.2-.12)),2.)*.85; /* раскалённые щели в базальте */ if(a<.02) discard; gl_FragColor=veil(outc(c,a),vP,uCam,uSun,uSky,uAtm); }`];
+  else { c=(k<12.5?vec3(.15,.045,.035):vec3(.1,.1,.112))*(1.+n1.w*.35+n2.w*.3*near); a=1.-smoothstep(.72,1.,e+n1.w*.25); }
+  float day=smoothstep(-.18,.25,dot(d,uSun)),dif=max(dot(d,uSun)*.8+.2,0.); vec3 amb=mix(vec3(.12,.13,.18),uSky*.4+.12,day*(.4+.6*uAtm)); c*=vec3(1.3,1.2,1.05)*dif*day+amb; if(a<.02) discard; gl_FragColor=veil(outc(c,a),vP,uCam,uSun,uSky,uAtm); }`];
+
+  // Земля Ада. Пятна без ровного края: каждое сходит на нет само. iP — середина и полуширина плитки, iF — вперёд и полудлина,
+  // iU — вид, seed, сила, добавка; iT — сдвиг плитки от середины пятна и размеры пятна. Большое пятно собрано из плиток
+  S.soil = [COMMON + `attribute vec3 aP; attribute vec4 iP,iF,iU,iT;` + DRAPE + `uniform vec3 uCam; varying vec3 vP; varying vec4 vQ,vK;
+void main(){ vec3 u=iP.xyz,r=normalize(cross(u,iF.xyz)),f=cross(r,u); vec2 w=iT.xy+aP.xz*vec2(iP.w,iF.w); vec3 d=normalize(u*uR+r*w.x+f*w.y); vP=d*(land(d)+.055); float l=distance(uCam,vP); vQ=vec4(w/iT.zw,w); vK=iU; gl_Position=uVP*vec4(vP+d*l*.0016+normalize(uCam-vP)*(.035+l*.013),1); }`,
+  COMMON + VEIL + NZ + `varying vec3 vP; varying vec4 vQ,vK; uniform vec3 uCam,uSun,uSky; uniform float uAtm,uTime;
+float hs(float x){ return fract(sin(x*12.9898+4.137)*4375.5453); }
+// чешуя: место внутри чешуйки (меньше 1) или 9, если её здесь нет
+float scale(vec2 p,float row,float sd,float r,out float h){ float o=.5*mod(row,2.),x=floor(p.x-o)+.5+o; h=hs(x*1.7+row*5.3+sd); if(hs(x*3.1+row*2.3+sd)<smoothstep(.55,1.,r)) return 9.; return length((p-vec2(x,row))*vec2(1.3,.8))/.7; }
+void main(){ vec2 q=vQ.xy,g=vQ.zw; float k=vK.x,sd=vK.y,ex=vK.w,r=length(q),l=distance(uCam,vP),near=1.-smoothstep(10.,45.,l),a=0.,hot=0.,t=atan(q.x,q.y)/6.2831853+.5; vec4 n1=nz(vP*1.6),n2=nz(vP*8.); vec3 c=vec3(.012,.009,.009),d=normalize(vP);
+  if(k<.5){ // гарь языками вокруг огня; ex — костная пыль
+    float m=9.+floor(hs(sd)*5.),x=t*m,i=floor(x),f=x-i; f=f*f*(3.-2.*f); float b=mix(hs(mod(i,m)+sd),hs(mod(i+1.,m)+sd),f); b=.36+.46*b*b+n1.w*.13; a=1.-smoothstep(b*.25,b,r);
+    if(ex>.5){ c=vec3(.19,.15,.12)*(1.+n2.w*.5*near); a*=.62*smoothstep(-.5,.4,n2.w+.5*(1.-r)); } else { a*=.93; hot=smoothstep(.3,.7,n2.w)*(1.-smoothstep(.1,.5,r))*(.4+.15*sin(uTime*2.+n1.w*20.)); } }
+  else if(k<1.5){ // трещины от середины: ветвятся и тоньшают до волоска; ex — где они начинаются
+    float n=6.+floor(hs(sd+3.)*3.),i0=floor(t*n); for(int j=-1;j<2;j++){ float id=mod(i0+float(j),n),h=hs(id+sd*1.7),h2=hs(id*3.1+sd),an=((i0+float(j)+.5+(h-.5)*.6)/n-.5)*6.2831853; vec2 e=vec2(sin(an),cos(an)); float u=dot(q,e),v=q.x*e.y-q.y*e.x+.05*sin(u*11.+h*30.)+.022*sin(u*29.+h2*40.),len=.6+.4*h2; if(u<0.) continue;
+      for(int b=0;b<2;b++){ if(b==1){ float u1=len*(.32+.25*h),s=h2>.5?1.:-1.,be=.5+.4*h; vec2 z=vec2(u-u1,v); u=z.x*cos(be)+z.y*sin(be)*s; v=z.y*cos(be)-z.x*sin(be)*s+.03*sin(u*17.+h*9.); len*=.42; } if(u<0.||u>len) continue; float y=1.-u/len,w=(b==0?.034:.022)*(.7+.6*h)*pow(y,.7),o=abs(v)/w; a=max(a,(1.-smoothstep(1.,3.4,o))*.85*min(1.,y*3.)); hot=max(hot,(1.-smoothstep(.3,1.,o))*(.35+.65*y)*(.82+.18*sin(uTime*1.1-u*9.+h*6.))); } }
+    float o=smoothstep(ex,ex+.03,r); a*=o; hot*=o; }
+  else if(k<2.5){ // борозды от когтей
+    for(int j=0;j<4;j++){ float z=float(j)-1.5,h=hs(z+sd),len=.98-.2*abs(z)-.2*h,y=q.y/len,w=.12*(1.-y*y); if(w<=0.) continue; float o=abs(q.x-z*.45-.25*q.y*q.y*(hs(sd+9.)-.5)-.03*sin(q.y*8.+h*9.))/w,lip=smoothstep(.8,1.1,o)*(1.-smoothstep(1.2,2.,o)),cut=1.-smoothstep(.5,1.,o); c=mix(c,vec3(.17,.1,.075),lip); a=max(a,max(cut*.95,lip*.6)); hot=max(hot,(1.-smoothstep(.05,.45,o))*.55*(1.-y*y)*step(.35,h)); } }
+  else if(k<3.5){ // серная корка
+    float b=.58+.26*n1.w+.1*n2.w,z=n2.w*.5+.5; a=(1.-smoothstep(b-.3,b,r))*(.45+.5*smoothstep(.2,.6,z)); c=mix(vec3(.25,.13,.01),vec3(.62,.45,.05),z)*(.8+.5*smoothstep(b-.5,b-.1,r)); }
+  else if(k<4.5){ // чешуя: к краю чешуек всё меньше, ровной границы нет
+    vec2 p=g/vec2(1.3,.8); float rw=floor(p.y),h,h1,z=r+n1.w*.12,o=scale(p,rw+1.,sd,z,h),o1=scale(p,rw,sd,z,h1); bool up=o<1.; if(up||o1<1.35){ float e=up?o:o1,v=up?h:h1; c=vec3(.052,.034,.032)*(.6+.9*v)*(1.+n2.w*.2*near)*(up?1.:.62+.38*smoothstep(1.,1.3,o)); c+=vec3(.085,.05,.038)*smoothstep(.72,.95,e)*(up?1.:0.); a=.96; if(!up&&o<8.) hot=(1.-smoothstep(1.,1.12,o))*step(.45,h)*(.5+.4*sin(uTime*.7+h*40.))*(1.-smoothstep(.5,.95,r)); } }
+  else if(k<5.5){ // след взрыва: воронка и тонкие лучи
+    float x=t*17.,i=floor(x),h=hs(mod(i,17.)+sd),len=.35+.65*h*h,o=abs(x-i-.5)*2.; a=max(1.-smoothstep(.2,.42,r+n1.w*.1),(1.-smoothstep(.1,.9,o+r/len*.5))*(1.-smoothstep(len*.4,len,r)))*.92; hot=exp(-pow((r-.17-n1.w*.04)/.05,2.))*.75*(.6+.4*n2.w); }
+  else if(k<6.5){ // желоб с расплавом: от горна к наковальне
+    float y=q.y,e=1.-y*y,v=g.x+(.3*sin(y*3.6+sd)+.09*sin(y*11.+sd*3.))*e,w=.2*(1.+.35*n1.w)*smoothstep(1.,.85,abs(y))+.0001,o=abs(v)/w; c=mix(c,vec3(.115,.08,.068),smoothstep(.95,1.4,o)*(1.-smoothstep(1.7,2.4,o))); a=1.-smoothstep(1.9,2.6,o); hot=(1.-smoothstep(.3,1.05,o))*(.8+.2*sin(g.y*2.6-uTime*2.4+sd)); }
+  else if(k<7.5){ // лужа: чёрная под клетками, ex — выплеснутое варево
+    float w=t*6.2831853,b=.55+.15*sin(w*3.+sd)+.1*sin(w*5.+sd*2.3)+n1.w*.1,f=pow(1.-max(dot(normalize(uCam-vP),d),0.),3.); a=(1.-smoothstep(b-.07,b,r))*.94; c=(ex>.5?vec3(.2,.016,.004):vec3(.02,.009,.012))+uSky*f*.5; hot=ex>.5?.4*smoothstep(b-.4,b-.12,r)*a*(.7+.3*sin(uTime*1.7+w*2.)):0.; }
+  else if(k<8.5){ // ряды, процарапанные копьями: у каждого своя длина
+    float z=.66,y=(g.y+.2*sin(g.x*.55+sd)+.07*n1.w)/z,i=floor(y),R=length(g)/max(r,.001),hl=sqrt(max(0.,R*R-i*i*z*z))*(.55+.45*hs(i+sd)),w=.2*smoothstep(0.,2.4,hl-abs(g.x+(hs(i*2.+sd)-.5)*3.))+.0001,o=abs(fract(y)-.5)/w,lip=smoothstep(.8,1.1,o)*(1.-smoothstep(1.2,2.2,o)); c=mix(c,vec3(.15,.095,.075),lip); a=max(1.-smoothstep(.5,1.,o),lip*.55)*step(.004,w); hot=(1.-smoothstep(.1,.5,o))*smoothstep(.15,.6,n1.w)*.6*step(.05,w); }
+  else { // языки, которыми пламя лизнуло землю: у корня ещё тлеют
+    float u=q.y*.5+.5; for(int j=0;j<5;j++){ float z=float(j)-2.,h=hs(z+sd),h2=hs(z*2.7+sd),s=u/(.5+.5*h2); if(s>=1.) continue; float w=.25*pow(s+.02,.3)*pow(1.-s,.85),o=abs(q.x-z*.3-(h-.5)*.16-.13*s*sin(s*5.+h*20.))/w,b=1.-smoothstep(.5,1.,o+n1.w*.15); a=max(a,b*.95*smoothstep(0.,.08,s)); hot=max(hot,b*(1.-smoothstep(.05,.75,s))*(1.-smoothstep(.1,.85,o))*(.75+.25*sin(uTime*2.2-s*8.+h*9.))*smoothstep(0.,.08,s)); } }
+  float day=smoothstep(-.18,.25,dot(d,uSun)),dif=max(dot(d,uSun)*.8+.2,0.); vec3 amb=mix(vec3(.12,.13,.18),uSky*.4+.12,day*(.4+.6*uAtm)); c=c*(vec3(1.3,1.2,1.05)*dif*day+amb)+mix(vec3(.8,.045,.003),vec3(1.5,.4,.035),hot)*hot*1.15; a=max(a,min(1.,hot*2.))*vK.z; if(a<.012) discard; gl_FragColor=veil(outc(c,a),vP,uCam,uSun,uSky,uAtm); }`];
 
   // Тень дома или жителя: коробка, протянутая от солнца по земле. iP — место и полуширина, iF — вперёд и полудлина, iU.x — высота, iU.y — сила
   S.cast = [COMMON + `attribute vec3 aP; attribute vec4 iP,iF,iU;` + DRAPE + `uniform vec3 uCam,uSun; varying vec2 vQ,vS,vH; varying float vA,vR;
