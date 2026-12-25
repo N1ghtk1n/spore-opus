@@ -7,8 +7,12 @@
   // Копии одной фигуры из света
   class Glass extends Batch {
     put(p, s, f, u, pw, st, col, dark, tall) { this.add(p, s, f, u, pw, col); const k = this.n * 4 - 1; this.a[1][k] = st || 1; this.a[3][k] = (tall || 1) * (dark ? -1 : 1); } // st — растяжение вдоль f, tall — вдоль u
-    draw(vals) { if (this.n) R.add('light', this.m, vals, 'pre', 't', this.n, this.a.map(x => x.subarray(0, this.n * 4))); this.n = 0; }
+    pass(vals, flags) { if (this.n) R.add('light', this.m, vals, 'pre', flags, this.n, this.a.map(x => x.subarray(0, this.n * 4))); }
+    draw(vals) { this.pass(vals, 't'); this.n = 0; }
   }
+
+  // Сияния и купола прозрачны насквозь. Остальные фигуры цельные: сначала их глубина, потом цвет, и части не просвечивают друг через друга
+  const SOFT = { aura: 1, egg: 1, dome: 1, globe: 1, hoop: 1 };
 
   class OrderView {
     constructor(civ, planet) { this.civ = civ; this.k = civ.k; this.p = planet; this.b = {}; this.l = {}; this.skin = []; this.roads = []; this.seen = []; this.said = []; this.job = this.build(); this.done = false; this.frame = 0; this.crowd = []; this.eye = [0, 0, 0]; this.fwd = [0, 0, 1]; this.t = 0; this.ref = up => V.anyTangent(up); }
@@ -59,7 +63,7 @@
       for (const [T, m] of this.roads) if (m && T.seen) R.add('road', m, V0, 'alpha', 't'); this.cast.draw('cast', V0, 'alpha'); this.pool.draw('lights', V0, 'add'); this.waves.draw('wave', V0, 'pre'); for (const k in this.b) this.b[k].draw(V0); if (this.tools) this.tools.draw(V0); this.V0 = V0;
     }
     // свет — после всего твёрдого
-    after() { if (!this.V0) return; this.smoke.draw('smoke', this.V0, 'pre'); for (const k in this.l) this.l[k].draw(this.V0); this.streak.draw('streak', this.V0, 'pre'); this.glows.draw('lights', this.V0, 'add'); this.V0 = null; }
+    after() { if (!this.V0) return; this.smoke.draw('smoke', this.V0, 'pre'); for (const k in this.l) if (SOFT[k]) this.l[k].draw(this.V0); for (const k in this.l) if (!SOFT[k]) this.l[k].pass(this.V0, 'twd'); for (const k in this.l) if (!SOFT[k]) this.l[k].draw(this.V0); this.streak.draw('streak', this.V0, 'pre'); this.glows.draw('lights', this.V0, 'add'); this.V0 = null; }
 
     people(cam, o, day) {
       const L = this.crowd, P = this.p; L.sort((x, y) => x.far - y.far); const edge = L.length > CROWD ? L[CROWD].far : 1e9; if (L.length > CROWD) L.length = CROWD;
