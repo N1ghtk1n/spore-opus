@@ -10,6 +10,10 @@ python3 -m http.server 8137
 
 Затем открой `http://localhost:8137`. Можно и просто открыть `index.html`, сервер игре не обязателен.
 
+## GitHub Pages
+
+После каждого пуша в `main` игру публикует `.github/workflows/pages.yml`, адрес: https://n1ghtk1n.github.io/spore-opus/. Один раз нужно включить это в репозитории: Settings → Pages → Source → GitHub Actions. Запустить публикацию вручную можно на вкладке Actions кнопкой Run workflow.
+
 ## Управление
 
 | Клавиша | Действие |
