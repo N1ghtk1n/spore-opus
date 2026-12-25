@@ -59,6 +59,7 @@
   ];
   // Перекрасить кожу в форму и надеть знак с кольцом. model — из C.meshSteps, k — орден, who — запись из CAST
   function outfit(model, g, k, who) {
+    if (k === 4) return KS.Orders.hellfit(model, g, who); // демонов одевает js/hell.js
     const { sk } = model, S = SUIT[k], col = Rl.INK[k].glow, P = model.pos, A = model.attrs[2][2], Bn = model.attrs[3][2], Wt = model.attrs[4][2], idx = model.idx, wear = who.wear || 'suit', last = sk.n - 2, arm = sk.limbs.find(l => l.k === 'arm'), up = sk.S[Math.min(sk.n - 1, sk.root + 1)][1] - sk.S[sk.root][1] > 0.08;
     const own = new Map(); for (const l of sk.limbs) l.base.forEach(b => { for (let i = 0; i < 4; i++) if (l.k === 'leg' || i < 3) own.set(b + i, [l, i]); });
     let nv = 0; for (let i = 0; i < model.skinTris * 3; i++) nv = Math.max(nv, idx[i] + 1); const paint = (i, c, e) => { const q = 0.86 + 0.28 * hash01(i, 3) * 0.5; A[i * 4] = c[0] * q; A[i * 4 + 1] = c[1] * q; A[i * 4 + 2] = c[2] * q; A[i * 4 + 3] = e || 0; };
@@ -91,22 +92,26 @@
   }
 
   // --- жилы света по всей планете: [точки, ширина, сдвиг]. Зелёные — сетка фонаря, жёлтые — молнии, красные — сосуды, чёрные — трещины
-  function ways(k, seed, R, c, x) {
+  function ways(k, seed, R, c, x, sites) {
     const r = new Rng(hash(seed, 71)), z = V.cross(c, x), out = [], dir = (a, l) => V.norm(V.add(V.mul(c, cos(l)), V.mul(V.add(V.mul(x, sin(a)), V.mul(z, cos(a))), sin(l)))), l0 = 31 / R, line = (a0, l, end, w, amp, step, fork, sh) => { const P = []; let a = a0, n = 0; while (l < end) { P.push(dir(a, l)); a = a0 + (a - a0) * 0.8 + r.range(-amp, amp) / Math.max(0.35, sin(l)); l += step * r.range(0.7, 1.3); if (fork > 0 && n++ > 2 && r.next() < 0.22) line(a, l, l + (end - l) * r.range(0.25, 0.6), w * 0.65, amp * 1.3, step, fork - 1, sh + l * R * 0.045); } if (P.length > 1) out.push([P, w, sh]); };
     if (k === 0) { for (let i = 0; i < 12; i++) { const P = []; for (let l = l0; l < PI - (i % 2 ? 0.75 : 0.16); l += 0.03) P.push(dir(i / 12 * TAU + 0.13, l)); out.push([P, i % 2 ? 0.7 : 1.1, 0]); } for (const [l, w] of [[0.42, 0.8], [0.8, 0.9], [1.2, 0.9], [PI / 2, 1.8], [1.94, 0.9], [2.34, 0.9], [2.72, 0.8]]) { const P = []; for (let i = 0; i <= 220; i++) P.push(dir(i / 220 * TAU, l)); out.push([P, w, 1.2]); } }
-    else if (k === 1) for (let i = 0; i < 11; i++) line((i + r.range(-0.2, 0.2)) / 11 * TAU + 0.15, l0, r.range(1.6, 2.9), 1.3, 0.2, 0.075, 1, i * 0.4); else if (k === 2) for (let i = 0; i < 12; i++) line((i + r.range(-0.3, 0.3)) / 12 * TAU + 0.15, l0, r.range(1.8, 3), 1.5, 0.05, 0.04, 2, i * 0.7); else for (let i = 0; i < 9; i++) line((i + r.range(-0.3, 0.3)) / 9 * TAU + 0.2, l0, r.range(0.8, 2.2), 1.6, 0.14, 0.05, 2, i * 0.5);
+    else if (k === 1) for (let i = 0; i < 11; i++) line((i + r.range(-0.2, 0.2)) / 11 * TAU + 0.15, l0, r.range(1.6, 2.9), 1.3, 0.2, 0.075, 1, i * 0.4); else if (k === 2) for (let i = 0; i < 12; i++) line((i + r.range(-0.3, 0.3)) / 12 * TAU + 0.15, l0, r.range(1.8, 3), 1.5, 0.05, 0.04, 2, i * 0.7); else if (k === 4) { // лавовые трещины: извилистые, равномерно по шару, обходят места стороной и упираются друг в друга, а не пересекаются крест-накрест
+      const st = 2.1 / R, all = [], next = [], turn = (h, p, a) => V.add(V.mul(h, cos(a)), V.mul(V.cross(p, h), sin(a))), shut = p => (sites || []).some(t => V.dist(t.dir, p) * R < t.T + 1.5);
+      const walk = (p, h, n, w, sh, fork) => { if (shut(p)) return; const P = [p]; let bend = 0, drift = r.range(-0.07, 0.07); for (let i = 0; i < n; i++) { bend = bend * 0.45 + r.range(-0.5, 0.5); h = turn(h, p, bend + drift); if (r.next() < 0.12) drift = r.range(-0.12, 0.12); const q = V.norm(V.add(p, V.mul(h, st))); h = V.tangent(h, q); if (shut(q)) break; let to = null, m = 2.3 / R; if (i > 1) for (const o of all) { const d = V.dist(o, q); if (d < m) { m = d; to = o; } } if (to) { P.push(to); break; } P.push(q); p = q; if (fork > 0 && i > 3 && r.next() < 0.13) next.push([q, turn(h, q, (r.next() < 0.5 ? -1 : 1) * r.range(0.6, 1.1)), Math.round(n * r.range(0.3, 0.6)), w * 0.62, sh + i * 0.1, fork - 1]); } if (P.length > 3) { all.push(...P); out.push([P, w, sh]); } };
+      for (let i = 0; i < 44; i++) { const y = 1 - (i + 0.5) / 44 * 2, a = i * 2.39996 + r.range(-0.4, 0.4), p = V.norm([cos(a) * Math.sqrt(1 - y * y), y, sin(a) * Math.sqrt(1 - y * y)]); walk(p, turn(V.anyTangent(p), p, r.range(0, TAU)), 13 + r.int(14), r.range(1.5, 2.5), i * 0.6, 2); } while (next.length) walk(...next.shift()); return out;
+    } else for (let i = 0; i < 9; i++) line((i + r.range(-0.3, 0.3)) / 9 * TAU + 0.2, l0, r.range(0.8, 2.2), 1.6, 0.14, 0.05, 2, i * 0.5);
     return out;
   }
 
   // --- общие приёмы сцен
   const win = (u, a, b, s) => smooth(a, a + (s || 0.04), u) * (1 - smooth(b - (s || 0.04), b, u)), cyc = (t, T, off) => { const q = t / T + (off || 0), n = Math.floor(q); return [q - n, n]; }, mix3 = (a, b, k) => V.lerp(a, b, k);
   const TITLE = [['Веридан, город Светоча Воли', 'городу старейшин'], ['Кхарат, крепость Светоча Страха', 'крепости легиона'], ['Гематр, озеро Светоча Ярости', 'алому озеру'], ['Нихель, Немой Светоч', 'Немому Светочу']];
-  const NAME = { drill: ['Полигон дозорных', 'полигону дозорных'], forge: [['Кузница колец', 'кузнице колец'], ['Подневольные кузни', 'подневольным кузням']], watch: [['Дальний дозор', 'дальнему дозору'], ['Стрельбище оружейников', 'стрельбищу оружейников']], pits: ['Ямы страха', 'ямам страха'], prison: ['Скала узников', 'скале узников'], bones: ['Костяное лежбище', 'костяному лежбищу'], altar: ['Алтарь колец', 'алтарю колец'], graves: ['Погост', 'погосту'], giants: ['Кладбище великанов', 'кладбищу великанов'] };
+  const NAME = { drill: [['Полигон дозорных', 'полигону дозорных']], forge: [['Кузница колец', 'кузнице колец'], ['Подневольные кузни', 'подневольным кузням']], watch: [['Дальний дозор', 'дальнему дозору'], ['Стрельбище оружейников', 'стрельбищу оружейников']], pits: ['Ямы страха', 'ямам страха'], prison: ['Скала узников', 'скале узников'], bones: ['Костяное лежбище', 'костяному лежбищу'], altar: ['Алтарь колец', 'алтарю колец'], graves: ['Погост', 'погосту'], giants: ['Кладбище великанов', 'кладбищу великанов'] };
   const PEOPLE = ['кольцо воли строит из света всё, что держит в уме', 'кольцо страха питается чужим испугом', 'кольцо ярости заменяет сердце и жжёт как кислота', 'чёрные кольца поднимают мёртвых'];
   const LIFT = { gcouncil: 0.15, garena: 0.16, ypit: 0.16, ypodium: 0.5 }; // высота пола у того, на чём стоят
 
   class Site extends Civ.Settlement {
-    constructor(o, i, s, Z) { super(o, i, s.dir, null, { kind: s.kind, T: s.T, Z }); this.play = []; this.k = o.k; const n = NAME[s.kind]; this.title = s.kind === 'citadel' ? TITLE[o.k] : Array.isArray(n[0]) ? n[o.k] : n; this.ids = 0; }
+    constructor(o, i, s, Z) { super(o, i, s.dir, null, { kind: s.kind, T: s.T, Z }); this.play = []; this.k = o.k; const n = NAME[s.kind]; this.title = s.kind === 'citadel' ? TITLE[o.k] : typeof n[0] === 'string' ? n : n[o.k]; this.ids = 0; }
     pos(x, z, h) { const d = this.at(x, z); return V.mul(d, this.civ.env.ground(d) + (h || 0)); }
     air(x, z, h) { return V.mul(this.at(x, z), this.base + h); } // над местом — от одной высоты, чтобы полёт не дрожал на кочках
     put(k, x, z, fx, fz, o) {
@@ -319,26 +324,27 @@
   // --- вся планета ордена. Снаружи выглядит так же, как народ (KS.Civ.Civ): места, стены, подписи
   class Order {
     constructor(b, srf, env) {
-      const k = srf.order.k; this.k = k; this.env = env; this.R = env.R; this.n = { size: 30, people: PEOPLE[k], era: 3, seed: b.seed, order: k, hue: 0 }; this.col = Rl.INK[k].glow; this.siteDir = srf.siteDir; this.fauna = null; this.links = []; this.tracks = []; this.t = 0; const c = srf.order.sites[0].dir;
-      this.towns = srf.order.sites.map((s, i) => new Site(this, i, s, V.tangent(V.sub(i ? c : srf.siteDir, s.dir), s.dir))); this.cities = this.towns.slice(0, 1); this.x = V.tangent(V.sub(srf.siteDir, c), c); this.ways = ways(k, b.seed, this.R, c, this.x); this.sky = this.voyage(); this.job = this.make(); this.ready = false;
+      const k = srf.order.k; this.k = k; this.env = env; this.R = env.R; this.b = b; this.n = { size: 30, people: PEOPLE[k], era: 3, seed: b.seed, order: k, hue: 0 }; this.col = Rl.INK[k].glow; this.siteDir = srf.siteDir; this.fauna = null; this.links = []; this.tracks = []; this.t = 0; const c = srf.order.sites[0].dir;
+      this.towns = srf.order.sites.map((s, i) => new Site(this, i, s, V.tangent(V.sub(i ? c : srf.siteDir, s.dir), s.dir))); this.cities = this.towns.slice(0, 1); this.x = V.tangent(V.sub(srf.siteDir, c), c); this.ways = ways(k, b.seed, this.R, c, this.x, srf.order.sites); this.sky = this.voyage(); this.job = this.make(); this.ready = false;
     }
     step() { if (this.ready) return false; if (this.job.next().done) { this.ready = true; this.job = null; } return true; }
     late() { return false; }
-    *make() { for (const T of this.towns) { T.base = this.env.ground(T.c); for (const d of this.env.keep || []) if (V.dist(d, T.c) * this.R < T.half) { const [x, z] = T.loc(d); T.rect(x, z, 0, 1, 1.4, 1.4, q => { T.occ[q] = KEEP; }); } yield* PLAN[this.k][T.kind](T); T.ready = true; yield; } }
+    *make() { for (const T of this.towns) { T.base = this.env.ground(T.c); for (const d of this.env.keep || []) if (V.dist(d, T.c) * this.R < T.half) { const [x, z] = T.loc(d); T.rect(x, z, 0, 1, 1.4, 1.4, q => { T.occ[q] = KEEP; }); } yield* PLAN[this.k][T.kind](T); T.ready = true; yield; } if (this.k === 4) yield* KS.Hell.wilds(this, this.b); }
     // Дальние дозоры: клинья облетают всю планету через главный город
-    voyage() { const T = this.towns[0], c = T.c, k = this.k, L = []; for (let i = 0; i < 4; i++) { const a = 0.4 + i * 0.77, w = V.norm(V.add(V.mul(this.x, sin(a)), V.mul(V.cross(c, this.x), cos(a)))), m = T.folk(k === 2 ? 4 : 5, k === 3 ? [0, 1, 2, 4] : [0, 1, 3, 5].filter(q => k !== 0 || q !== 3)), v = [0.075, 0.09, 0.085, 0.035][k] * (i % 2 ? 1 : -1); L.push({ m, Q: t => { const s = t * v + i * 1.55, q = k === 2 ? 0.05 * sin(s * 9 + i) : 0; return V.mul(V.norm(V.add(V.add(V.mul(c, cos(s)), V.mul(w, sin(s))), V.mul(V.cross(c, w), q))), this.R + 21 + i * 2.2 + 2 * sin(s * 5 + i)); } }); } return L; }
+    voyage() { if (this.k === 4) return KS.Hell.sky(this, this.towns[0]); const T = this.towns[0], c = T.c, k = this.k, L = []; for (let i = 0; i < 4; i++) { const a = 0.4 + i * 0.77, w = V.norm(V.add(V.mul(this.x, sin(a)), V.mul(V.cross(c, this.x), cos(a)))), m = T.folk(k === 2 ? 4 : 5, k === 3 ? [0, 1, 2, 4] : [0, 1, 3, 5].filter(q => k !== 0 || q !== 3)), v = [0.075, 0.09, 0.085, 0.035][k] * (i % 2 ? 1 : -1); L.push({ m, Q: t => { const s = t * v + i * 1.55, q = k === 2 ? 0.05 * sin(s * 9 + i) : 0; return V.mul(V.norm(V.add(V.add(V.mul(c, cos(s)), V.mul(w, sin(s))), V.mul(V.cross(c, w), q))), this.R + 21 + i * 2.2 + 2 * sin(s * 5 + i)); } }); } return L; }
     update(dt, t) { this.t = t; if (!this.ready) return; }
     // разыграть всё, что видно: E сам решает, что достаточно близко
-    act(E, t) { for (const T of this.towns) if (T.ready) for (const s of T.play) if (E.near(T, s)) s.f(E, t); for (const q of this.sky) wedge(E, q.m, q.Q, t, { act: 'облетает планету', lean: this.k === 3 ? 0.5 : 1.25, gap: 1.1, lag: this.k === 3 ? 0.5 : 0.2, lim: 230, trail: 11, step: this.k === 3 ? 0.35 : 0.16, st: this.k === 3 ? { arm: [0.4, 0.4] } : null }); }
+    act(E, t) { for (const T of this.towns) if (T.ready) for (const s of T.play) if (E.near(T, s)) s.f(E, t); if (this.k === 4) return KS.Hell.act(this, E, t); for (const q of this.sky) wedge(E, q.m, q.Q, t, { act: 'облетает планету', lean: this.k === 3 ? 0.5 : 1.25, gap: 1.1, lag: this.k === 3 ? 0.5 : 0.2, lim: 230, trail: 11, step: this.k === 3 ? 0.35 : 0.16, st: this.k === 3 ? { arm: [0.4, 0.4] } : null }); }
     label(a) { return a.name + ': ' + (a.act || 'несёт службу'); }
     near(d) { let b = null, bd = 1e9; for (const t of this.towns) { const q = V.dist(t.c, d) * this.R; if (q < bd) { bd = q; b = t; } } return [b, bd]; }
     town(d, more) { for (const t of this.towns) if (V.dist(t.c, d) * this.R < t.T + (more || 0)) return t; return null; }
-    bare(d) { for (const t of this.towns) if (V.dist(t.c, d) * this.R < t.T + 2) return true; return false; }
+    bare(d) { for (const t of this.towns) if (V.dist(t.c, d) * this.R < t.T + 2) return true; return this.k === 4 && !!KS.Hell.wildAt(this, d, 0.7); }
     cellAt(d) { for (const t of this.towns) if (V.dist(t.c, d) * this.R < t.half * 1.3) { const [x, z] = t.loc(d); return [t, t.cell(x, z)]; } return null; }
     paved(d) { const q = this.cellAt(d); return !!q && q[1] >= 0 && q[0].occ[q[1]] !== FREE; }
     roof(d) { const q = this.cellAt(d); return q && q[1] >= 0 ? q[0].top[q[1]] / 10 : 0; }
     deck(d) { for (const t of this.towns) if (V.dist(t.c, d) * this.R < t.half) { const [x, z] = t.loc(d); for (const b of t.b) { const h = LIFT[b.k]; if (!h) continue; const a = x - b.x, c = z - b.z; if (b.k === 'ypodium' ? Math.abs(-a * b.fz + c * b.fx) < b.w / 2 && Math.abs(a * b.fx + c * b.fz) < b.d / 2 : a * a + c * c < (b.w / 2) ** 2) return this.env.ground(d) + h * b.s; } } return 0; }
     push(d, rad) {
+      if (this.wild) { const q = KS.Hell.wildAt(this, d, rad); if (q) { const f = V.tangent(V.sub(d, q.d), q.d), m = q.rad * 0.75 + rad; return V.norm(V.mad(q.d, f, m / this.R)); } }
       for (const t of this.towns) if (V.dist(t.c, d) * this.R < t.half * 1.3) { let [x, z] = t.loc(d), hit = false; for (const b of t.b) { if (b.soft) continue; const a = x - b.x, c = z - b.z, l = Math.hypot(a, c); if (l > (b.w + b.d) / 2 + 1) continue; if (b.round) { const r = b.round + rad - 0.06; if (l < r) { const k = r / (l || 1e-3); x = b.x + (l ? a : 1e-3) * k; z = b.z + c * k; hit = true; } continue; } const u = -a * b.fz + c * b.fx, v = a * b.fx + c * b.fz, U1 = b.w / 2 + rad - 0.06, V1 = b.d / 2 + rad - 0.06; if (Math.abs(u) < U1 && Math.abs(v) < V1) { let p = u, q = v; if (U1 - Math.abs(u) < V1 - Math.abs(v)) p = Math.sign(u || 1) * U1; else q = Math.sign(v || 1) * V1; x = b.x - b.fz * p + b.fx * q; z = b.z + b.fx * p + b.fz * q; hit = true; } } return hit ? t.at(x, z) : d; } return d;
     }
     // доля отрезка a–b, пройденная до первой стены: камера не залезает внутрь башен
@@ -347,5 +353,5 @@
       for (const q of t.b) { if (q.soft || Math.hypot(q.x - x0, q.z - z0) > (q.w + q.d) / 2 + Math.hypot(dx, dz) + 1) continue; let lo = 0, hi = 1, ok = true; if (q.round) { const r = q.round + 0.1, ox = x0 - q.x, oz = z0 - q.z, A = dx * dx + dz * dz, B = ox * dx + oz * dz, C1 = ox * ox + oz * oz - r * r, D = B * B - A * C1; if (D <= 0 || A < 1e-9) continue; lo = (-B - Math.sqrt(D)) / A; hi = (-B + Math.sqrt(D)) / A; } else { const L = (x, z) => [-(x - q.x) * q.fz + (z - q.z) * q.fx, (x - q.x) * q.fx + (z - q.z) * q.fz], A = L(x0, z0), B = L(x1, z1); [q.w / 2 + 0.1, q.d / 2 + 0.1].forEach((s, i) => { const e = B[i] - A[i]; if (Math.abs(e) < 1e-6) { if (Math.abs(A[i]) > s) ok = false; return; } let p = (-s - A[i]) / e, r = (s - A[i]) / e; if (p > r) [p, r] = [r, p]; lo = Math.max(lo, p); hi = Math.min(hi, r); }); } if (ok && lo < hi && lo > 0 && lo < 1 && lerp(h0, h1, lo) < q.h * 0.85) best = Math.min(best, lo); } return best;
     }
   }
-  KS.Orders = { Order, Site, CAST, SUIT, LIFT, outfit, ways, Scene, PLAN };
+  KS.Orders = { Order, Site, CAST, SUIT, LIFT, TITLE, NAME, PEOPLE, outfit, ways, Scene, PLAN, kit: { body, cyc, win, curve, fly, hand, vel } };
 })(typeof window !== 'undefined' ? window : globalThis);

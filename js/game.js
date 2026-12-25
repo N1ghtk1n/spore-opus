@@ -656,7 +656,8 @@
     // риф и рыбы видны и сверху, сквозь воду: до моря помечаются точки, где их не заслоняет берег, а после моря они рисуются
     const wl = p.sea_ && gfx.ready && kd > 0.5 && c.uWet > 0.3 && s.temp < 0.78 && V.len(eye) - p.sea_ < 75 && { ...life, uSeaR: p.sea_, uTemp: s.temp }, reef = mark => { if (p.reef) p.reef.draw(cam, wl, V.norm(eye), true, mark); if (p.fish) { if (mark) p.fish.update(g.t, eye, null, cam.fwd); p.fish.draw(cam, wl, true, mark); } };
     if (wl) reef(true); R.drawPlanetSea(e, gfx, cam, model, L.sun, o); if (wl) reef(false);
-    if (p.folk && kd > 0.01) p.folk.after(); R.drawPlanetAir(e, gfx, cam, model, L.sun, o);
+    // дым, огонь и сияния прозрачны и глубины не оставляют: из-под туч сначала рисуется небо, иначе оно их закрашивает; сверху — наоборот, тучи поверх
+    const below = !under && rc < R.CLO, haze = () => { if (p.folk && kd > 0.01) p.folk.after(); }; if (!below) haze(); R.drawPlanetAir(e, gfx, cam, model, L.sun, o); if (below) haze();
     if (!foot && !b.gas && rc > 1.1 && kd > 0) g.again(); // облако рисуется целым столбом: то, что позади корабля, ложилось и на него
     if (kd > 0.5 && !b.gas) {
       foam.draw(cam, dt, p.sea_, g.t, 0.3 + 0.7 * smooth(-0.15, 0.3, V.dot(sd, L.sun))); const night = 1 - smooth(-0.2, 0.08, V.dot(sd, L.sun));
@@ -670,7 +671,7 @@
     }
     if (p.sights && gfx.ready && kd > 0.15) drawSky(p, eye, c, s, kd);
     if (kd > 0.5 && !b.gas && !under) fallout(p, c, eye, dt, sd);
-    if (b.order !== undefined && gfx.ready && rc < 1.16) { const q = KS.Relics.INK[b.order].glow, up1 = b.order === 2 ? 1.1 : 0.35; R.motes(cam, 2, q, (b.order === 3 ? 0.35 : 0.6) * (1 - smooth(1.08, 1.16, rc)), 0.04, 24, { uTime: g.t % 3000, uSolid: 0, uFall: V.mul(V.norm(eye), -(g.t * up1 / 24) % 1) }); } // искры ордена висят в воздухе
+    if (b.order !== undefined && gfx.ready && rc < 1.16) { const q = KS.Relics.INK[b.order].glow, up1 = b.order === 2 || b.order === 4 ? 1.1 : 0.35; R.motes(cam, 2, q, (b.order === 3 ? 0.35 : 0.6) * (1 - smooth(1.08, 1.16, rc)), 0.04, 24, { uTime: g.t % 3000, uSolid: 0, uFall: V.mul(V.norm(eye), -(g.t * up1 / 24) % 1) }); } // искры ордена висят в воздухе
     g.nearSite = !b.gas && V.dist(gfx.srf.siteDir, me) * Rp < (foot ? 3 : 9);
     const cd = canDive(); if (cd !== g.canDive) { g.canDive = cd; UI.level(); }
     if (g.out && L.mode === 'fly' && rc > 3) leavePlanet();

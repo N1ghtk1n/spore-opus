@@ -1,7 +1,7 @@
 // node test/run.js — все проверки без браузера; группы независимы и идут параллельно
-// node test/run.js universe|bodies|fauna|editor|nations|orders|life0..life3 — одна группа (life — сутки жизни поселения, по эпохам)
+// node test/run.js universe|bodies|fauna|editor|nations|orders|hell|life0..life3 — одна группа (life — сутки жизни поселения, по эпохам)
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
-const GROUPS = ['universe', 'bodies', 'fauna', 'editor', 'nations', 'orders', 'life0', 'life1', 'life2', 'life3'], only = process.argv[2];
+const GROUPS = ['universe', 'bodies', 'fauna', 'editor', 'nations', 'orders', 'hell', 'life0', 'life1', 'life2', 'life3'], only = process.argv[2];
 if (!only) {
   const { spawn } = require('child_process');
   Promise.all(GROUPS.map(g => new Promise(done => { let out = ''; const p = spawn(process.execPath, [__filename, g]); p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d); p.on('close', c => { console.log('--- ' + g + '\n' + out.trim()); done(c); }); })))
@@ -12,7 +12,7 @@ let group = 'universe';
 const CLOCK = { now: () => performance.now() }; // часы игры: тест может подменить их, чтобы не зависеть от загрузки машины
 const load = () => {
   const ctx = vm.createContext({ Math, btoa, atob, console, performance: CLOCK });
-  for (const f of ['core', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'wild', 'ships', 'fauna', 'town', 'civ', 'traffic', 'places', 'routes', 'sights', 'relics', 'orders']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
+  for (const f of ['core', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'wild', 'ships', 'fauna', 'town', 'civ', 'traffic', 'places', 'routes', 'sights', 'relics', 'inferno', 'orders', 'hell']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
   return ctx.KS;
 };
 const KS = load(), KS2 = load(), { U, D, V } = KS;
@@ -38,7 +38,7 @@ test('облака по климату: без воздуха и в сухой �
     const c = U.clouds(b, b, U.surface(b)); all++; if (!c.cover) none++;
     assert(c.cover >= 0 && c.cover <= 1 && c.dense >= 0 && c.tint.every(x => x >= 0 && x <= 1.01));
     if (b.atm < 0.2) assert.equal(c.cover, 0);
-    if (b.temp > 0.88 && b.atm > 0.4) { assert(c.ash > 0.9 && c.cover > 0.6 && c.tint[0] < 0.2); seen.ash = 1; }
+    if (b.order === undefined && b.temp > 0.88 && b.atm > 0.4) { assert(c.ash > 0.9 && c.cover > 0.6 && c.tint[0] < 0.2); seen.ash = 1; }
     if (c.fall === 2) { assert(b.temp < 0.3); seen.snow = 1; } if (c.fall === 3) { assert(b.temp > 0.5 && b.water < 0.5); seen.dust = 1; }
   }
   assert(seen.ash && seen.snow && seen.dust); assert(none / all > 0.2 && none / all < 0.6); console.log('      планет без облаков: ' + Math.round(none / all * 100) + '%');
@@ -356,16 +356,16 @@ const stage = (k, seen) => { const ok = (w, ...v) => assert(v.flat().every(isFin
   man(a, P, F, u, st, act) { seen.man++; a.P = P; a.up = u; ok(act, P, F, u, (st && st.arm) || 0, ...['phase', 'gait', 'run', 'yaw', 'pitch', 'bite', 'sit', 'z'].map(q => st && st[q] || 0)); assert(Math.abs(V.dot(F, u)) < 0.06, 'кривая ось: ' + act); a.F = F; a.act = act; seen.acts.add(act); seen.at.push([a, P, !!(st && st.fly), act]); },
   light(n, P, s, F, u, pw, st) { seen.light++; if (!['egg', 'drop', 'hoop'].includes(n)) assert(Math.abs(V.dot(V.norm(F), V.norm(u))) < 0.1, 'фигура перекошена: ' + n); if (['fist', 'ram', 'bird'].includes(n)) for (const [a, Q, , act] of seen.at) if (/бьёт светом/.test(act) && V.dist(P, Q) < 8) { const b = V.mad(P, F, -{ fist: 1.02, ram: 1.62, bird: 2.2 }[n] * s); assert(V.dot(V.sub(b, Q), F) > 0.1 * a.size, 'фигура сквозь нападающего: ' + n); } assert(KS.Relics.LIGHT[n], 'нет фигуры ' + n); ok(n, P, s, F, u, pw, st || 1); seen.shapes.add(n); }, line(A, B, a, b, c, d) { seen.line++; ok('луч', A, B, a, b, c, d); }, glow(P, s, p) { seen.glow++; ok('сияние', P, s, p); }, puddle(P, s, p) { ok('пятно', P, s, p); }, puff(P, s, kind, n) { seen.puff += n; ok('клуб', P, s); }, prop(q, P, s) { ok(q, P, s); },
   aura(a, pw, k) { seen.light++; assert(a.P && a.up, 'сияние раньше тела'); ok('сияние тела', a.P, a.up, a.F, pw, k || 1); }, wave(P, r, w, pw) { seen.wave = (seen.wave || 0) + 1; assert(r > 0 && w > 0); ok('волна', P, r, w, pw); }, chain(A, B, sag, pw, w) { seen.shapes.add('link'); ok('цепь', A, B, sag, pw, w); } }; };
-const world = (K, b) => { const srf = K.U.surface(b), R = K.U.worldR(b), L = srf.order.sites, h = d => b.order === 2 && [[L[0], 8.8, 17], [L[3], 0, 5]].some(([s, r0, r1]) => { const l = V.dist(s.dir, d) * R; return l > r0 && l < r1; }) ? -0.8 : 1; const o = new K.Orders.Order(b, srf, { R, ground: d => R + h(d), height: h, sea: () => b.order === 2 ? R : 0, keep: [] }); while (o.step()); return o; };
-test('четыре светоча: одна звезда, четыре мира, у каждого свой орден; нигде больше их нет', () => {
-  const s = U.system(U.FOUR); assert.equal(J(s.bodies.map(b => b.order)), '[0,1,2,3]'); assert.equal(new Set(s.bodies.map(b => b.name)).size, 4); let n1 = 0; for (let i = 0; i < U.STARS; i++) for (const b of U.system(i).bodies) if (b.order !== undefined) n1++; assert.equal(n1, 4);
+const world = (K, b) => { const srf = K.U.surface(b), R = K.U.worldR(b), L = srf.order.sites, h = d => b.order === 4 ? L.some(t => t.kind === 'lake' && V.dist(t.dir, d) * R < 6) ? -0.8 : 1 : b.order === 2 && [[L[0], 8.8, 17], [L[3], 0, 5]].some(([s, r0, r1]) => { const l = V.dist(s.dir, d) * R; return l > r0 && l < r1; }) ? -0.8 : 1; const o = new K.Orders.Order(b, srf, { R, ground: d => R + h(d), height: h, sea: () => b.order === 2 || b.order === 4 ? R : 0, keep: [] }); while (o.step()); return o; };
+test('четыре светоча у одной звезды, Ад — у другой; больше орденов нигде нет', () => {
+  const s = U.system(U.FOUR); assert.equal(J(s.bodies.map(b => b.order)), '[0,1,2,3]'); assert.equal(new Set(s.bodies.map(b => b.name)).size, 4); let n1 = 0; for (let i = 0; i < U.STARS; i++) for (const b of U.system(i).bodies) if (b.order !== undefined) n1++; assert.equal(n1, 5); const H = U.system(U.HELL).bodies; assert.equal(H[0].order, 4); assert(H.slice(1).every(b => b.order === undefined));
   for (const b of s.bodies) { assert(!U.nation(b) && !b.life && !b.gas); const srf = U.surface(b); assert.equal(srf.order.sites.length, 4); assert(srf.brushes.length <= U.MAX_BRUSH); assert.equal(D.encode(b, D.baseline(b)), null); assert(KS.Relics.svg(b.order).startsWith('<svg')); }
 });
 test('миры орденов повторяются из seed до последнего камня', () => { for (let i = 0; i < 4; i++) { const f = o => J([o.people, o.towns.map(t => [t.title, t.b.map(b => [b.k, b.x, b.z, b.s]), t.play.length]), o.ways]); assert.equal(f(world(KS, U.system(U.FOUR).bodies[i])), f(world(KS2, KS2.U.system(U.FOUR).bodies[i]))); } });
-test('постройки и фигуры из света собираются без дыр в числах', () => { const R = KS.Relics; for (const set of [R.TOWERS, R.LIGHT]) for (const q in set) { const k = set === R.LIGHT ? 0 : 'gyrk'.indexOf(q[0]); for (const a of R.build(set, q, k, 7).attrs()) assert(a[2].every(isFinite), q); } });
+test('постройки и фигуры из света собираются без дыр в числах', () => { const R = KS.Relics; for (const set of [R.TOWERS, R.LIGHT, R.ARMS]) for (const q in set) { const k = set === R.LIGHT ? 0 : set === R.ARMS ? 4 : 'gyrkh'.indexOf(q[0]); for (const a of R.build(set, q, k, 7).attrs()) assert(a[2].every(isFinite), q); } });
 test('у построек и фигур ничего не висит в воздухе, нет дыр вместо торцов, знаки не заслонены', () => {
-  const R = KS.Relics, { check } = require('./parts.js')(KS), OK = { globe: /ВИСИТ/, link: /ТОРЕЦ tube/, maw: /ТОРЕЦ lathe r=1.25/, jaw: /ТОРЕЦ lathe r=1.25/, kbeacon: /у 0.00 2.23 0.00/, ybeacon: /ЗАСЛОНЁН pane .*: 4\/20/, yforge: /: 1\/20/, rpillar: /ЗАСЛОНЁН quad .*: 4\/20/ }, bad = []; // так задумано: кольца вокруг шара, раскрытая пасть, стык звена, пояс под ступенью
-  for (const set of [R.TOWERS, R.LIGHT]) for (const q in set) for (const m of check(set, q, set === R.LIGHT ? 0 : 'gyrk'.indexOf(q[0]))[1]) if (!(OK[q] && OK[q].test(m))) bad.push(q + m); assert.deepEqual(bad, []);
+  const R = KS.Relics, { check } = require('./parts.js')(KS), OK = { globe: /ВИСИТ/, link: /ТОРЕЦ tube/, maw: /ТОРЕЦ lathe r=1.25/, jaw: /ТОРЕЦ lathe r=1.25/, kbeacon: /у 0.00 2.23 0.00/, ybeacon: /ЗАСЛОНЁН pane .*: 4\/20/, yforge: /: 1\/20/, hforge: /ЗАСЛОНЁН pane .*: 4\/20/, rpillar: /ЗАСЛОНЁН quad .*: 4\/20/ }, bad = []; // так задумано: кольца вокруг шара, раскрытая пасть, стык звена, пояс под ступенью
+  for (const set of [R.TOWERS, R.LIGHT, R.ARMS]) for (const q in set) for (const m of check(set, q, set === R.LIGHT ? 0 : set === R.ARMS ? 4 : 'gyrkh'.indexOf(q[0]))[1]) if (!(OK[q] && OK[q].test(m))) bad.push(q + m); assert.deepEqual(bad, []);
 });
 test('в поединке щит отлетает в миг удара, не раньше, и ничто не проходит сквозь него', () => {
   const o = world(KS, U.system(U.FOUR).bodies[0]), { between } = require('./parts.js')(KS), T = o.towns.find(t => t.kind === 'drill'), F = ['hammer', 'fist', 'ram', 'sword', 'bird'];
@@ -373,12 +373,25 @@ test('в поединке щит отлетает в миг удара, не р�
     const a = at(0.3), b = at(0.4), c = at(0.4199), e = at(0.5); assert(a.gap > 0.5 && b.gap > 0.15 && b.gap < a.gap, w + ' уже у щита: ' + J([a, b])); assert(c.gap > 0 && c.gap < 0.12, w + ' не касается щита: ' + J(c)); assert(Math.abs(c.d - a.d) < 0.03, w + ': щит отлетел раньше удара'); assert(e.d > a.d + 0.4 && e.gap > 0 && e.gap < 0.12, w + ' не толкает щит: ' + J(e)); }
 });
 test('существа орденов проходят правила тел, а форма и кольцо ложатся на каждого', () => { KS.Orders.CAST.forEach((L, k) => { assert(L.length >= 6); for (const w of L) { const g = w.g(); assert(!KS.C.problem(g), w.name + ': ' + KS.C.problem(g)); const m = KS.C.mesh(g, 0.12); assert(m.sk.bones.length <= KS.C.RULE.bones); for (const a of KS.Orders.outfit(m, g, k, w).attrs) assert(a[2].every(isFinite), w.name); } }); });
-test('две минуты жизни орденов: сцены идут без сбоев, никто не стоит в стене, буферов хватает', () => {
-  for (const b of U.system(U.FOUR).bodies) {
+const twoMinutes = L => {
+  for (const b of L) {
     const o = world(KS, b), seen = { man: 0, light: 0, line: 0, glow: 0, puff: 0, acts: new Set(), shapes: new Set(), at: [] }, E = stage(b.order, seen), top = {}; let bad = {}, all = 0;
     for (let t = 0; t < 120; t += 0.41) { E.t = t; seen.at = []; const was = { ...seen }; o.act(E, t); for (const q of ['light', 'line', 'glow', 'puff']) top[q] = Math.max(top[q] || 0, seen[q] - was[q]);
-      for (const [a, P, fly] of seen.at) { if (fly) continue; all++; const T = a.town || o.towns.reduce((x, y) => V.dist(V.norm(P), x.c) < V.dist(V.norm(P), y.c) ? x : y), d = V.norm(P); for (const q of T.b) { if (q.soft || q.w < 0.3 || q.k === 'ycage' || q.k === 'rcell' || V.len(P) > T.base + 0.6) continue; const c = T.at(q.x, q.z), v = V.mul(V.sub(d, c), o.R), f = T.vec(q.fx, q.fz, c), r = V.cross(c, f), x = Math.abs(V.dot(v, r)), z = Math.abs(V.dot(v, f)); if (q.round ? x * x + z * z < q.w * q.w / 4 * 0.8 : x < q.w / 2 * 0.9 && z < q.d / 2 * 0.9) bad[q.k + ': ' + a.act] = (bad[q.k + ': ' + a.act] || 0) + 1; } } }
-    console.log('      ' + b.name + ': дел ' + seen.acts.size + ', фигур из света ' + seen.shapes.size); assert(all > 3000); assert.deepEqual(Object.keys(bad), [], 'стоят в стене'); assert(top.line < 1900 && top.glow < 700 && top.puff < 1300, 'буферы малы: ' + J(top)); assert(seen.acts.size >= 9, 'мало дел: ' + seen.acts.size);
+      for (const [a, P, fly] of seen.at) { if (fly) continue; all++; const T = a.town || o.towns.reduce((x, y) => V.dist(V.norm(P), x.c) < V.dist(V.norm(P), y.c) ? x : y), d = V.norm(P); for (const q of T.b) { if (q.soft || q.w < 0.3 || q.k === 'ycage' || ['rcell', 'hkennel', 'hgate'].includes(q.k) || V.len(P) > T.base + 0.6) continue; const c = T.at(q.x, q.z), v = V.mul(V.sub(d, c), o.R), f = T.vec(q.fx, q.fz, c), r = V.cross(c, f), x = Math.abs(V.dot(v, r)), z = Math.abs(V.dot(v, f)); if (q.round ? x * x + z * z < q.w * q.w / 4 * 0.8 : x < q.w / 2 * 0.9 && z < q.d / 2 * 0.9) bad[q.k + ': ' + a.act] = (bad[q.k + ': ' + a.act] || 0) + 1; } } }
+    console.log('      ' + b.name + ': дел ' + seen.acts.size + ', фигур из света ' + seen.shapes.size); assert(all > 3000); assert.deepEqual(Object.keys(bad), [], 'стоят в стене'); assert(top.line < 1900 && top.glow < 700 && top.puff < (b.order === 4 ? 2600 : 1300), 'буферы малы: ' + J(top)); assert(seen.acts.size >= 9, 'мало дел: ' + seen.acts.size);
   }
+};
+test('две минуты жизни орденов: сцены идут без сбоев, никто не стоит в стене, буферов хватает', () => twoMinutes(U.system(U.FOUR).bodies));
+group = 'hell';
+test('Ад: повторяется из seed, места по всему шару, нигде нет пустого края', () => {
+  const b = U.system(U.HELL).bodies[0], o = world(KS, b), R = KS.U.worldR(b), f = o => J([o.towns.map(t => [t.title, t.b.map(b => [b.k, b.x, b.z, b.s]), t.play.length]), o.bands.map(q => [q.what, q.c]), o.ways]); assert.equal(f(o), f(world(KS2, KS2.U.system(U.HELL).bodies[0])));
+  assert(U.surface(b).order.sites.length >= 20 && o.bands.length > 70 && new Set(o.towns.map(t => t.kind)).size >= 12); assert(U.surface(b).brushes.length <= U.MAX_BRUSH); assert.equal(D.encode(b, D.baseline(b)), null);
+  const near = P => { let worst = 0; for (let i = 0; i < 1500; i++) { const y = 1 - (i + 0.5) / 750, a = i * 2.39996, m = Math.sqrt(1 - y * y), d = V.norm([Math.cos(a) * m, y, Math.sin(a) * m]); let q = 9; for (const p of P) q = Math.min(q, V.dist(p, d)); worst = Math.max(worst, q * R); } return worst; }, things = [], folk = o.bands.map(q => q.c); for (const T of o.towns) { folk.push(T.c); for (const q of T.b) things.push(T.at(q.x, q.z)); } for (const c of o.wild.cells) for (const q of c.L) things.push(q.d);
+  const a = near(things), c = near(folk); console.log('      дальше всего до постройки ' + a.toFixed(0) + ', до обитателей ' + c.toFixed(0)); assert(a < 22 && c < 60, J([a, c]));
+  const s = U.clouds(b, b, U.surface(b)); assert(s.cover >= 0.85 && s.cover < 1, 'сера не закрывает небо'); assert(s.tint[0] > s.tint[1] && s.tint[1] > s.tint[2] * 1.5, 'тучи не серные');
 });
+test('в Аду трещины не лезут в города и не идут прямыми лучами', () => {
+  const b = U.system(U.HELL).bodies[0], o = world(KS, b), R = KS.U.worldR(b), L = U.surface(b).order.sites; assert(o.ways.length > 60); let bent = 0, long = 0; for (const [P] of o.ways) { for (const p of P) assert(!L.some(t => V.dist(t.dir, p) * R < t.T + 1.4)); if (P.length < 9) continue; long++; let len = 0; for (let i = 1; i < P.length; i++) len += V.dist(P[i], P[i - 1]); if (len > 1.05 * V.dist(P[0], P[P.length - 1])) bent++; } assert(bent > long * 0.8, 'прямые трещины: ' + (long - bent) + ' из ' + long);
+});
+test('две минуты в Аду: сцены идут без сбоев, никто не стоит в стене, буферов хватает', () => twoMinutes(U.system(U.HELL).bodies.slice(0, 1)));
 console.log('\nпройдено: ' + n);

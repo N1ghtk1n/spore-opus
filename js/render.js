@@ -356,5 +356,5 @@
   }
 
   const R = KS.R = { add, lit, dive, motes, deep, shafts, AMP, WAVE, FLORA, creature, blob, erupt, horizon, pillar, cover, thumb, sampleWet, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove,
-    drawPlanetOpaque, drawPlanetSea, drawPlanetAir, starPos: null };
+    drawPlanetOpaque, drawPlanetSea, drawPlanetAir, CLO, starPos: null };
 })();

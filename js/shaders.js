@@ -359,8 +359,8 @@ void main(){ vec3 d=normalize(vP); float l=distance(uCam,vP),near=1.-smoothstep(
   else if(k<8.5) c=vec3(.4,.4,.43);
   else if(k<9.5) c=mix(vec3(.15,.125,.095),vec3(.1,.13,.06),smoothstep(-.2,.5,n1.w))*(1.+n2.w*.5*near);
   else if(k<11.5){ vec2 g=abs(fract(q*(k<10.5?.9:1.3))-.5); float m=smoothstep(.5,.46,max(g.x,g.y)); c=(k<10.5?vec3(.2,.25,.215):vec3(.075,.062,.045))*(1.+n1.w*.2+n2.w*.12*near)*mix(1.,.5+.5*m,near); }
-  else { c=(k<12.5?vec3(.15,.045,.035):vec3(.1,.1,.112))*(1.+n1.w*.35+n2.w*.3*near); a=1.-smoothstep(.72,1.,e+n1.w*.25); }
-  float day=smoothstep(-.18,.25,dot(d,uSun)),dif=max(dot(d,uSun)*.8+.2,0.); vec3 amb=mix(vec3(.12,.13,.18),uSky*.4+.12,day*(.4+.6*uAtm)); c*=vec3(1.3,1.2,1.05)*dif*day+amb; if(a<.02) discard; gl_FragColor=veil(outc(c,a),vP,uCam,uSun,uSky,uAtm); }`];
+  else { c=(k<12.5?vec3(.15,.045,.035):k<13.5?vec3(.1,.1,.112):vec3(.07,.046,.042))*(1.+n1.w*.35+n2.w*.3*near); a=1.-smoothstep(.72,1.,e+n1.w*.25); }
+  float day=smoothstep(-.18,.25,dot(d,uSun)),dif=max(dot(d,uSun)*.8+.2,0.); vec3 amb=mix(vec3(.12,.13,.18),uSky*.4+.12,day*(.4+.6*uAtm)); c*=vec3(1.3,1.2,1.05)*dif*day+amb; if(k>13.5) c+=vec3(1.,.13,.006)*pow(1.-smoothstep(0.,.13,abs(n1.w+n2.w*.2-.12)),2.)*.85; /* раскалённые щели в базальте */ if(a<.02) discard; gl_FragColor=veil(outc(c,a),vP,uCam,uSun,uSky,uAtm); }`];
 
   // Тень дома или жителя: коробка, протянутая от солнца по земле. iP — место и полуширина, iF — вперёд и полудлина, iU.x — высота, iU.y — сила
   S.cast = [COMMON + `attribute vec3 aP; attribute vec4 iP,iF,iU;` + DRAPE + `uniform vec3 uCam,uSun; varying vec2 vQ,vS,vH; varying float vA,vR;
@@ -376,13 +376,13 @@ void main(){ vec3 u=iP.xyz,r=normalize(cross(u,iF.xyz)),f=cross(r,u); vH=vec2(iP
 void main(){ vQ=vec2(mod(aV,2.),floor(aV*.5))*2.-1.; vec3 u=normalize(iP.xyz),a=normalize(cross(u,vec3(.3,.8,.5))),b=cross(u,a),p=iP.xyz; float k=iT.w,s=iP.w,day=smoothstep(-.18,.25,dot(u,uSun)),z; vec3 lit=vec3(1.1,1.05,.98)*day+uSky*.25+.05;
   float L=k<.5?6.5:k<1.5?.75:k<2.5?9.:k<3.5?.9:1.6,t=fract(uTime/L+iT.x),e=iT.y-.5,g=iT.z-.5;
   if(k<.5||k>1.5&&k<2.5){ float big=k<.5?1.:1.9; p+=u*t*L*.34*s*big+a*(t*t*1.6*big+e*t*.7)*s+b*(g*t*.8+sin(t*5.+iT.y*6.)*.08)*s; z=(.1+t*.55*big)*s; vC=vec4((k<.5?vec3(.62):vec3(.17,.155,.15))*lit,smoothstep(0.,.08,t)*(1.-t)*(k<.5?.34:.55)); }
-  else if(k<1.5){ p+=u*t*.62*s+(a*e+b*g)*.42*s*(1.-t*.7); z=.17*s*(1.-t*.75); vC=vec4(mix(vec3(1.7,.95,.28),vec3(1.2,.17,.02),t)*smoothstep(0.,.15,t)*(1.-t)*1.3,0.); }
+  else if(k<1.5){ p+=u*t*.62*s+(a*e+b*g)*.42*s*(1.-t*.7); z=.17*s*(1.-t*.75); float q=smoothstep(0.,.15,t)*(1.-t); vC=vec4(mix(vec3(1.7,.95,.28),vec3(1.2,.17,.02),t)*q*1.3,0.); if(k>1.1){ z*=1.35; vC=vec4(mix(vec3(1.5,.62,.1),vec3(1.,.1,.01),t)*q*1.5,-q*.9); } }
   else if(k<3.5){ p+=u*(t*1.7-t*t*1.65)*s+(a*e+b*g)*t*1.1*s; z=.045*s; vC=vec4(vec3(.5,.62,.7)*lit*.8,.5); }
   else if(k<4.5||k>6.5){ p+=u*t*1.9*s+(a*e+b*g)*(.3+t)*s; z=.018*s; vC=vec4((k<5.?vec3(2.,.8,.2):vec3(.3,2.,.7))*(1.-t),0.); }
   else if(k<5.5){ p+=u*t*.8*s+(a*e+b*g)*.6*s*(1.-t*.5); z=.2*s*(1.-t*.7); vC=vec4(mix(vec3(1.7,.35,.16),vec3(.8,.02,.02),t)*smoothstep(0.,.15,t)*(1.-t)*1.2,0.); }
   else { p+=u*t*.35*s+(a*e+b*g)*(.4+t*1.4)*s; z=(.12+t*.3)*s; vC=vec4(vec3(.13,.13,.14)*lit,smoothstep(0.,.1,t)*(1.-t)*.6); }
   gl_Position=uVP*vec4(p+(uRight*vQ.x+uUp*vQ.y)*z,1); }`,
-    `varying vec2 vQ; varying vec4 vC; void main(){ float r=dot(vQ,vQ); if(r>1.) discard; float k=1.-r; vec3 c=vC.rgb; if(vC.a>0.) c=pow(1.-exp(-c*1.35),vec3(1./2.2)); gl_FragColor=vC.a>0.?vec4(c*vC.a*k,vC.a*k):vec4(c*k*k,0.); }`];
+    `varying vec2 vQ; varying vec4 vC; void main(){ float r=dot(vQ,vQ); if(r>1.) discard; float k=1.-r; vec3 c=vC.rgb; if(vC.a>0.) c=pow(1.-exp(-c*1.35),vec3(1./2.2)); gl_FragColor=vC.a>0.?vec4(c*vC.a*k,vC.a*k):vec4(c*k*k,-vC.a*k); }`];
   // --- свет орденов (js/orders.js). Всё идёт в режиме pre: яркий свет прибавляется к кадру, чёрный — закрывает его
   // Фигуры из света: iP — место и размер, iF — вперёд и растяжение вдоль него, iU — вверх и сила, iT — цвет и признак чёрного света
   // iT.w: растяжение вдоль верха, минус — чёрный свет. Под землю фигуры не уходят: вершина, попавшая ниже грунта или воды, ложится на них
@@ -406,7 +406,10 @@ void main(){ vec2 q=vec2(mod(aV,2.)*2.-1.,floor(aV*.5)); vec3 d=iF.xyz-iP.xyz,p=
   // Светящиеся жилы на земле: aP — середина, aN — вбок, aC — поперёк -1..1, вдоль, сдвиг, полуширина в долях радиуса. Издалека линия не тоньше пикселя
   S.way = [COMMON + `attribute vec3 aP,aN; attribute vec4 aC;` + DRAPE + `uniform vec3 uCam; varying vec4 vQ;
 void main(){ float k=uR/160.,l0=distance(uCam,aP*uR)/uR; vec3 d=normalize(aP+aN*aC.x*max(aC.w,l0*.0016)); float r=max(uR*(1.+textureCubeLod(uHeight,d,0.).r*uAmp)+det(d*uR)*step(50.,uR),uSeaR); vec3 p=d*(r+.06*k); float l=distance(uCam,p); vQ=vec4(aC.xyz,l/k); gl_Position=uVP*vec4(p+d*l*.002+normalize(uCam-p)*(.02*k+l*.013),1); }`,
-    `varying vec4 vQ; uniform vec3 uCol; uniform float uTime,uDark,uFade; void main(){ float k=1.-abs(vQ.x),run=mod(vQ.y*.045-uTime*.5+vQ.z,3.),a=(.5+1.3*exp(-run*3.))*uFade;
+    `varying vec4 vQ; uniform vec3 uCol; uniform float uTime,uDark,uFade; void main(){ if(uDark>1.5){ // лава: рваный край, тёмная корка по бокам, жар посередине медленно течёт
+    float y=vQ.y,z=vQ.z*7.,w=.56+.17*sin(y*1.3+z)+.13*sin(y*2.9+z*1.7)+.08*sin(y*6.1+z*.6),q=1.-abs(vQ.x+.17*sin(y*1.9+z*1.3)+.07*sin(y*5.3+z))/w,hot=smoothstep(0.,.45,q),rim=smoothstep(-.55,-.1,q); if(rim<=0.) discard;
+    gl_FragColor=vec4((mix(vec3(.75,.05,.002),vec3(1.5,.42,.04),smoothstep(.3,1.,q))*hot*(.8+.2*sin(y*.8-uTime*.9+z))+vec3(.016,.01,.009)*rim*(1.-hot))*uFade,max(hot,rim*.8)*uFade); return; }
+  float k=1.-abs(vQ.x),run=mod(vQ.y*.045-uTime*.5+vQ.z,3.),a=(.5+1.3*exp(-run*3.))*uFade;
   if(uDark>.5){ gl_FragColor=vec4(uCol*pow(k,5.)*a*.8,smoothstep(0.,.5,k)*.8*uFade); return; } gl_FragColor=vec4((uCol*k*k*.55+mix(uCol,vec3(1.),.45)*pow(k,5.)*.6)*a,0.); }`];
   // Под водой далёкое не вырастает из точки, а проступает из мути уже в полный размер: vFd — насколько проступило
   const MELT = LITFS.replace('void main(){', 'varying float vFd;\nvoid lit0(){') + `

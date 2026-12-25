@@ -39,11 +39,11 @@
     const b = e.body, s = e.live; let h = `<h2>${b.name}</h2><p class="kind">${U.kindLabel(b, s)}</p>`;
     if (b.gas) return h + `<p>Поверхности нет. У гиганта энергия копится в семь раз быстрее.</p>`;
     const hb = U.habit(s.temp, s.atm);
-    h += `<dl><dt>Тепло</dt><dd>${bar(s.temp, 0.39, 0.61)}</dd><dt>Воздух</dt><dd>${bar(s.atm, 0.39, 0.61)}</dd><dt>Жизнь</dt><dd class="life">${[1, 2, 3].map(i => `<i class="${i <= s.life ? 'on' : i <= hb ? 'can' : ''}"></i>`).join('')}<span>${!s.life && b.order !== undefined ? b.order === 3 ? 'одни мёртвые' : 'только орден' : ['нет', 'ростки', 'рощи', 'расцвет'][s.life]}</span></dd>`;
+    h += `<dl><dt>Тепло</dt><dd>${bar(s.temp, 0.39, 0.61)}</dd><dt>Воздух</dt><dd>${bar(s.atm, 0.39, 0.61)}</dd><dt>Жизнь</dt><dd class="life">${[1, 2, 3].map(i => `<i class="${i <= s.life ? 'on' : i <= hb ? 'can' : ''}"></i>`).join('')}<span>${!s.life && b.order !== undefined ? ['только орден', 'только орден', 'только орден', 'одни мёртвые', 'демоны и грешники'][b.order] : ['нет', 'ростки', 'рощи', 'расцвет'][s.life]}</span></dd>`;
     const left = b.deposits - (() => { let n = 0; for (let x = s.taken; x; x >>= 1) n += x & 1; return n; })();
     h += `<dt>Залежи</dt><dd>${chip(b.crystal)}${U.CRYSTALS[b.crystal].name}, ${left} из ${b.deposits}</dd>`;
     if (s.post) h += `<dt>Оранжерея</dt><dd>${D.stock(s, g.t)} из ${D.STORE_CAP} готово</dd>`;
-    const na = U.nation(b); if (na) h += `<dt>Народ</dt><dd class="nation">${na.people}, ${U.ERAS[na.era]}</dd>`; if (b.order !== undefined) { const q = U.ORDERS[b.order]; h += `<dt>Орден</dt><dd class="nation order">${KS.Relics.svg(b.order)}${q.order}, сила — ${q.power}</dd>`; }
+    const na = U.nation(b); if (na) h += `<dt>Народ</dt><dd class="nation">${na.people}, ${U.ERAS[na.era]}</dd>`; if (b.order !== undefined) { const q = U.ORDERS[b.order]; h += `<dt>${b.order === 4 ? 'Владыки' : 'Орден'}</dt><dd class="nation order">${KS.Relics.svg(b.order)}${q.order}, сила — ${q.power}</dd>`; }
     const pl = g.level === 'planet' && X.stream.planet; if (pl && pl.fish && X.inSea()) { const n = pl.fish.species.map(q => q.name); if (n.length) h += `<dt class="kinds">В море</dt><dd class="kinds">${n.join(', ')}</dd>`; }
     else if (g.level === 'planet' && X.stream.planet.kinds.length) h += `<dt class="kinds">Звери</dt><dd class="kinds">${X.stream.planet.kinds.map(k => `<span class="${k.s.pred ? 'pred' : ''}">${k.s.g.name}</span>`).join(' ')}</dd>`;
     h += '</dl>'; if (b.grain >= 0 && !(g.grains >> b.grain & 1)) h += `<p class="goldnote">Здесь лежит первозерно</p>`;
@@ -56,7 +56,7 @@
     else if (g.level === 'system') {
       const i = g.sel >= 0 ? g.sel : g.hover, e = X.stream.bodies[i];
       if (e) { h = planetCard(e); if (g.sel === i) h += `<button class="go" id="goBtn">${i === g.dock ? 'Спуститься' : 'Лететь сюда'}</button>`; }
-      else { const s = X.stream.sys; h = `<h2>${s.name}</h2><p class="kind">${s.cls.label}</p><p>${s.bodies.length ? 'Небесных тел: ' + s.bodies.length : 'Планет нет'}${s.belt ? ', есть пояс астероидов' : ''}.</p>${s.four ? '<p>Четыре мира четырёх светочей: воли, страха, ярости и смерти.</p>' : ''}`; }
+      else { const s = X.stream.sys; h = `<h2>${s.name}</h2><p class="kind">${s.cls.label}</p><p>${s.bodies.length ? 'Небесных тел: ' + s.bodies.length : 'Планет нет'}${s.belt ? ', есть пояс астероидов' : ''}.</p>${s.four ? '<p>Четыре мира четырёх светочей: воли, страха, ярости и смерти.</p>' : s.hell ? '<p>Здесь горит Ад: планета демонов под серными тучами.</p>' : ''}`; }
     } else {
       const i = g.sel >= 0 ? g.sel : g.hover >= 0 ? g.hover : g.star, s = U.star(i), d = V.dist(g.gp, X.starP(i));
       h = `<h2>${s.name}</h2><p class="kind">${s.cls.label}</p><dl><dt>Статус</dt><dd>${i === g.star && g.docked ? 'ты здесь' : X.store.isVisited(i) ? 'посещена' : 'не посещена'}</dd>`;
