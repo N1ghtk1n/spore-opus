@@ -1,7 +1,7 @@
 // Как выглядят миры орденов: постройки, жители в форме, свет колец. Кто где стоит и что делает — в js/orders.js.
 (function () {
   'use strict';
-  const KS = window.KS, { V, G, R, C, U, clamp, smooth, hash01 } = KS, T0 = KS.Town, Rl = KS.Relics, O = KS.Orders, { Batch, Quads, pave, fade, thin, horizon, sunk, FAR } = KS.Folk, UM = 0.3;
+  const KS = window.KS, { V, G, R, C, U, clamp, smooth, hash01 } = KS, T0 = KS.Town, Rl = KS.Relics, O = KS.Orders, { Batch, Quads, fade, thin, horizon, sunk, FAR } = KS.Folk, UM = 0.3;
   const NEAR = 66, SKY = 105, CROWD = 58, UP = { htrident: 0.12, hreaper: 0.1, hladle: 0.4, hshield: 0 }; // с какого расстояния видно стоящего и летящего; сколько тел рисуется сразу; UP — что в опущенной руке держат стоймя
 
   // Копии одной фигуры из света
@@ -11,27 +11,26 @@
     draw(vals) { this.pass(vals, 't'); this.n = 0; }
   }
 
-  // Сияния и купола прозрачны насквозь. Остальные фигуры цельные: сначала их глубина, потом цвет, и части не просвечивают друг через друга
-  const SOFT = { aura: 1, egg: 1, dome: 1, globe: 1, hoop: 1 };
+  // Сияния, купола и кубики прозрачны насквозь. Остальные фигуры цельные: сначала их глубина, потом цвет, и части не просвечивают друг через друга
+  const SOFT = { aura: 1, egg: 1, dome: 1, globe: 1, hoop: 1, block: 1 };
 
   // Пятно земли собрано из плиток: большая доска провалилась бы под холмы. Плитка: место, вид, сдвиг и размеры готовы заранее, меняется только сила
   const tiles = (q, d, f) => { const nx = Math.ceil(q.rx / 2.6), ny = Math.ceil(q.ry / 2.6), hx = q.rx / nx, hy = q.ry / ny, r = V.cross(d, f), out = []; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const x = (2 * i + 1) * hx - q.rx, y = (2 * j + 1) * hy - q.ry; if (Math.hypot(Math.max(0, Math.abs(x) - hx) / q.rx, Math.max(0, Math.abs(y) - hy) / q.ry) > 1) continue; out.push({ d, r: Math.hypot(hx, hy), x, y, X: r, Y: f, P: [...d, hx], F: [...f, hy], U: [q.kind, q.sd, 1, q.ex], T: [x, y, q.rx, q.ry] }); } return out; };
 
   class OrderView {
-    constructor(civ, planet) { this.civ = civ; this.k = civ.k; this.p = planet; this.b = {}; this.far = {}; this.l = {}; this.skin = []; this.roads = []; this.seen = []; this.said = []; this.job = this.build(); this.done = false; this.frame = 0; this.crowd = []; this.eye = [0, 0, 0]; this.fwd = [0, 0, 1]; this.t = 0; this.ref = up => V.anyTangent(up); }
+    constructor(civ, planet) { this.civ = civ; this.k = civ.k; this.p = planet; this.b = {}; this.far = {}; this.l = {}; this.skin = []; this.seen = []; this.said = []; this.job = this.build(); this.done = false; this.frame = 0; this.crowd = []; this.eye = [0, 0, 0]; this.fwd = [0, 0, 1]; this.t = 0; this.ref = up => V.anyTangent(up); }
     step() { if (this.done) return false; if (this.job.next().done) { this.done = true; this.job = null; } return true; }
     *build() {
       const c = this.civ, k = this.k; while (!c.ready) yield; const grid = []; for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) grid.push((i + a) / 7 * 2 - 1, 0, (j + b) / 7 * 2 - 1);
       const quad = [['aV', 1, new Float32Array([0, 1, 2, 2, 1, 3])]]; this.cast = new Quads([['aP', 3, new Float32Array(grid)]], ['iP', 'iF', 'iU'], k === 4 ? 700 : 420); this.pool = new Quads(quad, ['iP', 'iT'], 160); { const W = []; for (let i = 0; i < 120; i++) for (let j = 0; j < 4; j++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const q = (i + a) / 120 * 6.2831853; W.push(Math.sin(q), Math.cos(q), (j + b) / 4); } this.waves = new Quads([['aP', 3, new Float32Array(W)]], ['iP', 'iF', 'iT'], 48); } this.glows = new Quads(quad, ['iP', 'iT'], 700); this.smoke = new Quads(quad, ['iP', 'iT'], k === 4 ? 3600 : 1300); this.streak = new Quads(quad, ['iP', 'iF', 'iU', 'iT'], 1900); yield;
-      if (k === 4) { const S = []; for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) S.push((i + a) / 4 - 1, 0, (j + b) / 4 - 1); this.soil = new Quads([['aP', 3, new Float32Array(S)]], ['iP', 'iF', 'iU', 'iT'], 1400); for (const t of c.towns) t.tiles = (t.soil || []).flatMap(q => { const d = t.at(q.x, q.z); return tiles(q, d, t.vec(q.fx, q.fz, d)); }); yield; }
-      for (const t of c.towns) { this.roads.push([t, pave(c, t)]); yield; }
-      for (const q of new Set(c.towns.flatMap(t => t.b.map(b => b.k)).concat(k === 0 ? ['gblock'] : k === 4 ? [...c.wildKinds, 'hcart'] : []))) { const m = Rl.build(Rl.TOWERS, q, k, c.n.seed); this.b[q] = new Batch(m); yield; if (k === 4 && m.p.length > 2700 && c.wildKinds.includes(q)) { const z = Rl.TOWERS[q]; this.far[q] = new Batch(thin(m, clamp(Math.max(z.w, z.d, z.h) * 0.035, 0.1, 0.22))); yield; } }
-      for (const q of [['aura', 'egg', 'dome', 'shield', 'fist', 'hammer', 'sword', 'gear', 'ram', 'bridge', 'hand', 'bird', 'wing', 'globe', 'hoop', 'drop'], ['aura', 'egg', 'hoop', 'maw', 'jaw', 'scythe', 'sword', 'shield'], ['aura', 'egg', 'hoop', 'drop', 'link'], ['aura', 'egg', 'hoop', 'scythe', 'dome'], ['idol', 'link']][k]) { this.l[q] = new Glass(Rl.build(Rl.LIGHT, q, k)); yield; }
+      { const S = []; for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) S.push((i + a) / 4 - 1, 0, (j + b) / 4 - 1); this.soil = new Quads([['aP', 3, new Float32Array(S)]], ['iP', 'iF', 'iU', 'iT'], 1400); for (const t of c.towns) t.tiles = t.soil.flatMap(q => { const d = t.at(q.x, q.z); return tiles(q, d, t.vec(q.fx, q.fz, d)); }); yield; }
+      for (const q of new Set(c.towns.flatMap(t => t.b.map(b => b.k)).concat(k === 4 ? [...c.wildKinds, 'hcart'] : []))) { const m = Rl.build(Rl.TOWERS, q, k, c.n.seed); this.b[q] = new Batch(m); yield; if (k === 4 && m.p.length > 2700 && c.wildKinds.includes(q)) { const z = Rl.TOWERS[q]; this.far[q] = new Batch(thin(m, clamp(Math.max(z.w, z.d, z.h) * 0.035, 0.1, 0.22))); yield; } }
+      for (const q of [['aura', 'egg', 'dome', 'shield', 'fist', 'hammer', 'sword', 'gear', 'ram', 'bridge', 'block', 'hand', 'bird', 'wing', 'globe', 'hoop', 'drop'], ['aura', 'egg', 'hoop', 'maw', 'jaw', 'scythe', 'sword', 'shield'], ['aura', 'egg', 'hoop', 'drop', 'link'], ['aura', 'egg', 'hoop', 'scythe', 'dome'], ['idol', 'link']][k]) { this.l[q] = new Glass(Rl.build(Rl.LIGHT, q, k)); yield; }
       if (k === 4) for (const q in Rl.ARMS) { this.b[q] = new Batch(Rl.build(Rl.ARMS, q, k)); yield; }
       if (k === 1) this.tools = new Batch(T0.build(T0.TOOL, 'hammer', { seed: 1, pal: {} }));
       for (const who of O.CAST[k]) { const g = who.g(), set = []; let sk = null, box = null; for (const cell of [0.055, 0.12]) { const it = C.meshSteps(g, cell); let r; for (;;) { r = it.next(); if (r.done) break; yield; } sk = sk || r.value.sk; const d = O.outfit(r.value, g, k, who); if (!box) { const p = r.value.pos; let x = 0, y = 0, a = 1e9, b = -1e9; for (let i = 0; i < p.length; i += 3) { x = Math.max(x, Math.abs(p[i])); y = Math.max(y, p[i + 1]); a = Math.min(a, p[i + 2]); b = Math.max(b, p[i + 2]); } box = [Math.max(0.42 * y, x * 1.25), y * 1.12 / 2, Math.max(0.42 * y, (b - a) * 0.66), (a + b) / 2]; } set.push(G.mesh(d.attrs, d.idx)); yield; } this.skin.push({ sk, hi: set[0], lo: set[1], box }); }
     }
-    free() { for (const k in this.b) this.b[k].free(); for (const k in this.far) this.far[k].free(); for (const k in this.l) this.l[k].free(); for (const s of this.skin) { s.hi.free(); s.lo.free(); } for (const [, m] of this.roads) if (m) m.free(); for (const k of ['cast', 'waves', 'pool', 'glows', 'smoke', 'streak', 'tools', 'soil']) if (this[k]) this[k].free(); }
+    free() { for (const k in this.b) this.b[k].free(); for (const k in this.far) this.far[k].free(); for (const k in this.l) this.l[k].free(); for (const s of this.skin) { s.hi.free(); s.lo.free(); } for (const k of ['cast', 'waves', 'pool', 'glows', 'smoke', 'streak', 'tools', 'soil']) if (this[k]) this[k].free(); }
     ground(d) { const p = this.p; return Math.max(p.ground(d), p.sea_ || 0) + 0.05; }
 
     // --- то, чем пользуются сцены
@@ -71,19 +70,21 @@
 
     // --- кадр
     draw(cam, vals, o) {
-      const c = this.civ, eye = this.eye = cam.eye, el = V.len(eye), t = this.t = o.t, R0 = c.R; this.fwd = cam.fwd; this.pull = o.pull; this.frame++; this.seen = []; this.crowd.length = 0; if (!this.streak) return; const day = d => smooth(-0.12, 0.12, V.dot(d, o.sun)), hz = Math.acos(clamp(R.horizon(el, R0) / el, -1, 1)); this.low = el * Math.cos(Math.min(3.1, hz + 0.32)) * 0.97; horizon(this, eye, R0); const V0 = { ...vals, uRight: cam.right, uUp: cam.up, uTime: t % 3000 }, map = this.p.map; if (this.soil) this.frame4(cam.vp);
+      const c = this.civ, eye = this.eye = cam.eye, el = V.len(eye), t = this.t = o.t, R0 = c.R; this.fwd = cam.fwd; this.pull = o.pull; this.frame++; this.seen = []; this.crowd.length = 0; if (!this.streak) return; const day = d => smooth(-0.12, 0.12, V.dot(d, o.sun)), hz = Math.acos(clamp(R.horizon(el, R0) / el, -1, 1)); this.low = el * Math.cos(Math.min(3.1, hz + 0.32)) * 0.97; horizon(this, eye, R0); const V0 = { ...vals, uRight: cam.right, uUp: cam.up, uTime: t % 3000, uCol: c.col }, map = this.p.map; this.frame4(cam.vp);
       for (const T of c.towns) {
         const to = V.sub(V.mul(T.c, R0), eye); T.seen = T.ready && Math.acos(clamp(V.dot(T.c, eye) / el, -1, 1)) < hz + T.half / R0 + 0.12 && V.dot(to, cam.fwd) > -T.half * 1.5; if (!T.seen) continue; const dk = day(T.c), night = 1 - dk;
         for (const b of T.b) {
           const batch = this.b[b.k]; if (!batch) continue; if (!b.dir) { b.dir = T.at(b.x, b.z); b.F = T.vec(b.fx, b.fz, b.dir); } if (b.map !== map) { b.map = map; b.p = V.mul(b.dir, this.p.ground(b.dir)); }
           const d = V.dist(b.p, eye), lim = Math.max(230, b.big * FAR); if (d >= lim || d > 7 && this.hide(b.p, b.big) || sunk(this, b, b.h + 4)) continue; (d > 45 * b.s && this.far[b.k] || batch).add(b.dir, b.s, b.F, b.dir, this.k === 4 ? 1 : 0, b.tint, !b.soft); if (this.k === 4 && Rl.TOWERS[b.k].flames) this.burn(Rl.TOWERS[b.k], b.p, b.F, b.dir, b.s, d, b.id + T.i * 131, night); if (dk > 0.03 && d < 130 && b.h > 0.5) this.cast.add([...b.dir, b.w / 2 * 0.92], [...b.F, b.d / 2 * 0.92], [Math.min(b.h * 0.85, 9), 0.5 * o.pull * fade(d, 130), Rl.TOWERS[b.k] && Rl.TOWERS[b.k].airy || 0, 0]);
         }
-        if (T.tiles) this.ground4(T.tiles, 170);
+        this.ground4(T.tiles, 170);
         const B0 = T.b[0], Lp = V.dist(V.mul(T.c, R0), eye); if (B0 && B0.k.endsWith('beacon') && B0.p) { const h = V.mad(B0.p, B0.dir, 6.8 * B0.s), k = 0.85 + 0.15 * Math.sin(t * 1.7); this.glow(h, 9 * B0.s * k, 0.5 + 0.35 * night, 0.05); if (this.k !== 3) this.puddle(V.mad(B0.p, B0.dir, 0.1), 15 * B0.s, 0.35 + 0.65 * night); } // светоч заливает город своим светом
         if (Lp < 230) { for (const f of T.fires) { if (f.map !== map) { const d = T.at(f.x, f.z); f.map = map; f.p = V.mad(V.mul(d, this.p.ground(d)), d, f.h); } this.puff(f.p, 0.9, 5, 9, T.seed + (f.x * 7 | 0)); this.glow(f.p, 1.6 + 0.8 * night, 0.5 + 0.4 * night, 0.1); if (night > 0.05) this.puddle(f.p, 3, night * 0.7); } T.smokes.forEach((s, i) => { const d = T.at(s.x, s.z), p = V.mul(d, this.p.ground(d) + s.h); if (V.dist(p, eye) < 160 && !this.hide(p, 4)) for (let j = 0; j < 12; j++) this.smoke.add([...p, 1.4 * fade(V.dist(p, eye), 160)], [hash01(i + 60, j * 3), hash01(i + 60, j * 3 + 1), hash01(i + 60, j * 3 + 2), 2]); }); }
       }
       if (c.wild && c.ready) this.wilds(c.wild, day); c.act(this, t); this.people(cam, o, day);
-      for (const [T, m] of this.roads) if (m && T.seen) R.add('road', m, V0, 'alpha', 't'); if (this.soil) this.soil.draw('soil', V0, 'alpha'); this.cast.draw('cast', V0, 'alpha'); this.pool.draw('lights', V0, 'add'); this.waves.draw('wave', V0, 'pre'); for (const k in this.b) this.b[k].draw(V0); for (const k in this.far) this.far[k].draw(V0); if (this.tools) this.tools.draw(V0); this.V0 = V0;
+      // сначала дома с пометкой в трафарете, потом земля, тени и отсветы мимо них: то, что за домом, видеокарта уже не считает
+      for (const k in this.b) this.b[k].draw(V0, 'twh'); for (const k in this.far) this.far[k].draw(V0, 'twh'); if (this.tools) this.tools.draw(V0, 'twh');
+      this.soil.draw(this.k === 4 ? 'soil' : 'turf', V0, 'alpha', 'to'); this.cast.draw('cast', V0, 'alpha', 'to'); this.pool.draw('lights', V0, 'add', 'to'); this.waves.draw('wave', V0, 'pre', 'to'); this.V0 = V0;
     }
     // свет — после всего твёрдого
     after() { if (!this.V0) return; this.smoke.draw('smoke', this.V0, 'pre'); for (const k in this.l) if (SOFT[k]) this.l[k].draw(this.V0); for (const k in this.l) if (!SOFT[k]) this.l[k].pass(this.V0, 'twd'); for (const k in this.l) if (!SOFT[k]) this.l[k].draw(this.V0); this.streak.draw('streak', this.V0, 'pre'); this.glows.draw('lights', this.V0, 'add'); this.V0 = null; }

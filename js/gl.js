@@ -101,7 +101,7 @@
     // same — проход того же кадра: буферы экземпляров у них общие, и второй не должен занимать те, что первый ещё не нарисовал
     begin(same) { this.stamp = same ? same.stamp : ++serial; this.scene.children.length = 0; for (const p of this.pool.values()) p.n = 0; }
     get empty() { return !this.scene.children.length; }
-    // blend: off | alpha | add | pre; flags: 'w' — писать глубину, 't' — проверять глубину, 's' — только пометить видимые точки в трафарете, 'm' — рисовать лишь по этим пометкам, 'd' — только глубина
+    // blend: off | alpha | add | pre; flags: 'w' — писать глубину, 't' — проверять глубину, 's' — только пометить видимые точки в трафарете, 'm' — рисовать лишь по этим пометкам, 'd' — только глубина, 'h' — рисовать и пометить как дом, 'o' — рисовать везде, кроме домов
     add(prog, m, vals, blend, flags, n, data) {
       let p = this.pool.get(prog); if (!p) this.pool.set(prog, p = { n: 0, list: [] });
       let it = p.list[p.n++];
@@ -110,6 +110,7 @@
       const mt = it.material, b = BLEND[blend]; mt.blending = b[0]; if (b.length > 1) { mt.blendSrc = b[1]; mt.blendDst = b[2]; }
       mt.depthTest = flags.includes('t'); mt.depthWrite = flags.includes('w');
       const mark = flags.includes('s'); mt.colorWrite = !mark && !flags.includes('d'); if (mt.stencilWrite = mark || flags.includes('m')) { mt.stencilRef = 1; mt.stencilFunc = mark ? T.AlwaysStencilFunc : T.EqualStencilFunc; mt.stencilZPass = mark ? T.ReplaceStencilOp : T.KeepStencilOp; }
+      const home = flags.includes('h'); if (home || flags.includes('o')) { mt.stencilWrite = true; mt.stencilRef = 2; mt.stencilFunc = home ? T.AlwaysStencilFunc : T.NotEqualStencilFunc; mt.stencilZPass = home ? T.ReplaceStencilOp : T.KeepStencilOp; }
       for (const k in prog.u) {
         if (k === 'uNoise') continue; const d = prog.u[k], u = mt.uniforms[k], v = vals[k] === undefined ? G.glob[k] : vals[k];
         if (d.tex) u.value = v || null; else if (d.size > 1) { if (v === undefined) u.value.fill(0); else u.value.set(v.length > d.size ? v.slice(0, d.size) : v); } else u.value = v === undefined ? 0 : +v;

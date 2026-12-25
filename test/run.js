@@ -18,7 +18,8 @@ const load = () => {
 const KS = load(), KS2 = load(), { U, D, V } = KS;
 const J = x => JSON.stringify(x);
 let n = 0;
-const test = (name, fn) => { if (group !== only) return; fn(); n++; console.log('ok  ' + name); };
+const test = (name, fn) => { if (group !== only || process.argv[3] && !name.includes(process.argv[3])) return; // второе слово — выбрать проверки по названию
+  fn(); n++; console.log('ok  ' + name); };
 
 test('каждая система восстанавливается из seed байт в байт, в любом порядке', () => {
   const first = []; for (let i = 0; i < U.STARS; i++) first.push(J(U.system(i)));
@@ -383,6 +384,20 @@ const twoMinutes = L => {
   }
 };
 test('две минуты жизни орденов: сцены идут без сбоев, никто не стоит в стене, буферов хватает', () => twoMinutes(U.system(U.FOUR).bodies));
+test('у светочей нет кругов с дорожками в никуда: у каждой планеты свои четыре рисунка земли', () => {
+  for (const b of U.system(U.FOUR).bodies) { const o = world(KS, b), k = b.order, kinds = new Set(); for (const T of o.towns) { assert.equal(T.discs.length + T.roads.length + T.paint.length, 0, T.title[0] + ': нарисована площадка или дорожка'); assert(T.soil.length > 3, T.title[0] + ': голая земля'); for (const q of T.soil) { assert(q.rx > 0.2 && q.ry > 0.2 && q.rx < 30 && Number.isFinite(q.x + q.z + q.fx + q.fz), J(q)); assert(q.kind >= k * 4 && q.kind < k * 4 + 4, 'чужой рисунок ' + q.kind); kinds.add(q.kind); } } assert.equal(kinds.size, 4, b.name); }
+});
+test('в драках струя плазмы бьёт в тело соперника, а не в землю', () => {
+  const o = world(KS, U.system(U.FOUR).bodies[2]), hit = new Map(), ids = new Map(), seen = { man: 0, light: 0, line: 0, glow: 0, puff: 0, acts: new Set(), shapes: new Set(), at: [] }, E = stage(2, seen); let L = []; E.line = (A, B, w0, w1, p0, p1, kind) => { if (kind === 2) L.push(A, B); };
+  for (let t = 0; t < 24; t += 0.08) { E.t = t; L = []; seen.at = []; o.act(E, t); const of = q => seen.at.filter(m => m[3] === q); for (const [s, P] of of('извергает жгучую плазму')) { const [v, Q] = of('закрывается от плазмы').reduce((a, b) => V.dist(a[1], P) < V.dist(b[1], P) ? a : b), body = V.mad(Q, V.norm(Q), 0.29 * v.size), id = [s, v].map(q => ids.get(q) || (ids.set(q, ids.size + 1), ids.size)).sort().join(), jet = L.filter(p => V.dist(p, P) < 4 && V.dist(p, V.lerp(P, Q, 0.5)) < 2.4), d = Math.min(...jet.map(p => V.dist(p, body))) / v.size; hit.set(id, Math.min(hit.get(id) === undefined ? 9 : hit.get(id), d)); for (const p of jet) assert(V.len(p) > V.len(P) - 0.02, 'струя уходит в землю'); } }
+  console.log('      пар: ' + hit.size); assert(hit.size >= 6); for (const [id, d] of hit) assert(d < 0.2, 'струя не достаёт до соперника: ' + id + ' ' + d);
+});
+test('зодчий складывает замысел до конца: кубики не проходят друг сквозь друга, не выскакивают, улица и дома свободны', () => {
+  const o = world(KS, U.system(U.FOUR).bodies[0]), T = o.towns[0], C = [7.4, -13.3], c = T.at(...C), seen = { man: 0, light: 0, line: 0, glow: 0, puff: 0, acts: new Set(), shapes: new Set(), at: [] }, E = stage(0, seen); let B = [], prev = null, far = 0, lo = 99, hi = 0; E.light = (n, P, s) => { if (n === 'block') B.push([P, s]); };
+  for (let t = 0; t < 180; t += 0.06) { E.t = t; B = []; o.act(E, t); lo = Math.min(lo, B.length); hi = Math.max(hi, B.length); const big = B.filter(q => q[1] > 0.2); if (prev !== null) assert(Math.abs(big.length - prev) <= 1, 'макет пропал разом'); prev = big.length; for (const q of B) { const v = V.sub(q[0], V.mul(c, V.dot(q[0], c))); far = Math.max(far, V.len(v) + q[1] * 0.71); for (const w of B) if (q !== w && q[1] > 0.66 && w[1] > 0.66) assert(V.dist(q[0], w[0]) > 0.6, 'кубик в кубике'); } }
+  assert(lo === 0 && hi >= 13); for (const a of ['складывает замысел из света', 'показывает готовый замысел', 'возвращает свет в кольцо', 'одобряет замысел']) assert(seen.acts.has(a), a); for (const b of T.b) assert(Math.hypot(b.x - C[0], b.z - C[1]) - Math.max(b.w, b.d) / 2 > far, 'макет задевает ' + b.k);
+  for (let i = 0; i <= 60; i++) { const a = -2.45 + 4.9 * i / 60; assert(Math.hypot(Math.sin(a) * 19.2 - C[0], Math.cos(a) * 19.2 - C[1]) > far + 1, 'макет на улице'); }
+});
 test('у светочей и в Аду крыши ниже дна туч', () => {
   for (const b of [...U.system(U.FOUR).bodies, U.system(U.HELL).bodies[0]]) { const o = world(KS, b), lid = (U.clouds(b, b, U.surface(b)).lo - 1) * KS.U.worldR(b); let low = 99, who = ''; for (const T of o.towns) for (const q of T.b) { const gap = lid - o.env.height(T.at(q.x, q.z)) - ((KS.Relics.TOWERS[q.k] || {}).h || 0) * q.s; if (gap < low) { low = gap; who = q.k; } } console.log('      ' + b.name + ': до туч ' + low.toFixed(0) + ' от ' + who); assert(low > 5, b.name + ': ' + who + ' упирается в тучи'); }
 });
@@ -403,8 +418,8 @@ test('за горизонтом прячется только то, чего п�
   assert(hid > 1000); horizon(S, [0, 95, 0], 100); assert(!sunk(S, { p: [0, -90, 0] }, 2), 'из-под воды не прячем');
 });
 test('в Аду нет площадок с дорожками: у каждого места своя земля, пятна сходят на нет', () => {
-  const o = world(KS, U.system(U.HELL).bodies[0]), sets = new Map(); for (const T of o.towns) { assert.equal(T.discs.length + T.roads.length + T.paint.length, 0, T.title[0] + ': нарисована площадка или дорожка'); assert(T.soil.length > 5, T.title[0] + ': голая земля'); for (const q of T.soil) assert(q.rx > 0.2 && q.ry > 0.2 && Number.isFinite(q.x + q.z + q.fx + q.fz) && q.kind >= 0 && q.kind < 10, J(q)); sets.set(T.kind, T.soil.length); }
-  assert(new Set(o.towns.flatMap(T => T.soil.map(q => q.kind))).size === 10); for (const T of o.towns) assert(Math.max(...T.soil.map(q => q.rx)) < 26);
+  const o = world(KS, U.system(U.HELL).bodies[0]), sets = new Map(); for (const T of o.towns) { assert.equal(T.discs.length + T.roads.length + T.paint.length, 0, T.title[0] + ': нарисована площадка или дорожка'); assert(T.soil.length > 5, T.title[0] + ': голая земля'); for (const q of T.soil) assert(q.rx > 0.1 && q.ry > 0.1 && Number.isFinite(q.x + q.z + q.fx + q.fz) && q.kind >= 0 && q.kind < 12, J(q)); sets.set(T.kind, T.soil.length); }
+  assert(new Set(o.towns.flatMap(T => T.soil.map(q => q.kind))).size === 12); for (const T of o.towns) assert(Math.max(...T.soil.map(q => q.rx)) < 26);
 });
 test('Ад: повторяется из seed, места по всему шару, нигде нет пустого края', () => {
   const b = U.system(U.HELL).bodies[0], o = world(KS, b), R = KS.U.worldR(b), f = o => J([o.towns.map(t => [t.title, t.b.map(b => [b.k, b.x, b.z, b.s]), t.play.length]), o.bands.map(q => [q.what, q.c]), o.ways]); assert.equal(f(o), f(world(KS2, KS2.U.system(U.HELL).bodies[0])));

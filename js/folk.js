@@ -25,14 +25,14 @@
       if (this.n >= MAX) return; const k = this.n++ * 4; if (k >= this.a[0].length) this.a = this.a.map(x => { const y = new Float32Array(x.length * 2); y.set(x); return y; }); const [P, F, U, T] = this.a;
       P[k] = p[0]; P[k + 1] = p[1]; P[k + 2] = p[2]; P[k + 3] = s; F[k] = f[0]; F[k + 1] = f[1]; F[k + 2] = f[2]; F[k + 3] = lay ? 1 : 0; U[k] = u[0]; U[k + 1] = u[1]; U[k + 2] = u[2]; U[k + 3] = light; T[k] = t[0]; T[k + 1] = t[1]; T[k + 2] = t[2]; T[k + 3] = own ? 1 : 0;
     }
-    draw(vals) { if (this.n) R.add('town', this.m, vals, 'off', 'tw', this.n, this.a.map(x => x.subarray(0, this.n * 4))); this.n = 0; }
+    draw(vals, flags) { if (this.n) R.add('town', this.m, vals, 'off', flags || 'tw', this.n, this.a.map(x => x.subarray(0, this.n * 4))); this.n = 0; }
     free() { this.m.free(); }
   }
   // плоские копии: тени, огни, дым
   class Quads {
     constructor(attrs, names, max, idx) { this.m = G.mesh(attrs, idx, { inst: names.map(n => [n, 4, max]) }); this.a = names.map(() => new Float32Array(max * 4)); this.n = 0; this.max = max; }
     add(...v) { if (this.n >= this.max) return; const k = this.n++ * 4; v.forEach((x, i) => { const a = this.a[i]; a[k] = x[0]; a[k + 1] = x[1]; a[k + 2] = x[2]; a[k + 3] = x[3]; }); }
-    draw(prog, vals, blend) { if (this.n) R.add(prog, this.m, vals, blend, 't', this.n, this.a.map(x => x.subarray(0, this.n * 4))); this.n = 0; }
+    draw(prog, vals, blend, flags) { if (this.n) R.add(prog, this.m, vals, blend, flags || 't', this.n, this.a.map(x => x.subarray(0, this.n * 4))); this.n = 0; }
     free() { this.m.free(); }
   }
 
