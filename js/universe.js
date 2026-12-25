@@ -12,6 +12,7 @@
   const MAX_BODIES = 16;
   const FOUR = 3746;           // Четырёхсвет: система четырёх орденов, соседняя с домом
   const HELL = 666;            // Геенна: её первая планета — Ад
+  const WAR = 2077;            // Полынь: её первая планета — Безмолвие, мир после ядерной войны
 
   // --- имена
   const A = ['ка', 'ме', 'ли', 'то', 'ру', 'ве', 'но', 'са', 'ди', 'ха', 'ор', 'эль', 'ми', 'ту', 'ар', 'зе', 'фи', 'ло', 'ир', 'ба', 'кси', 'му', 'та', 'не'];
@@ -55,7 +56,7 @@
 
   function star(i) {
     const seed = starSeed(i);
-    return { i, seed, pos: starPos(i), cls: starClass(i), name: i === CORE ? 'Сердцевина' : i === FOUR ? 'Четырёхсвет' : i === HELL ? 'Геенна' : name(seed) };
+    return { i, seed, pos: starPos(i), cls: starClass(i), name: i === CORE ? 'Сердцевина' : i === FOUR ? 'Четырёхсвет' : i === HELL ? 'Геенна' : i === WAR ? 'Полынь' : name(seed) };
   }
 
   function nearestStar(p, skip) {
@@ -117,7 +118,7 @@
     }
     if (st.belt && !st.belt.r) st.belt = null;
     if (grain >= 0) { const t = bodies.find(b => !b.gas); if (t) { t.grain = grain; } }
-    st.bodies = bodies; if (i === HELL) damn(st);
+    st.bodies = bodies; if (i === HELL) damn(st); if (i === WAR) mourn(st);
     st.extent = orbit;
     return st;
   }
@@ -145,13 +146,14 @@
   }
 
   // --- Четырёхсвет. Единственная система, собранная вручную: четыре мира четырёх орденов, и каждый живёт своим светочем.
-  // order: 0 воля, 1 страх, 2 ярость, 3 смерть, 4 — не орден, а Ад: его мир устроен так же (js/hell.js). col — свет ордена
+  // order: 0 воля, 1 страх, 2 ярость, 3 смерть. 4 и 5 — не ордены, но миры устроены так же: Ад (js/hell.js) и Безмолвие, где никого не осталось (js/wasteland.js). col — свет ордена
   const ORDERS = [
     { world: 'Веридан', order: 'Изумрудный дозор', power: 'воля', kind: 'мир зелёного светоча', col: [0.1, 1, 0.36] },
     { world: 'Кхарат', order: 'Янтарный легион', power: 'страх', kind: 'мир жёлтого светоча', col: [1, 0.72, 0.06] },
     { world: 'Гематр', order: 'Багровый гнев', power: 'ярость', kind: 'мир красного светоча', col: [1, 0.07, 0.03] },
     { world: 'Нихель', order: 'Угасшие', power: 'смерть', kind: 'мир чёрного светоча', col: [0.62, 0.66, 0.95] },
-    { world: 'Ад', order: 'Легионы Преисподней', power: 'пламя', kind: 'преисподняя', col: [1, 0.3, 0.05] }
+    { world: 'Ад', order: 'Легионы Преисподней', power: 'пламя', kind: 'преисподняя', col: [1, 0.3, 0.05] },
+    { world: 'Безмолвие', order: 'погиб в ядерной войне', power: 'радиация', kind: 'мир после ядерной войны', col: [0.45, 1, 0.16] }
   ];
   function four(st) {
     const W = [[14.5, 1.12, 0.55, 0.5, 0, 1, 0.4], [23, 1.2, 0.6, 0.62, 0, 0, 2.3], [32.5, 1.08, 0.52, 0.55, 0.55, 2, 4.1], [45, 1.02, 0.4, 0.34, 0, 4, 5.4]]; // орбита, радиус, тепло, воздух, вода, кристалл, место на орбите
@@ -161,6 +163,8 @@
   }
   // Ад занимает место первой планеты Геенны, остальная система — такая, какой выросла из seed
   function damn(st) { Object.assign(st.bodies[0], { name: ORDERS[4].world, order: 4, radius: 0.86, temp: 0.94, atm: 0.7, water: 0.5, life: 0, ring: false, gas: false, deposits: 12 }); st.hell = true; }
+  // Безмолвие: здесь жили и воевали. Остались воронки, руины, железо и радиация
+  function mourn(st) { Object.assign(st.bodies[0], { name: ORDERS[5].world, order: 5, radius: 1, temp: 0.57, atm: 0.66, water: 0.4, life: 0, ring: false, gas: false, deposits: 12 }); st.war = true; }
   // Места ордена: главный город у площадки корабля и три места поодаль — [вид, размер, расстояние от города]
   const SEATS = [
     [['citadel', 30, 0], ['drill', 14, 88], ['forge', 13, 96], ['watch', 11, 120]],
@@ -170,18 +174,32 @@
   ];
   // Ад: столица у площадки корабля, остальные места разложены по всему шару поровну — где ни сядь, до ближайшего рукой подать
   const PITS = [['kennel', 12], ['pots', 12], ['drill', 13], ['lake', 13], ['gate', 12], ['forge', 12], ['gallows', 12], ['pit', 12], ['mine', 12], ['palace', 13], ['range', 12], ['rite', 11]], SEATS4 = 22;
+  // Безмолвие: мёртвая столица и то, что осталось от страны вокруг неё
+  const GRAVES = [['suburb', 13], ['battle', 14], ['zero', 15], ['road', 14], ['airbase', 15], ['silo', 12], ['plant', 14], ['park', 13], ['bunker', 11], ['port', 14], ['dump', 11], ['rail', 14], ['camp', 12], ['radar', 12]], BLAST = [-9.5, -17, 11.5]; // BLAST — воронка в столице: вбок, вперёд, радиус
+  // главное место у площадки корабля, остальные — по спирали на весь шар, а корабль садится в стороне от всех
+  function spread(r, s, Rw, LIST, far) {
+    const c = V.norm(V.mad(s.siteDir, V.tangent(r.dir(), s.siteDir), Math.tan(far / Rw))), x = V.tangent(V.sub(c, s.siteDir), c), z = V.cross(c, x), at = (i, a0) => { const y = 1 - 2 * i / (SEATS4 - 1) * 0.985, q = Math.sqrt(1 - y * y), a = i * 2.39996323 + a0; return V.add(V.mul(c, y), V.add(V.mul(x, Math.cos(a) * q), V.mul(z, Math.sin(a) * q))); };
+    let turn = 0, best = -1; for (let k = 0; k < 72; k++) { let m = 9; for (let i = 1; i < SEATS4; i++) m = Math.min(m, V.dist(at(i, k / 72 * 6.2832), s.siteDir)); if (m > best) { best = m; turn = k / 72 * 6.2832; } }
+    return [{ kind: 'citadel', T: 30, dir: c }, ...Array.from({ length: SEATS4 - 1 }, (_, i) => { const [kind, T] = LIST[i % LIST.length]; return { kind, T, dir: V.norm(at(i + 1, turn)) }; })];
+  }
   function hellLand(b, s) {
-    const r = new Rng(hash(b.seed, 43)), Rw = worldR(b), B = s.brushes = [], sites = [], put = (type, dir, rad, str) => B.push({ type, dir, rad, str }); [s.freq, s.warp, s.cont, s.ridge, s.terrace, s.sea] = [1.5, 0.5, 0.5, 0.9, 0, -0.02];
-    const c = V.norm(V.mad(s.siteDir, V.tangent(r.dir(), s.siteDir), Math.tan(71 / Rw))), x = V.tangent(V.sub(c, s.siteDir), c), z = V.cross(c, x), at = (i, a0) => { const y = 1 - 2 * i / (SEATS4 - 1) * 0.985, q = Math.sqrt(1 - y * y), a = i * 2.39996323 + a0; return V.add(V.mul(c, y), V.add(V.mul(x, Math.cos(a) * q), V.mul(z, Math.sin(a) * q))); };
-    let turn = 0, best = -1; for (let k = 0; k < 72; k++) { let m = 9; for (let i = 1; i < SEATS4; i++) m = Math.min(m, V.dist(at(i, k / 72 * 6.2832), s.siteDir)); if (m > best) { best = m; turn = k / 72 * 6.2832; } } // корабль садится в стороне от всех
-    sites.push({ kind: 'citadel', T: 30, dir: c }); for (let i = 1; i < SEATS4; i++) { const [kind, T] = PITS[(i - 1) % PITS.length]; sites.push({ kind, T, dir: V.norm(at(i, turn)) }); }
+    const r = new Rng(hash(b.seed, 43)), Rw = worldR(b), B = s.brushes = [], put = (type, dir, rad, str) => B.push({ type, dir, rad, str }); [s.freq, s.warp, s.cont, s.ridge, s.terrace, s.sea] = [1.5, 0.5, 0.5, 0.9, 0, -0.02];
+    const sites = spread(r, s, Rw, PITS, 71);
     const free = (d, q) => sites.every(t => V.dist(t.dir, d) > q * 0.8 + (t.T + 6) / Rw) && V.dist(d, s.siteDir) > q + 0.16 && B.every(o => V.dist(o.dir, d) > (o.rad + q) * 0.8), wild = (n, type, a, w, e, f) => { for (let i = 0, j = 0; i < 400 && j < n; i++) { const d = r.dir(), q = r.range(a, w); if (free(d, q)) { put(type, d, q, r.range(e, f)); j++; } } };
     wild(10, BRUSH.VOLCANO, 0.11, 0.2, 0.6, 1); wild(4, BRUSH.MESA, 0.05, 0.12, 0.2, 0.4); const lev = s.sea + 0.12; for (const t of sites) put(BRUSH.SITE, t.dir, 2 * (t.T + 7) / Rw, lev); for (const t of sites) if (t.kind === 'lake') put(BRUSH.SITE, t.dir, 13 / Rw, s.sea - 0.06);
     s.order = { k: 4, sites };
   }
+  // Безмолвие: холмы, мелкие ядовитые озёра и воронки. hot у воронки — насколько горячо её дно: шейдер высот пишет эту гарь в карту, и её видно с орбиты
+  function warLand(b, s) {
+    const r = new Rng(hash(b.seed, 43)), Rw = worldR(b), B = s.brushes = [], put = (type, dir, rad, str, hot) => B.push({ type, dir, rad, str, hot }); [s.freq, s.warp, s.cont, s.ridge, s.terrace, s.sea] = [1.35, 0.4, 0.42, 0.55, 0, -0.12];
+    const sites = spread(r, s, Rw, GRAVES, 73), lev = 0.03, C = sites[0], Z = V.tangent(V.sub(s.siteDir, C.dir), C.dir), X = V.cross(Z, C.dir), free = (d, q) => sites.every(t => V.dist(t.dir, d) > q * 1.1 + (t.T + 5) / Rw) && V.dist(d, s.siteDir) > q + 0.17 && B.every(o => V.dist(o.dir, d) > (o.rad + q) * 0.9);
+    const wild = (n, type, a, w, e, f, hot) => { for (let i = 0, j = 0; i < 500 && j < n; i++) { const d = r.dir(), q = r.range(a, w); if (free(d, q)) { put(type, d, q, r.range(e, f), hot ? r.range(0.75, 1) : 0); j++; } } }; wild(3, BRUSH.CRATER, 0.15, 0.2, 0.5, 0.7, 1); wild(7, BRUSH.CRATER, 0.06, 0.11, 0.26, 0.42, 1); wild(2, BRUSH.MESA, 0.06, 0.12, 0.2, 0.36);
+    for (const t of sites) put(BRUSH.SITE, t.dir, 2 * (t.T + 7) / Rw, t.kind === 'zero' ? 0.16 : lev); for (const t of sites) if (t.kind === 'zero') put(BRUSH.CRATER, t.dir, 11 / Rw, 0.32, 1); // эпицентр стоит выше: его дно остаётся сухим, а воронку в столице залила вода
+    put(BRUSH.CRATER, V.norm(V.mad(V.mad(C.dir, X, BLAST[0] / Rw), Z, BLAST[1] / Rw)), BLAST[2] / Rw, 0.4, 1); s.order = { k: 5, sites };
+  }
   // Рельеф: природа своя, под местами ровно, а у алых посреди города ещё и озеро с островом
   function orderLand(b, s) {
-    if (b.order === 4) return hellLand(b, s);
+    if (b.order === 4) return hellLand(b, s); if (b.order === 5) return warLand(b, s);
     const r = new Rng(hash(b.seed, 43)), Rw = worldR(b), k = b.order, B = s.brushes = [], sites = [], put = (type, dir, rad, str) => B.push({ type, dir, rad, str });
     [s.freq, s.warp, s.cont, s.ridge, s.terrace, s.sea] = [[1.3, 0.3, 0.42, 0.55, 7, -0.3], [1.7, 0.45, 0.4, 0.95, 0, -0.42], [1.5, 0.5, 0.5, 0.8, 6, 0.01], [1.2, 0.2, 0.36, 0.35, 0, -0.5]][k];
     const T0 = SEATS[k][0][1], c = V.norm(V.mad(s.siteDir, V.tangent(r.dir(), s.siteDir), Math.tan((T0 + 41) / Rw))), x = V.tangent(V.sub(c, s.siteDir), c), z = V.cross(c, x), a0 = r.range(-0.3, 0.3);
@@ -193,8 +211,8 @@
     s.order = { k, sites };
   }
   // скалы, обрывы, песок, прослойки, небо, вода
-  const HUES = [[[0.42, 0.1, 0.27], [0.45, 0.2, 0.1], [0.4, 0.16, 0.34], [0.39, 0.5, 0.26], [0.4, 0.55, 0.5], [0.41, 0.85, 0.26]], [[0.09, 0.3, 0.27], [0.06, 0.32, 0.1], [0.115, 0.5, 0.42], [0.125, 0.7, 0.38], [0.115, 0.7, 0.55], [0.1, 0.85, 0.22]], [[0.01, 0.34, 0.22], [0.985, 0.4, 0.08], [0.015, 0.42, 0.3], [0.99, 0.75, 0.26], [0.005, 0.62, 0.42], [0.985, 0.95, 0.17]], [[0.65, 0.05, 0.25], [0.68, 0.09, 0.09], [0.62, 0.05, 0.34], [0.7, 0.07, 0.15], [0.66, 0.16, 0.36], [0.68, 0.3, 0.05]], [[0.015, 0.24, 0.13], [0.99, 0.32, 0.055], [0.045, 0.16, 0.15], [0.005, 0.62, 0.2], [0.1, 0.42, 0.42], [0.04, 0.9, 0.2]]];
-  function orderPaint(b, s) { [s.rockA, s.rockB, s.sand, s.acc, s.sky, s.water] = HUES[b.order].map(q => hsl(q[0], q[1], q[2])); s.strata = [0.7, 0.9, 0.8, 0.35, 0.8][b.order]; s.dune = [0.25, 0.7, 0.2, 0.55, 0][b.order]; }
+  const HUES = [[[0.42, 0.1, 0.27], [0.45, 0.2, 0.1], [0.4, 0.16, 0.34], [0.39, 0.5, 0.26], [0.4, 0.55, 0.5], [0.41, 0.85, 0.26]], [[0.09, 0.3, 0.27], [0.06, 0.32, 0.1], [0.115, 0.5, 0.42], [0.125, 0.7, 0.38], [0.115, 0.7, 0.55], [0.1, 0.85, 0.22]], [[0.01, 0.34, 0.22], [0.985, 0.4, 0.08], [0.015, 0.42, 0.3], [0.99, 0.75, 0.26], [0.005, 0.62, 0.42], [0.985, 0.95, 0.17]], [[0.65, 0.05, 0.25], [0.68, 0.09, 0.09], [0.62, 0.05, 0.34], [0.7, 0.07, 0.15], [0.66, 0.16, 0.36], [0.68, 0.3, 0.05]], [[0.015, 0.24, 0.13], [0.99, 0.32, 0.055], [0.045, 0.16, 0.15], [0.005, 0.62, 0.2], [0.1, 0.42, 0.42], [0.04, 0.9, 0.2]], [[0.15, 0.16, 0.2], [0.13, 0.2, 0.08], [0.14, 0.24, 0.27], [0.2, 0.26, 0.14], [0.19, 0.5, 0.42], [0.24, 0.8, 0.14]]];
+  function orderPaint(b, s) { [s.rockA, s.rockB, s.sand, s.acc, s.sky, s.water] = HUES[b.order].map(q => hsl(q[0], q[1], q[2])); s.strata = [0.7, 0.9, 0.8, 0.35, 0.8, 0.6][b.order]; s.dune = [0.25, 0.7, 0.2, 0.55, 0, 0.4][b.order]; }
 
   // Редкие кристаллы — ближе к центру
   function pickCrystal(r, rad) {
@@ -320,14 +338,14 @@
   // под плотным ядовитым воздухом сплошные; у лавовых миров небо закрывает вулканический пепел.
   // cover — доля неба, dense — густота, tint — цвет, ash — сколько в них пепла, fall — что сыплется: 1 пепел, 2 снег, 3 пыль
   // lo и hi — дно и верх слоя в радиусах планеты. На диких планетах небо низкое; где есть города, башни или вулканы — выше: под тучами остаётся место и постройкам, и кораблю
-  const ROOF = { wild: 1.122, town: 1.175, thick: 1.2, ash: 1.25, order: [1.215, 1.215, 1.215, 1.215, 1.3] };
+  const ROOF = { wild: 1.122, town: 1.175, thick: 1.2, ash: 1.25, order: [1.215, 1.215, 1.215, 1.215, 1.3, 1.28] };
   function clouds(b, s, srf) {
     const k = cloudy(b, s, srf), H = b.order !== undefined ? ROOF.order[b.order] : settled(b) ? ROOF.town : ROOF.wild;
     k.lo = Math.max(H, lerp(ROOF.wild, ROOF.ash, k.ash), lerp(ROOF.wild, ROOF.thick, KS.smooth(0.45, 0.6, k.cover))); k.hi = k.lo + 0.032 + k.lo * 0.0053; return k;
   }
   function cloudy(b, s, srf) {
     const { smooth } = KS, t = s.temp, a = s.atm, w = s.life > 0 ? Math.max(b.water, 0.35) : b.water, none = { cover: 0, dense: 0, tint: [1, 1, 1], ash: 0, fall: 0 }; if (b.gas || a < 0.2) return none;
-    if (b.order !== undefined) return [{ cover: 0.3, dense: 0.55, tint: [0.72, 1, 0.82], ash: 0, fall: 0 }, { cover: 0.42, dense: 0.7, tint: [0.95, 0.78, 0.42], ash: 0, fall: 3 }, { cover: 0.46, dense: 0.9, tint: [0.62, 0.2, 0.18], ash: 0, fall: 0 }, { cover: 0.5, dense: 0.9, tint: [0.3, 0.3, 0.34], ash: 0.4, fall: 1 }, { cover: 0.9, dense: 2.4, tint: [0.5, 0.36, 0.17], ash: 0.7, fall: 1 }][b.order];
+    if (b.order !== undefined) return [{ cover: 0.3, dense: 0.55, tint: [0.72, 1, 0.82], ash: 0, fall: 0 }, { cover: 0.42, dense: 0.7, tint: [0.95, 0.78, 0.42], ash: 0, fall: 3 }, { cover: 0.46, dense: 0.9, tint: [0.62, 0.2, 0.18], ash: 0, fall: 0 }, { cover: 0.5, dense: 0.9, tint: [0.3, 0.3, 0.34], ash: 0.4, fall: 1 }, { cover: 0.9, dense: 2.4, tint: [0.5, 0.36, 0.17], ash: 0.7, fall: 1 }, { cover: 0.62, dense: 1.7, tint: [0.37, 0.45, 0.2], ash: 0.35, fall: 1 }][b.order];
     const thin = smooth(0.2, 0.32, a), ash = smooth(0.76, 0.86, t), cold = 1 - smooth(0.12, 0.28, t), dry = 1 - smooth(0.16, 0.34, w - smooth(0.55, 0.72, t) * 0.18), thick = s.life > 0 ? 0 : smooth(0.74, 0.88, a) * (1 - ash) * (1 - cold * 0.6) * (1 - dry * 0.5);
     const dusty = dry > 0.5 && t > 0.5 && a > 0.32 && hash01(b.seed, 46) < 0.55 ? 1 : 0;
     let cover = lerp(0.05, 0.68, a * (0.35 + 0.65 * w)) * (1 - dry), dense = lerp(1, 0.5, cold), tint = V.lerp([1, 1, 1], V.lerp(srf.sky, [0.9, 0.95, 1], 0.55), cold * 0.8);
@@ -376,6 +394,6 @@
     return b.water > 0.75 ? 'водный мир' : t > 0.6 ? 'пустыня' : 'суровый мир';
   }
 
-  KS.U = { SEED, STARS, CORE, FOUR, HELL, ORDERS, R_GAL, ARMS, TWIST, MAX_BODIES, MAX_BRUSH, BRUSH, CRYSTALS, CLASSES,
+  KS.U = { SEED, STARS, CORE, FOUR, HELL, WAR, BLAST, ORDERS, R_GAL, ARMS, TWIST, MAX_BODIES, MAX_BRUSH, BRUSH, CRYSTALS, CLASSES,
     star, starPos, starClass, system, bodyPos, surface, items, vents, clouds, clime, ventPower, HOT, habit, nation, axis, gates, PLACE, ERAS, worldR, home, grainStars, kindLabel };
 })(typeof window !== 'undefined' ? window : globalThis);

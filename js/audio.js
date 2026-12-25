@@ -30,9 +30,14 @@
   }
   // далёкий грохот: v — громкость 0..1
   function boom(v) { if (!ac || muted) return; const t = ac.currentTime, s = noise(), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(190, t); f.frequency.exponentialRampToValueAtTime(45, t + 1.8); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9 * v, t + 0.06); g.gain.exponentialRampToValueAtTime(0.001, t + 1.9); s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + 1.95); }
+  // счётчик радиации: v — насколько фонит, 0..1. Щелчки приходят вразнобой, как у настоящего
+  function geiger(v, dt) {
+    if (!ac || muted || v < 0.02) return; let n = Math.random() < (0.35 + 26 * v * v) * dt ? 1 : 0; if (n && v > 0.6 && Math.random() < 0.3) n = 2;
+    for (let i = 0; i < n; i++) { const t = ac.currentTime + i * 0.018, o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.setValueAtTime(1500 + Math.random() * 900, t); o.frequency.exponentialRampToValueAtTime(500, t + 0.006); g.gain.setValueAtTime(0.045 + 0.03 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.011); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.015); }
+  }
   function blip(notes, len) {
     if (!ac || muted) return;
     notes.forEach((hz, i) => { const t = ac.currentTime + i * 0.07, o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = hz; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.13, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + (len || 0.25)); o.connect(g); g.connect(master); o.start(t); o.stop(t + (len || 0.25) + 0.05); });
   }
-  window.KS.A = { start, level, blip, engine, splash, boom, toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.5; return muted; } };
+  window.KS.A = { start, level, blip, engine, splash, boom, geiger, toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.5; return muted; } };
 })();

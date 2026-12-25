@@ -70,7 +70,7 @@
       this.steps = body.gas ? 0 : 18;
       if (!body.gas) { this.height = G.cube(res, true, false); this.normal = G.cube(res, false, true); this.weather = G.cube(res >> 1, false, false); }
       const s = this.srf, a = new Float32Array(U.MAX_BRUSH * 4), b = new Float32Array(U.MAX_BRUSH * 4);
-      s.brushes.forEach((q, i) => { a.set([...q.dir, q.rad], i * 4); b.set([q.type, q.str, 0, 0], i * 4); });
+      s.brushes.forEach((q, i) => { a.set([...q.dir, q.rad], i * 4); b.set([q.type, q.str, q.hot || 0, 0], i * 4); });
       this.bA = a; this.bB = b;
     }
     get ready() { return this.step >= this.steps; }
@@ -160,7 +160,7 @@
     if (e.body.gas) { planet(P.gas, { ...base, uAmp: 0, uLevel: 0, uGA: s.gas[0], uGB: s.gas[1], uGC: s.gas[2], uSeed: s.seed }, o, 'off', SOLID); return; }
     if (!gfx.ready) { planet(P.sun, { ...base, uAmp: 0, uLevel: 0, uCol: V.mul(s.rockB, 0.5) }, o, 'off', SOLID); return; }
     const c = climate(e.body, e.live, s);
-    planet(P.terrain, { ...base, ...c, uAmp: AMP, uLevel: -10, uHeight: gfx.height.tex, uNormal: gfx.normal.tex, uRockA: s.rockA, uRockB: s.rockB, uSand: s.sand, uAcc: s.acc, uStrata: s.strata, uDune: s.dune, uVegA: s.vegA, uVegB: s.vegB, uFlower: s.flower, uWaterCol: s.water }, o, 'off', SOLID);
+    planet(P.terrain, { ...base, ...c, uAmp: AMP, uLevel: -10, uHeight: gfx.height.tex, uNormal: gfx.normal.tex, uRockA: s.rockA, uRockB: s.rockB, uSand: s.sand, uAcc: s.acc, uStrata: s.strata, uDune: s.dune, uScar: e.body.order === 5 ? 1 : 0, uVegA: s.vegA, uVegB: s.vegB, uFlower: s.flower, uWaterCol: s.water }, o, 'off', SOLID);
   }
   function drawPlanetSea(e, gfx, cam, model, sun, o) {
     if (e.body.gas || !gfx.ready) return;
@@ -192,11 +192,13 @@
 
   let two = false, dust, cloudT;
   const DRY = [0, 0, 0, 0], K = G.glob;
-  function begin() { air = [0, 0, 0, 0]; K.uWat = K.uLamp = DRY; cur = main; two = false; main.begin(); }
+  function begin() { air = [0, 0, 0, 0]; K.uWat = K.uLamp = K.uGrade = DRY; cur = main; two = false; main.begin(); }
   // дальше всё рисуется поверх космоса с чистой глубиной: так небо планеты ложится и на солнце, и на луны
   function split() { two = true; cur = front; front.begin(main); }
   // дымка между камерой и предметами на планете; k — её сила
   function haze(Rp, seaR, k, top) { air = [Rp, (top || CHI) + AIR, seaR, k]; }
+  // светофильтр на весь кадр: тон и сила
+  const grade = (tone, k) => { K.uGrade = [...tone, k]; };
   // камера под водой: туман, каустика и фара сразу у всех программ
   function dive(col, t, lamp, dir) { K.uWat = [...col, 1]; K.uWT = t % 900; K.uLamp = lamp || DRY; K.uLampD = dir || DRY; }
   const motes = (cam, kind, col, al, size, box, ctx, blend) => { if (!dust) { dust = G.mesh([['aV', 1, new Float32Array([0, 1, 2, 2, 1, 3])]], null, { inst: [['aH', 3, 420], ['aG', 3, 420]] }); dust.h = randoms(420, 11, 6); }
@@ -355,6 +357,6 @@
     const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n); for (let y = 0; y < n; y++) im.data.set(px.subarray((n - 1 - y) * n * 4, (n - y) * n * 4), y * n * 4); x.putImageData(im, 0, 0); return c;
   }
 
-  const R = KS.R = { add, lit, dive, motes, deep, shafts, AMP, WAVE, FLORA, creature, blob, erupt, horizon, pillar, cover, thumb, sampleWet, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove,
+  const R = KS.R = { add, lit, dive, grade, motes, deep, shafts, AMP, WAVE, FLORA, creature, blob, erupt, horizon, pillar, cover, thumb, sampleWet, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove,
     drawPlanetOpaque, drawPlanetSea, drawPlanetAir, starPos: null };
 })();

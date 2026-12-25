@@ -7,6 +7,7 @@
   const DRIVE = [[6, 3, 0, 0, 0], [8, 8, 3, 0, 0], [6, 10, 8, 3, 0], [0, 8, 12, 8, 3], [0, 0, 12, 12, 8]];
   const BATTERY = [[6, 0, 2, 0, 0], [0, 8, 4, 2, 0], [0, 0, 8, 6, 3]];
   const HOLD = [[8, 2, 0, 0, 0], [6, 8, 0, 3, 0], [0, 8, 8, 4, 2]];
+  const FALLOUT = [0.86, 1.05, 0.6]; // тон зелёного светофильтра Безмолвия
   const POST = [8, 4, 0, 0, 0];
 
   const g = {
@@ -598,7 +599,7 @@
 
     // звери живут на планете всё время, пока ты здесь
     if (p.fauna) { const E = cam ? cam.eye : L.dir; p.fauna.watch(cam && V.len(E) - p.R > 165 ? null : V.norm(E)); p.fauna.update(dt, g.t, L.mode === 'land' || wetCam ? null : { dir: me, foot: !!foot, run: foot && foot.run > 0.4, alt: foot ? 0 : L.h, flash: L.flashNow }); L.flashNow = false; if (g.level !== 'planet') return; }
-    if (p.civ) { const ed2 = V.norm(eye); p.civ.update(dt, g.t, L.sun, ed2, V.len(eye) - gnd(p, ed2)); }
+    if (p.civ) { const ed2 = V.norm(eye); p.civ.update(dt, g.t, L.sun, ed2, V.len(eye) - gnd(p, ed2)); if (p.civ.land && p.civ.land.rad) KS.A.geiger(p.civ.land.rad(p.civ, ed2, V.len(eye) - gnd(p, ed2)), dt); }
 
     // диковины мёртвых планет
     if (p.sights && p.map) for (const ev of p.sights.step(dt, g.t, p.e.live, L.mode === 'fly' && !g.out || foot ? { dir: me, h: foot ? 99 : L.h, fwd: cam ? cam.fwd : L.cf } : null)) {
@@ -623,13 +624,13 @@
     const life = { uSun: L.sun, uSky: c.uSky, uAtm: s.atm, uTime: g.t, stamp: p.map };
     if (under) { // мир под водой: свой свет, своя даль; неба, облаков и леса отсюда не видно
       const day = smooth(-0.15, 0.3, V.dot(sd, L.sun)), beam = V.norm(V.mad(V.mad(nose, sd, L.pitch || 0), sd, -0.3)), wl = { ...life, uSky: V.lerp(c.uSky, gfx.srf.water, 0.5), uAtm: 0.6 };
-      R.begin(); R.haze(Rp, 1 + c.uSea * R.AMP, 1, c.hi); R.dive(gfx.srf.water, g.t, [...V.mad(pos, nose, 0.8), 0.25 + 0.75 * (1 - day * Math.exp(-(p.sea_ - V.len(eye)) * 0.12))], beam);
+      R.begin(); if (b.order === 5) R.grade(FALLOUT, 0.92); R.haze(Rp, 1 + c.uSea * R.AMP, 1, c.hi); R.dive(gfx.srf.water, g.t, [...V.mad(pos, nose, 0.8), 0.25 + 0.75 * (1 - day * Math.exp(-(p.sea_ - V.len(eye)) * 0.12))], beam);
       R.deep(cam, L.sun); R.drawPlanetOpaque(e, gfx, cam, model, L.sun, o); if (p.reef) p.reef.draw(cam, wl, V.norm(eye)); if (p.fish) { p.fish.update(g.t, eye, pos, cam.fwd); p.fish.draw(cam, wl); }
       drawShip(pos, nose, up, SHIP, L.sun, wl.uSky, 0.6, false, 0, sd); R.drawPlanetSea(e, gfx, cam, model, L.sun, { ...o, ship: null }); R.shafts(cam, L.sun);
       const ctx = { uTime: g.t % 3000, uR: Rp, uAmp: R.AMP, uSeaR: p.sea_, uHeight: gfx.height.tex }; R.motes(cam, 0, [0.55, 0.85, 0.9], 0.1 + 0.3 * day, 0.028, 15, ctx); if (s.life > 0) R.motes(cam, 0, gfx.srf.flower, 0.5 * (1.15 - day), 0.045, 27, ctx);
       foam.draw(cam, dt, p.sea_, g.t, 0.35 + 0.65 * day); g.nearSite = false; return;
     }
-    R.begin(); R.sky(camS, stream.sys, 1); drawSystem(camS, { k: 1, lines: 1 - kd, sun: lerp(0.3, 1, 1 - kd), near: 1 - smooth(1.95, 2.95, rc), skip: g.body });
+    R.begin(); if (b.order === 5) R.grade(FALLOUT, 0.92 * (1 - smooth(1.12, 2.1, rc))); R.sky(camS, stream.sys, 1); drawSystem(camS, { k: 1, lines: 1 - kd, sun: lerp(0.3, 1, 1 - kd), near: 1 - smooth(1.95, 2.95, rc), skip: g.body });
     if (kd > 0.01) R.glow(cam, hot, V.dist(hot, eye) * 0.35, V.mul(V.lerp(col1, [1, 1, 1], 0.3), kd), 1.4);
     if (o.inside) R.split(); if (!b.gas) R.haze(Rp, 1 + c.uSea * R.AMP, kd, c.hi);
     R.drawPlanetOpaque(e, gfx, cam, model, L.sun, o); if (b.order !== undefined && gfx.ready) KS.OrderView.halo(cam, e, gfx, Rp, p.sea_, g.t, 1);
@@ -678,7 +679,7 @@
     }
     if (below || !heavy) plumes();
     if (kd > 0.5 && !b.gas && !under) fallout(p, c, eye, dt, sd);
-    if (b.order !== undefined && gfx.ready && rc < c.hi) { const q = KS.Relics.INK[b.order].glow, up1 = b.order === 2 || b.order === 4 ? 1.1 : 0.35; R.motes(cam, 2, q, (b.order === 3 ? 0.35 : 0.6) * (1 - smooth(c.lo - 0.042, c.hi, rc)), 0.04, 24, { uTime: g.t % 3000, uSolid: 0, uFall: V.mul(V.norm(eye), -(g.t * up1 / 24) % 1) }); } // искры ордена висят в воздухе
+    if (b.order !== undefined && gfx.ready && rc < c.hi) { const q = KS.Relics.INK[b.order].glow, up1 = b.order === 2 || b.order === 4 ? 1.1 : 0.35; R.motes(cam, 2, q, (b.order === 3 ? 0.35 : b.order === 5 ? 0.28 : 0.6) * (1 - smooth(c.lo - 0.042, c.hi, rc)), 0.04, 24, { uTime: g.t % 3000, uSolid: 0, uFall: V.mul(V.norm(eye), -(g.t * up1 / 24) % 1) }); } // искры ордена висят в воздухе
     g.nearSite = !b.gas && V.dist(gfx.srf.siteDir, me) * Rp < (foot ? 3 : 9);
     const cd = canDive(); if (cd !== g.canDive) { g.canDive = cd; UI.level(); }
     if (g.out && L.mode === 'fly' && rc > 3) leavePlanet();
@@ -710,8 +711,8 @@
   function fallout(p, c, eye, dt, up) {
     const f = c.fall; if (!f) return; const h = V.len(eye) / p.R, k = 1 - smooth(c.lo - 0.022, c.lo + 0.018, h), day = smooth(-0.18, 0.25, V.dot(up, g.pl.sun)); if (k <= 0) return;
     const wind = V.anyTangent(up), box = f === 3 ? 34 : 26, mv = V.mad(V.mul(up, [0, -0.7, -1.1, -0.15][f]), wind, [0, 0.8, 0.9, 6][f]); g.fall = V.mad(g.fall || [0, 0, 0], mv, dt / box).map(x => x % 1);
-    const ctx = { uTime: g.t % 3000, uFall: g.fall, uSolid: 1 }, tone = V.mul([null, [0.3, 0.27, 0.26], [0.95, 0.97, 1], V.lerp(p.e.lo.srf.sand, [1, 1, 1], 0.25)][f], 0.25 + 0.75 * day);
-    R.motes(cam, 2, tone, k * [0, 0.85, 0.8, 0.4][f], [0, 0.06, 0.042, 0.05][f], box, ctx, 'alpha'); if (f === 1) R.motes(cam, 2, [1.6, 0.5, 0.1], k * 0.55 * (0.6 + 0.4 * Math.sin(g.t * 3)), 0.03, 40, { ...ctx, uFall: V.mul(g.fall, -1), uSolid: 0 });
+    const ctx = { uTime: g.t % 3000, uFall: g.fall, uSolid: 1 }, tone = V.mul([null, p.e.body.order === 5 ? [0.34, 0.35, 0.27] : [0.3, 0.27, 0.26], [0.95, 0.97, 1], V.lerp(p.e.lo.srf.sand, [1, 1, 1], 0.25)][f], 0.25 + 0.75 * day);
+    R.motes(cam, 2, tone, k * [0, 0.85, 0.8, 0.4][f], p.e.body.order === 5 ? 0.032 : [0, 0.06, 0.042, 0.05][f], box, ctx, 'alpha'); if (f === 1 && p.e.body.order !== 5) R.motes(cam, 2, [1.6, 0.5, 0.1], k * 0.55 * (0.6 + 0.4 * Math.sin(g.t * 3)), 0.03, 40, { ...ctx, uFall: V.mul(g.fall, -1), uSolid: 0 });
   }
 
   // --- колесо: в галактике и системе — масштаб через все уровни, до самой планеты; над планетой — высота, пешком — камера
