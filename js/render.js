@@ -3,7 +3,7 @@
   'use strict';
   const KS = window.KS, { G, U, V, M, clamp, lerp, smooth, hsl } = KS;
   const AMP = 0.11, WAVE = 0.17, GRID = 32, MAX_NODES = 700, FOV = 0.85;
-  const CLO = 1.122, CHI = 1.16; // границы слоя облаков в радиусах планеты
+  const CLO = 1.122, CHI = 1.16, AIR = 0.01; // слой облаков у планеты издалека, в радиусах; вблизи дно и верх у каждой планеты свои (U.clouds). AIR — сколько воздуха над облаками
   let P = {}, patch, nodeBuf = new Float32Array(MAX_NODES * 4), beamMesh, COVER, thumbT, air = [0, 0, 0, 0], starMesh, skyMesh, beltMesh, sparks, packT, packBuf, main, front, side, cur;
   const ROOTS = new Float32Array([0, 1, 2, 3, 4, 5].flatMap(f => [f, 0, 0, 1]));
   const view = { w: 1, h: 1, px: 1, asp: 1, scale: 1 };
@@ -147,7 +147,7 @@
     const hot = smooth(0.8, 0.9, live.temp);
     return {
       uTemp: live.temp, uAtm: live.atm, uWet: wet, uSea: srf.sea - (1 - wet) * 0.5, uLife: live.lifeV === undefined ? live.life : live.lifeV,
-      uCover: k.cover, uDense: k.dense, uTint: k.tint, uAsh: k.ash, fall: k.fall, uSky: V.lerp(srf.sky, [0.27, 0.095, 0.05], hot * 0.85)
+      uCover: k.cover, uDense: k.dense, uTint: k.tint, uAsh: k.ash, fall: k.fall, lo: k.lo, hi: k.hi, uSky: V.lerp(srf.sky, [0.27, 0.095, 0.05], hot * 0.85)
     };
   }
   const planet = (prog, vals, o, blend, flags) => cur.add(prog, patch, vals, blend, flags, o.nodes || 6, [o.nodes ? nodeBuf.subarray(0, o.nodes * 4) : ROOTS]);
@@ -173,20 +173,20 @@
       const tl = e.body.tilt, q = o.Q || KS.M3.id(), ax = KS.M3.tv(q, [Math.cos(tl), Math.sin(tl), 0]), az = KS.M3.tv(q, [0, 0, 1]); // кольцо не крутится вместе с планетой
       cur.add(P.ring, G.quad, { uVP: cam.vp, uModel: model, uAx: ax, uAz: az, uRad: [1.4, 2.35], uCol: V.lerp(s.gas[2], [0.6, 0.55, 0.45], 0.4), uSun: sun, uSeedF: s.seed[0] }, 'alpha', 't');
     }
-    const c = e.body.gas ? { uAtm: 0.35, uSky: s.gas[0], uSea: 0 } : climate(e.body, e.live, s);
-    if (c.uAtm > 0.03) cur.add(P.atmo, G.quad, { uRayX: cam.uRayX, uRayY: cam.uRayY, uRayZ: cam.uRayZ, uVP: cam.vp, uModel: model, uCam: cam.eye, uRight: cam.right, uUp: cam.up, uFullscreen: o.inside ? 1 : 0, uSurf: o.surf === undefined ? 1 : o.surf, uSun: sun, uSky: c.uSky, uAtm: c.uAtm, uTop: 1.17, uSeaR: 1 + c.uSea * (e.body.gas ? 0 : AMP) }, 'pre', 't');
+    const c = e.body.gas ? { uAtm: 0.35, uSky: s.gas[0], uSea: 0, lo: CLO, hi: CHI } : climate(e.body, e.live, s), far = o.surf === undefined ? 1 : o.surf, lo = lerp(c.lo, CLO, far), hi = lerp(c.hi, CHI, far); // издалека высокое небо опускается к планете: иначе тучи висели бы вокруг неё скорлупой
+    if (c.uAtm > 0.03) cur.add(P.atmo, G.quad, { uRayX: cam.uRayX, uRayY: cam.uRayY, uRayZ: cam.uRayZ, uVP: cam.vp, uModel: model, uCam: cam.eye, uRight: cam.right, uUp: cam.up, uFullscreen: o.inside ? 1 : 0, uSurf: far, uSun: sun, uSky: c.uSky, uAtm: c.uAtm, uTop: hi + AIR, uSeaR: 1 + c.uSea * (e.body.gas ? 0 : AMP) }, 'pre', 't');
     // облака после воздуха: дымку перед собой они учитывают сами
     if (!e.body.gas && gfx.ready && c.uCover > 0) {
       const r = V.dist(cam.eye, model) / model[3], fine = o.detail || 0, close = !!o.full && fine > 0, fade = close ? 1 : smooth(28, 80, view.px / r); if (fade <= 0) return; // у крошечного шарика на небе облака только рябят
      
-      const look = { uVP: cam.vp, uModel: model, uCam: cam.eye, uSun: sun, uTime: o.t, ...c, uAmp: 1, uLo: CLO, uHi: CHI, uSteps: close ? 30 : 16, uDetail: fine, uWeather: gfx.weather.tex, uAir: air, uFocus: o.focus, uClear: o.clear, uFade: fade };
+      const look = { uVP: cam.vp, uModel: model, uCam: cam.eye, uSun: sun, uTime: o.t, ...c, uAmp: 1, uLo: lo, uHi: hi, uSteps: close ? 30 : 16, uDetail: fine, uWeather: gfx.weather.tex, uAir: air, uFocus: o.focus, uClear: o.clear, uFade: fade };
       if (close) {
         const w = Math.max(1, view.w >> 1), h = Math.max(1, view.h >> 1); if (!cloudT || cloudT[0].width !== w || cloudT[0].height !== h) { if (cloudT) cloudT.forEach(q => q.dispose()); cloudT = [0, 1].map(() => G.target(w, h, false)); }
-        for (const [i, top] of r < CLO ? [[0, 2]] : [[0, 2], [1, 3]]) {
+        for (const [i, top] of r < lo ? [[0, 2]] : [[0, 2], [1, 3]]) {
           side.begin(); side.add(P.cloudlow, G.tri, { ...look, uTop: top, uRayX: cam.uRayX, uRayY: cam.uRayY, uRayZ: cam.uRayZ }, 'off', ''); side.render(cloudT[i], 0, [0, 0, 0], 0);
           cur.add(P.sheet, G.tri, { uTex: cloudT[i].texture, uTexel: [1 / w, 1 / h] }, 'pre', i ? '' : 't');
         }
-      } else planet(P.clouds, { ...look, uLevel: CHI - 1, uTop: 1 }, {}, 'alpha', 't');
+      } else planet(P.clouds, { ...look, uLevel: hi - 1, uTop: 1 }, {}, 'alpha', 't');
     }
   }
 
@@ -196,7 +196,7 @@
   // дальше всё рисуется поверх космоса с чистой глубиной: так небо планеты ложится и на солнце, и на луны
   function split() { two = true; cur = front; front.begin(main); }
   // дымка между камерой и предметами на планете; k — её сила
-  function haze(Rp, seaR, k) { air = [Rp, 1.17, seaR, k]; }
+  function haze(Rp, seaR, k, top) { air = [Rp, (top || CHI) + AIR, seaR, k]; }
   // камера под водой: туман, каустика и фара сразу у всех программ
   function dive(col, t, lamp, dir) { K.uWat = [...col, 1]; K.uWT = t % 900; K.uLamp = lamp || DRY; K.uLampD = dir || DRY; }
   const motes = (cam, kind, col, al, size, box, ctx, blend) => { if (!dust) { dust = G.mesh([['aV', 1, new Float32Array([0, 1, 2, 2, 1, 3])]], null, { inst: [['aH', 3, 420], ['aG', 3, 420]] }); dust.h = randoms(420, 11, 6); }
@@ -233,10 +233,10 @@
     cur.add(P.skin, mesh, { uVP: cam.vp, uM: mat, uB: bones, uUpV: up, uSun: sun, uSky: sky3, uCam: cam.eye, uAtm: atm, uGlow: 0, uFlat: flat ? 1 : 0, uShade: 0, uAir: air, uTintBad: [0, 0, 0], uDye: dye, uTone: tone }, 'off', SOLID);
   }
   function blob(cam, pos, n, f, sx, sz, al) { cur.add(P.blob, G.quad, { uVP: cam.vp, uC: pos, uN: n, uF: f, uS: [sx, sz], uAl: al }, 'alpha', 't'); }
-  // look: {sun, sky, atm, tint, hot} — свет планеты и цвет пепла; size — от 0 до 1, для вихрей и молний ещё и яркость
+  // look: {sun, sky, atm, tint, hot} — свет планеты и цвет пепла; lid — дно сплошных туч в радиусах планеты, выше него дыма нет; size — от 0 до 1, для вихрей и молний ещё и яркость
   const SMOKE = [0.2, 0.17, 0.16]; let trail;
   function erupt(cam, v, pos, t, size, look) {
-    const d = V.dist(pos, cam.eye), tall = v.tall || 40, base = { uVP: cam.vp, uO: pos, uUpD: v.dir, uRight: cam.right, uUp: cam.up, uCam: cam.eye, uSun: look.sun, uSky: look.sky, uAtm: look.atm, uAir: air, uTint: look.tint || SMOKE, uHot: look.hot === undefined ? 1 : look.hot, uTall: tall, uTime: t % 5000, uPhase: v.phase + Math.floor(t / 5000) * 5000 % v.period, uPeriod: v.period, uSh: [1, 2, 3].map(k => KS.hash01(v.seed, k)) };
+    const d = V.dist(pos, cam.eye), tall = look.lid ? Math.min(v.tall || 40, Math.max(12, look.lid * air[0] - V.len(pos))) : v.tall || 40, /* сплошные тучи: столб упирается в них и расходится под ними */ base = { uVP: cam.vp, uO: pos, uUpD: v.dir, uRight: cam.right, uUp: cam.up, uCam: cam.eye, uSun: look.sun, uSky: look.sky, uAtm: look.atm, uAir: air, uTint: look.tint || SMOKE, uHot: look.hot === undefined ? 1 : look.hot, uTall: tall, uLid: look.lid ? look.lid * air[0] : 1e6, uTime: t % 5000, uPhase: v.phase + Math.floor(t / 5000) * 5000 % v.period, uPeriod: v.period, uSh: [1, 2, 3].map(k => KS.hash01(v.seed, k)) };
     const burst = (kind, scale, n, blend, h) => cur.add(P.erupt, sparks, { ...base, uKind: kind, uScale: scale * size }, blend, 't', n, (h || sparks.h).map(a => a.subarray(0, n * 3)));
     if (v.kind === 'whirl') return burst(6, 1, d < 60 ? 150 : 70, 'pre');
     if (v.kind !== 'volcano') { if (v.tall) burst(7, 1, d < 70 ? 80 : 40, 'pre'); return burst(2, v.tall ? v.tall / 9 : 1, 130, 'add'); }
@@ -356,5 +356,5 @@
   }
 
   const R = KS.R = { add, lit, dive, motes, deep, shafts, AMP, WAVE, FLORA, creature, blob, erupt, horizon, pillar, cover, thumb, sampleWet, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove,
-    drawPlanetOpaque, drawPlanetSea, drawPlanetAir, CLO, starPos: null };
+    drawPlanetOpaque, drawPlanetSea, drawPlanetAir, starPos: null };
 })();

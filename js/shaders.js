@@ -115,7 +115,7 @@ vec3 light(vec3 n,vec3 up){
   const AIR = `
 vec4 airAlong(vec3 ro,vec3 rd,float tm,float top,float sea,float k,vec3 sun,vec3 sky,int n,float open,float thick){
   float b=dot(ro,rd), rr=dot(ro,ro), D=b*b-rr+top*top; if(D<0.) return vec4(0); float s=sqrt(D), t0=max(-b-s,0.), t1=min(-b+s,tm); if(t1<=t0) return vec4(0);
-  float dt=(t1-t0)/float(n), sum=0., lit=0., H=(top-1.)*thick; vec3 warm=vec3(0);
+  float dt=(t1-t0)/float(n), sum=0., lit=0., H=.17*thick; vec3 warm=vec3(0);
   for(int i=0;i<8;i++){ if(i>=n) break; vec3 p=ro+rd*(t0+dt*(float(i)+.5)); float r=length(p), e=exp(-max(r-sea,0.)/H)*dt, m=dot(p/r,sun);
     sum+=e; float day=smoothstep(-.28,.22,m); lit+=e*day; warm+=e*day*vec3(1.,.38,.12)*(1.-smoothstep(0.,.32,m)); }
   float mu=max(dot(rd,sun),0.); vec3 col=(sky*lit*1.15+warm*.75)*k*(1.+.35*mu*mu)+vec3(1.3,1.,.7)*pow(mu,90.)*lit*k*.35*open;
@@ -242,7 +242,7 @@ void main(){
     float m=dot(d,uSun), day=smoothstep(-.2,.3,m), sun=exp(-sh*1.9)*(.55+.45*h)*(1.-.68*uAsh);
     vec3 warm=mix(vec3(1.35,.72,.42),vec3(1.3,1.25,1.18),smoothstep(0.,.4,m)); vec3 c=(warm*sun*1.05+uSky*.35*(.4+.6*h)+.1)*day+vec3(.035,.045,.07)*(.5+.5*h);
     c*=uTint; if(uAsh>0.){ vec4 g4=nz(d*15.+uTime*.004); float g=g4.w; c*=1.-uAsh*.55*smoothstep(-.25,.2,g4.x*.9+g*.6); c+=vec3(.6,.13,.03)*uAsh*(1.-h)*(1.-h)*smoothstep(-.12,.55,g+g4.y*.4)*.5; } /* пепел подсвечен лавой снизу */ float a=1.-exp(-den*dt/th*7.*uDense); sum+=c*a*T; tm+=t*a*T; T*=1.-a; }
-  float al=1.-T; if(al<.01) discard; tm/=al; al*=uFade; if(uTop==2) al*=1.-smoothstep(th*12.,th*40.,r0<uLo?t0:b1-b0)*.8;
+  float al=1.-T; if(al<.01) discard; tm/=al; al*=uFade; if(uTop==2){ float far=sqrt(uLo*uLo-1.); al*=1.-smoothstep(far*.9,far*3.,r0<uLo?t0:b1-b0)*.8*(1.-smoothstep(.55,.85,uCover)); } /* дальний край слоя тает в дымке, но сплошные тучи космоса не открывают */
   gl_FragColor=veil(outc(sum/(1.-T),al),uCam+rd*tm*uModel.w,uCam,uSun,uSky,uAtm*(1.-.72*uAsh));
 }`];
 
@@ -270,16 +270,17 @@ void main(){ vec3 d=normalize(vDir); float f=fbm(d*5.+uTime*.05,5), g=abs(gn(d*1
   vec3 hue=uCol*uCol; gl_FragColor=outc(hue*(.75+f*2.6+(1.-smoothstep(0.,.1,g))*.5)*(.45+.75*mu)+uCol*pow(1.-mu,3.)*1.6+.02,1.); }`];
 
   // --- атмосфера: луч сквозь слой, 8 шагов
-  S.atmo = [`attribute float aV; uniform mat4 uVP; uniform vec4 uModel; uniform vec3 uCam,uRight,uUp,uRayX,uRayY,uRayZ; uniform int uFullscreen; varying vec3 vW;
+  S.atmo = [`attribute float aV; uniform mat4 uVP; uniform vec4 uModel; uniform vec3 uCam,uRight,uUp,uRayX,uRayY,uRayZ; uniform int uFullscreen; uniform float uTop; varying vec3 vW;
 void main(){ vec2 p=vec2(mod(aV,2.),floor(aV*.5))*2.-1.;
   if(uFullscreen==1){ vW=uCam+(uRayZ+uRayX*p.x+uRayY*p.y)*uModel.w*4.; gl_Position=vec4(p,1,1); }
-  else { vec3 t=normalize(uCam-uModel.xyz); vW=uModel.xyz+t*uModel.w*1.16+(uRight*p.x+uUp*p.y)*uModel.w*1.3; gl_Position=uVP*vec4(vW,1); } }`, COMMON + AIR + `
+  else { vec3 t=normalize(uCam-uModel.xyz); vW=uModel.xyz+t*uModel.w*1.16+(uRight*p.x+uUp*p.y)*uModel.w*(uTop+.13); gl_Position=uVP*vec4(vW,1); } }`, COMMON + AIR + `
 varying vec3 vW; uniform vec4 uModel; uniform vec3 uCam,uSun,uSky; uniform float uAtm,uTop,uSeaR,uSurf; uniform int uFullscreen;
 void main(){
   vec3 ro=(uCam-uModel.xyz)/uModel.w, rd=normalize(vW-uCam); float b=dot(ro,rd), rr=dot(ro,ro), P=b*b-rr+uSeaR*uSeaR, tm=1e9, open=1.; if(P>0.){ float t=-b-sqrt(P); if(t>0.){ tm=t; open=0.; } }
   // с земли дневное небо гуще: воздух над головой рассеивает сильнее, чем кажется из космоса
   float lowK=uFullscreen==1?1.-smoothstep(.1,1.1,(sqrt(rr)-uSeaR)/(uTop-uSeaR)):0., boost=1.+11.*lowK*mix(1.,.3,smoothstep(.0,.6,1.-abs(b)/sqrt(rr)));
-  gl_FragColor=airAlong(ro,rd,tm,uTop,uSeaR,uAtm*3.6*boost,uSun,uSky,8,open,mix(.27,.55,lowK))*mix(uSurf,1.,open); if(gl_FragColor.a<=0.) discard;
+  float tall=mix(1.,(uTop-1.)/.17,lowK); // под высокими тучами и воздух выше: в просветах видно небо, а не космос
+  gl_FragColor=airAlong(ro,rd,tm,uTop,uSeaR,uAtm*3.6*boost/tall,uSun,uSky,8,open,mix(.27,.55,lowK)*tall)*mix(uSurf,1.,open); if(gl_FragColor.a<=0.) discard;
 }`];
 
   // --- объекты: корабль, растения, кристаллы
@@ -472,7 +473,7 @@ void main(){ vec3 r=vec3(aCell.zw,aRnd.x), r2=aRnd.yzw;
 
   // Извержения: частицы без состояния. Возраст каждой — функция времени, сила — та же ventPower, что в JS.
   // uKind: 0 фонтан лавы, 1 столб пепла, 2 гейзер, 3 вулканические бомбы, 4 дым за бомбами, 5 молния в пепле, 6 пыльный вихрь
-  S.erupt = [COMMON + VEIL + `uniform mat4 uVP; uniform vec3 uO,uUpD,uRight,uUp,uCam,uSun,uSky,uTint; uniform float uTime,uPhase,uPeriod,uScale,uAtm,uTall,uHot; uniform int uKind; uniform vec3 uSh; attribute float aV; attribute vec3 aH,aG; varying vec2 vQ; varying vec4 vC,vA; varying vec3 vL,vS;
+  S.erupt = [COMMON + VEIL + `uniform mat4 uVP; uniform vec3 uO,uUpD,uRight,uUp,uCam,uSun,uSky,uTint; uniform float uTime,uPhase,uPeriod,uScale,uAtm,uTall,uHot,uLid; uniform int uKind; uniform vec3 uSh; attribute float aV; attribute vec3 aH,aG; varying vec2 vQ; varying vec4 vC,vA; varying vec3 vL,vS;
 float env(float t){ float x=mod(t+uPhase,uPeriod)/uPeriod; return uKind==2||uKind==7?smoothstep(.55,.6,x)*(1.-smoothstep(.8,.95,x)):.25+.75*smoothstep(.35,.45,x)*(1.-smoothstep(.8,.98,x)); }
 float h1(float x){ return fract(sin(x*91.7+uSh.x*37.)*4375.85); }
 void main(){ vQ=vec2(mod(aV,2.),floor(aV*.5))*2.-1.; vec3 h=fract(aH+uSh),g=fract(aG+uSh.yzx); gl_Position=vec4(2,2,2,1); vC=vA=vec4(0); vL=vS=vec3(0);
@@ -496,6 +497,7 @@ void main(){ vQ=vec2(mod(aV,2.),floor(aV*.5))*2.-1.; vec3 h=fract(aH+uSh),g=frac
     if(uKind==3){ s=mix(.3,.62,g.x)*uScale; vC=vec4(mix(vec3(.9,.09,.01),vec3(3.,1.1,.22),c*c),1.); vL=vec3(g.x*30.,h.z*30.,h.x*30.); }
     else { vC=vec4(uKind==2&&uHot<.5?uTint*(.3+.9*day)*(.35+c):mix(vec3(1.5,.13,.02),vec3(2.6,1.3,.35),c*c)*(.4+c),0.); // брызги вытянуты вдоль полёта
       vec3 to=normalize(uCam-p),f=vel-to*dot(vel,to); float l=length(f); if(l>.01){ ay=f/l; ax=cross(ay,to); sx=.7; s*=1.; ay*=1.+min(l*.22,2.4); } } }
+  float cap=1.-smoothstep(-s*1.2,s*.6,length(p)-uLid); if(vC.a>0.&&uKind!=3) vC.a*=cap; else vC*=cap; if(cap<=0.){ gl_Position=vec4(2,2,2,1); return; } /* выше дна туч дым — уже сами тучи */
   vec3 w=p+(ax*vQ.x*sx+ay*vQ.y)*s; vec3 v=p-uCam; float l=length(v); if(uAir.w>.01&&uKind!=0&&uKind!=2){ vec4 f=airAlong(uCam/uAir.x,v/l,l/uAir.x,uAir.y,uAir.z,uAtm*3.6,uSun,uSky,4,0.,.27)*uAir.w; vA.rgb=f.rgb; gl_Position=uVP*vec4(w,1); vC.rgb=outc(max(vC.rgb,0.),1.).rgb*(1.-f.a)+f.rgb; if(uKind==1||uKind==4) vA.a*=1.-f.a*.6; return; }
   if(vC.a>0.) vC.rgb=outc(vC.rgb,1.).rgb; gl_Position=uVP*vec4(w,1); }`,
     COMMON + NZ + `varying vec2 vQ; varying vec4 vC,vA; varying vec3 vL,vS; uniform int uKind;

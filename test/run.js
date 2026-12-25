@@ -38,6 +38,7 @@ test('облака по климату: без воздуха и в сухой �
     const c = U.clouds(b, b, U.surface(b)); all++; if (!c.cover) none++;
     assert(c.cover >= 0 && c.cover <= 1 && c.dense >= 0 && c.tint.every(x => x >= 0 && x <= 1.01));
     if (b.atm < 0.2) assert.equal(c.cover, 0);
+    assert(c.lo >= 1.12 && c.hi > c.lo + 0.03 && c.hi < 1.36); if (U.nation(b)) assert((c.lo - 1) * U.worldR(b) > 20, 'самолёты идут на высоте 17, тучи ниже 20'); if (c.ash > 0.9) assert(c.lo > 1.23);
     if (b.order === undefined && b.temp > 0.88 && b.atm > 0.4) { assert(c.ash > 0.9 && c.cover > 0.6 && c.tint[0] < 0.2); seen.ash = 1; }
     if (c.fall === 2) { assert(b.temp < 0.3); seen.snow = 1; } if (c.fall === 3) { assert(b.temp > 0.5 && b.water < 0.5); seen.dust = 1; }
   }
@@ -382,7 +383,14 @@ const twoMinutes = L => {
   }
 };
 test('две минуты жизни орденов: сцены идут без сбоев, никто не стоит в стене, буферов хватает', () => twoMinutes(U.system(U.FOUR).bodies));
+test('у светочей и в Аду крыши ниже дна туч', () => {
+  for (const b of [...U.system(U.FOUR).bodies, U.system(U.HELL).bodies[0]]) { const o = world(KS, b), lid = (U.clouds(b, b, U.surface(b)).lo - 1) * KS.U.worldR(b); let low = 99, who = ''; for (const T of o.towns) for (const q of T.b) { const gap = lid - o.env.height(T.at(q.x, q.z)) - ((KS.Relics.TOWERS[q.k] || {}).h || 0) * q.s; if (gap < low) { low = gap; who = q.k; } } console.log('      ' + b.name + ': до туч ' + low.toFixed(0) + ' от ' + who); assert(low > 5, b.name + ': ' + who + ' упирается в тучи'); }
+});
 group = 'hell';
+test('кости Ада свои и одного цвета', () => {
+  const { TOWERS, INK, build } = KS.Relics, trim = INK[4].trim, key = (k, i) => { const b = build(TOWERS, k, i); return b.p.length + ':' + b.p.slice(0, 90).map(v => v.toFixed(2)).join(); }, others = new Set(['rskull', 'kskull', 'rribs', 'kribs'].map((k, i) => key(k, i % 2 ? 3 : 2)));
+  for (const k of ['hskull', 'hram', 'hbones', 'hcoil']) { assert(!others.has(key(k, 4)), k + ' взят с другой планеты'); const b = build(TOWERS, k, 4); let bone = 0, all = 0; for (let i = 0; i < b.c.length; i += 4) { if (b.c[i + 3] > 0) continue; all++; const q = b.c[i] / trim[0]; if (Math.abs(b.c[i + 1] / trim[1] - q) < 0.02 && Math.abs(b.c[i + 2] / trim[2] - q) < 0.02) bone++; } assert(bone > all * 0.85, k + ': другой цвет кости ' + bone + '/' + all); }
+});
 test('Ад: повторяется из seed, места по всему шару, нигде нет пустого края', () => {
   const b = U.system(U.HELL).bodies[0], o = world(KS, b), R = KS.U.worldR(b), f = o => J([o.towns.map(t => [t.title, t.b.map(b => [b.k, b.x, b.z, b.s]), t.play.length]), o.bands.map(q => [q.what, q.c]), o.ways]); assert.equal(f(o), f(world(KS2, KS2.U.system(U.HELL).bodies[0])));
   assert(U.surface(b).order.sites.length >= 20 && o.bands.length > 70 && new Set(o.towns.map(t => t.kind)).size >= 12); assert(U.surface(b).brushes.length <= U.MAX_BRUSH); assert.equal(D.encode(b, D.baseline(b)), null);

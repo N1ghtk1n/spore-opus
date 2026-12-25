@@ -223,8 +223,9 @@
 
   // Народы. Живут не везде: примерно на каждой второй обитаемой планете, это одна звезда из семи. В космос не летает никто.
   const ERAS = ['племена', 'средневековье', 'промышленная революция', 'современность'], TOWN_R = [10, 14.5, 18, 20], PEOPLE = [['Ари', 'Ово', 'Кета', 'Мури', 'Сала', 'Тоно', 'Вели', 'Нуру', 'Йоло', 'Гила', 'Эви', 'Рама'], ['ны', 'ки', 'ры', 'ты', 'ши', 'лы']];
+  const settled = b => !(b.gas || b.home || b.life < 2 || hash01(b.seed, 41) >= 0.46);
   function nation(b) {
-    if (b.gas || b.home || b.life < 2 || hash01(b.seed, 41) >= 0.46) return null;
+    if (!settled(b)) return null;
     const r = new Rng(hash(b.seed, 42)), era = r.int(4);
     return { era, size: TOWN_R[era], towns: [5, 4, 4, 4][era], people: r.pick(PEOPLE[0]) + r.pick(PEOPLE[1]), hue: r.next(), body: r.int(5), seed: r.int(1e9) };
   }
@@ -318,9 +319,15 @@
   // Облака по климату. Без воздуха их нет; в сухой пустыне нет воды — или висит пыль; на морозе они редкие и тонкие;
   // под плотным ядовитым воздухом сплошные; у лавовых миров небо закрывает вулканический пепел.
   // cover — доля неба, dense — густота, tint — цвет, ash — сколько в них пепла, fall — что сыплется: 1 пепел, 2 снег, 3 пыль
+  // lo и hi — дно и верх слоя в радиусах планеты. На диких планетах небо низкое; где есть города, башни или вулканы — выше: под тучами остаётся место и постройкам, и кораблю
+  const ROOF = { wild: 1.122, town: 1.175, thick: 1.2, ash: 1.25, order: [1.215, 1.215, 1.215, 1.215, 1.3] };
   function clouds(b, s, srf) {
+    const k = cloudy(b, s, srf), H = b.order !== undefined ? ROOF.order[b.order] : settled(b) ? ROOF.town : ROOF.wild;
+    k.lo = Math.max(H, lerp(ROOF.wild, ROOF.ash, k.ash), lerp(ROOF.wild, ROOF.thick, KS.smooth(0.45, 0.6, k.cover))); k.hi = k.lo + 0.032 + k.lo * 0.0053; return k;
+  }
+  function cloudy(b, s, srf) {
     const { smooth } = KS, t = s.temp, a = s.atm, w = s.life > 0 ? Math.max(b.water, 0.35) : b.water, none = { cover: 0, dense: 0, tint: [1, 1, 1], ash: 0, fall: 0 }; if (b.gas || a < 0.2) return none;
-    if (b.order !== undefined) return [{ cover: 0.3, dense: 0.55, tint: [0.72, 1, 0.82], ash: 0, fall: 0 }, { cover: 0.42, dense: 0.7, tint: [0.95, 0.78, 0.42], ash: 0, fall: 3 }, { cover: 0.46, dense: 0.9, tint: [0.62, 0.2, 0.18], ash: 0, fall: 0 }, { cover: 0.5, dense: 0.9, tint: [0.3, 0.3, 0.34], ash: 0.4, fall: 1 }, { cover: 0.9, dense: 1.6, tint: [0.5, 0.36, 0.17], ash: 0.7, fall: 1 }][b.order];
+    if (b.order !== undefined) return [{ cover: 0.3, dense: 0.55, tint: [0.72, 1, 0.82], ash: 0, fall: 0 }, { cover: 0.42, dense: 0.7, tint: [0.95, 0.78, 0.42], ash: 0, fall: 3 }, { cover: 0.46, dense: 0.9, tint: [0.62, 0.2, 0.18], ash: 0, fall: 0 }, { cover: 0.5, dense: 0.9, tint: [0.3, 0.3, 0.34], ash: 0.4, fall: 1 }, { cover: 0.9, dense: 2.4, tint: [0.5, 0.36, 0.17], ash: 0.7, fall: 1 }][b.order];
     const thin = smooth(0.2, 0.32, a), ash = smooth(0.76, 0.86, t), cold = 1 - smooth(0.12, 0.28, t), dry = 1 - smooth(0.16, 0.34, w - smooth(0.55, 0.72, t) * 0.18), thick = s.life > 0 ? 0 : smooth(0.74, 0.88, a) * (1 - ash) * (1 - cold * 0.6) * (1 - dry * 0.5);
     const dusty = dry > 0.5 && t > 0.5 && a > 0.32 && hash01(b.seed, 46) < 0.55 ? 1 : 0;
     let cover = lerp(0.05, 0.68, a * (0.35 + 0.65 * w)) * (1 - dry), dense = lerp(1, 0.5, cold), tint = V.lerp([1, 1, 1], V.lerp(srf.sky, [0.9, 0.95, 1], 0.55), cold * 0.8);

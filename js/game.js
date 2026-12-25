@@ -460,15 +460,17 @@
 
   // --- планета: полёт
   const back = L => (stream.planet.e.body.gas ? 42 : 10) + L.hT * 0.7; // чем выше корабль, тем дальше камера
+  // Потолок перелёта между поселениями: и корабль, и камера за ним остаются под облаками — землю видно всю дорогу
+  const roofed = (p, L) => { const c = p.climate(); return c.uCover < 0.12 ? 30 : clamp(((c.lo - 0.008) * p.R - (L.alt - L.h) - 4.1) / 1.29, 8, 30); };
   function flyStep(dt, p, L) {
     const Rp = p.R, f = L.cf, r = V.cross(f, L.dir), y = inY(), x = inX(), lift = inZ(); let w = V.add(V.mul(f, y), V.mul(r, x)); const l = V.len(w); if (l > 1) w = V.mul(w, 1 / l);
     if (l || lift) { L.goal = null; if (g.out) { g.out = false; L.cdT = back(L); L.hT = Math.min(L.hT, L.h); L.cpT = 0.42; } }
-    let boost = fast() ? 2.4 : 1;
-    if (L.goal) { const d = V.sub(L.goal.dir, L.dir), q = V.len(d) * Rp; const T = L.goal.town, c = T && V.tangent(V.sub(T.c, L.dir), L.dir); if (q < 1.2 && (!T || g.mouse.down || V.dot(L.cf, c) > 0.98) || L.goal.it && !alive(L.goal.it)) { L.goal = null; if (T) { L.hT = 7; L.cdT = back(L); } } else { w = V.mul(V.tangent(d, L.dir), clamp(q / 9, 0.12, 1)); boost = 2.4; L.hT = lerp(L.hT, T ? clamp(q * 0.3, 7, 30) : clamp(q * 0.4, 4.5, 14), Math.min(1, dt * 2));
-      if (T) { L.cdT = back(L); if (!g.mouse.down) L.cf = V.tangent(turn(L.cf, c, 1 - Math.exp(-dt * 1.8)), L.dir); } } } // к городу корабль подлетает лицом
+    let boost = fast() ? 2.4 : 1, pace = 0; // pace — с какой высоты брать скорость: под низким небом корабль идёт ниже, но не медленнее
+    if (L.goal) { const d = V.sub(L.goal.dir, L.dir), q = V.len(d) * Rp; const T = L.goal.town, c = T && V.tangent(V.sub(T.c, L.dir), L.dir); if (q < 1.2 && (!T || g.mouse.down || V.dot(L.cf, c) > 0.98) || L.goal.it && !alive(L.goal.it)) { L.goal = null; if (T) { L.hT = 7; L.cdT = back(L); } } else { w = V.mul(V.tangent(d, L.dir), clamp(q / 9, 0.12, 1)); boost = 2.4; L.hT = lerp(L.hT, T ? clamp(q * 0.3, 7, roofed(p, L)) : clamp(q * 0.4, 4.5, 14), Math.min(1, dt * 2));
+      if (T) { L.cdT = back(L); pace = clamp(q * 0.3, 7, 30); if (!g.mouse.down) L.cf = V.tangent(turn(L.cf, c, 1 - Math.exp(-dt * 1.8)), L.dir); } } } // к городу корабль подлетает лицом
     L.hT = clamp(L.hT + lift * dt * (3 + L.hT * 0.9) * (fast() ? 1.8 : 1), 1.8, Rp * 1.15);
     L.h = lerp(L.h, L.hT, 1 - Math.exp(-dt * 3));
-    const speed = lerp(11, 78, smooth(3, Rp * 0.8, L.h)) * boost * craft.speed * (g.beamOn && L.target ? 0.3 : 1);
+    const speed = lerp(11, 78, smooth(3, Rp * 0.8, Math.max(L.h, pace))) * boost * craft.speed * (g.beamOn && L.target ? 0.3 : 1);
     L.vel = V.lerp(L.vel, V.mul(w, speed), 1 - Math.exp(-dt * 3.5)); const nd = V.norm(V.mad(L.dir, L.vel, dt / Rp)); L.vel = V.mad(L.vel, nd, -V.dot(L.vel, nd)); L.cf = V.tangent(L.cf, nd); L.dir = nd;
     let h = 0; for (const q of [0, 0.25, 0.55]) h = Math.max(h, roof(p, V.norm(V.mad(nd, L.vel, q / Rp)))); // запас высоты вперёд по курсу, над городом — выше крыш
     L.alt = Math.max(lerp(L.alt, h + L.h, 1 - Math.exp(-dt * 4)), roof(p, nd) + 1.3);
@@ -621,7 +623,7 @@
     const life = { uSun: L.sun, uSky: c.uSky, uAtm: s.atm, uTime: g.t, stamp: p.map };
     if (under) { // мир под водой: свой свет, своя даль; неба, облаков и леса отсюда не видно
       const day = smooth(-0.15, 0.3, V.dot(sd, L.sun)), beam = V.norm(V.mad(V.mad(nose, sd, L.pitch || 0), sd, -0.3)), wl = { ...life, uSky: V.lerp(c.uSky, gfx.srf.water, 0.5), uAtm: 0.6 };
-      R.begin(); R.haze(Rp, 1 + c.uSea * R.AMP, 1); R.dive(gfx.srf.water, g.t, [...V.mad(pos, nose, 0.8), 0.25 + 0.75 * (1 - day * Math.exp(-(p.sea_ - V.len(eye)) * 0.12))], beam);
+      R.begin(); R.haze(Rp, 1 + c.uSea * R.AMP, 1, c.hi); R.dive(gfx.srf.water, g.t, [...V.mad(pos, nose, 0.8), 0.25 + 0.75 * (1 - day * Math.exp(-(p.sea_ - V.len(eye)) * 0.12))], beam);
       R.deep(cam, L.sun); R.drawPlanetOpaque(e, gfx, cam, model, L.sun, o); if (p.reef) p.reef.draw(cam, wl, V.norm(eye)); if (p.fish) { p.fish.update(g.t, eye, pos, cam.fwd); p.fish.draw(cam, wl); }
       drawShip(pos, nose, up, SHIP, L.sun, wl.uSky, 0.6, false, 0, sd); R.drawPlanetSea(e, gfx, cam, model, L.sun, { ...o, ship: null }); R.shafts(cam, L.sun);
       const ctx = { uTime: g.t % 3000, uR: Rp, uAmp: R.AMP, uSeaR: p.sea_, uHeight: gfx.height.tex }; R.motes(cam, 0, [0.55, 0.85, 0.9], 0.1 + 0.3 * day, 0.028, 15, ctx); if (s.life > 0) R.motes(cam, 0, gfx.srf.flower, 0.5 * (1.15 - day), 0.045, 27, ctx);
@@ -629,7 +631,7 @@
     }
     R.begin(); R.sky(camS, stream.sys, 1); drawSystem(camS, { k: 1, lines: 1 - kd, sun: lerp(0.3, 1, 1 - kd), near: 1 - smooth(1.95, 2.95, rc), skip: g.body });
     if (kd > 0.01) R.glow(cam, hot, V.dist(hot, eye) * 0.35, V.mul(V.lerp(col1, [1, 1, 1], 0.3), kd), 1.4);
-    if (o.inside) R.split(); if (!b.gas) R.haze(Rp, 1 + c.uSea * R.AMP, kd);
+    if (o.inside) R.split(); if (!b.gas) R.haze(Rp, 1 + c.uSea * R.AMP, kd, c.hi);
     R.drawPlanetOpaque(e, gfx, cam, model, L.sun, o); if (b.order !== undefined && gfx.ready) KS.OrderView.halo(cam, e, gfx, Rp, p.sea_, g.t, 1);
     if (p.props && gfx.ready && kd > 0.01) {
       const ctx = { uHeight: gfx.height.tex, uNormal: gfx.normal.tex, uR: Rp, uAmp: R.AMP, uTime: g.t, uSun: L.sun, uSky: c.uSky, uAtm: s.atm, uSea: c.uSea, uSeaH: sea, uWet: c.uWet, uLife: s.lifeV, uTemp: s.temp };
@@ -657,21 +659,26 @@
     const wl = p.sea_ && gfx.ready && kd > 0.5 && c.uWet > 0.3 && s.temp < 0.78 && V.len(eye) - p.sea_ < 75 && { ...life, uSeaR: p.sea_, uTemp: s.temp }, reef = mark => { if (p.reef) p.reef.draw(cam, wl, V.norm(eye), true, mark); if (p.fish) { if (mark) p.fish.update(g.t, eye, null, cam.fwd); p.fish.draw(cam, wl, true, mark); } };
     if (wl) reef(true); R.drawPlanetSea(e, gfx, cam, model, L.sun, o); if (wl) reef(false);
     // дым, огонь и сияния прозрачны и глубины не оставляют: из-под туч сначала рисуется небо, иначе оно их закрашивает; сверху — наоборот, тучи поверх
-    const below = !under && rc < R.CLO, haze = () => { if (p.folk && kd > 0.01) p.folk.after(); }; if (!below) haze(); R.drawPlanetAir(e, gfx, cam, model, L.sun, o); if (below) haze();
-    if (!foot && !b.gas && rc > 1.1 && kd > 0) g.again(); // облако рисуется целым столбом: то, что позади корабля, ложилось и на него
+    const below = !under && rc < c.lo, haze = () => { if (p.folk && kd > 0.01) p.folk.after(); };
+    // извержения и вихри: сплошные тучи закрывают их от того, кто смотрит сверху; над редкими облаками столб пепла стоит как стоял
+    const heavy = c.uCover > 0.55, plumes = () => {
+      if (p.vents && gfx.ready && kd > 0.15 && s.temp > U.HOT) for (const v of p.vents) {
+        const q = V.mul(v.dir, p.ground(v.dir) + 0.05), d = V.dist(q, eye), volcano = v.kind === 'volcano';
+        if (volcano) { const el = V.len(eye); if (Math.acos(clamp(V.dot(v.dir, eye) / el, -1, 1)) > Math.acos(clamp(p.R * 0.97 / el, -1, 1)) + Math.acos(p.R / (p.R + v.tall * 1.15))) continue; if (d < 90) { const w = U.ventPower(v, g.t); if (w > 0.5 && !v.loud) KS.A.boom(1 - d / 90); v.loud = w > 0.5; } } // столб пепла видно из-за горизонта, пока не скрылась его вершина
+        else if (V.dot(v.dir, eye) < p.R * 0.8 || d > 190 || p.sea_ && V.len(q) < p.sea_) continue;
+        R.erupt(cam, v, q, g.t, (volcano ? 1 : 1 - smooth(133, 190, d)) * smooth(0.15, 0.4, kd), { sun: L.sun, sky: c.uSky, atm: s.atm, lid: heavy ? c.lo : 0 });
+      }
+      if (p.sights && gfx.ready && kd > 0.15) drawSky(p, eye, c, s, kd);
+    };
+    if (!below) { haze(); if (heavy) plumes(); } R.drawPlanetAir(e, gfx, cam, model, L.sun, o); if (below) haze();
+    if (!foot && !b.gas && rc > c.lo - 0.022 && kd > 0) g.again(); // облако рисуется целым столбом: то, что позади корабля, ложилось и на него
     if (kd > 0.5 && !b.gas) {
       foam.draw(cam, dt, p.sea_, g.t, 0.3 + 0.7 * smooth(-0.15, 0.3, V.dot(sd, L.sun))); const night = 1 - smooth(-0.2, 0.08, V.dot(sd, L.sun));
       if (s.life > 0 && night > 0.02 && V.len(eye) - gnd(p, V.norm(eye)) < 20) R.motes(cam, 1, gfx.srf.flower, night * 1.3 * (1 - smooth(9, 20, V.len(eye) - gnd(p, V.norm(eye)))), 0.055, 30, { uTime: g.t % 3000, uR: Rp, uAmp: R.AMP, uSeaR: p.sea_, uHeight: gfx.height.tex }); // светляки
     }
-    if (p.vents && gfx.ready && kd > 0.15 && s.temp > U.HOT) for (const v of p.vents) {
-      const q = V.mul(v.dir, p.ground(v.dir) + 0.05), d = V.dist(q, eye), volcano = v.kind === 'volcano';
-      if (volcano) { const el = V.len(eye); if (Math.acos(clamp(V.dot(v.dir, eye) / el, -1, 1)) > Math.acos(clamp(p.R * 0.97 / el, -1, 1)) + Math.acos(p.R / (p.R + v.tall * 1.15))) continue; if (d < 90) { const w = U.ventPower(v, g.t); if (w > 0.5 && !v.loud) KS.A.boom(1 - d / 90); v.loud = w > 0.5; } } // столб пепла видно из-за горизонта, пока не скрылась его вершина
-      else if (V.dot(v.dir, eye) < p.R * 0.8 || d > 190 || p.sea_ && V.len(q) < p.sea_) continue;
-      R.erupt(cam, v, q, g.t, (volcano ? 1 : 1 - smooth(133, 190, d)) * smooth(0.15, 0.4, kd), { sun: L.sun, sky: c.uSky, atm: s.atm });
-    }
-    if (p.sights && gfx.ready && kd > 0.15) drawSky(p, eye, c, s, kd);
+    if (below || !heavy) plumes();
     if (kd > 0.5 && !b.gas && !under) fallout(p, c, eye, dt, sd);
-    if (b.order !== undefined && gfx.ready && rc < 1.16) { const q = KS.Relics.INK[b.order].glow, up1 = b.order === 2 || b.order === 4 ? 1.1 : 0.35; R.motes(cam, 2, q, (b.order === 3 ? 0.35 : 0.6) * (1 - smooth(1.08, 1.16, rc)), 0.04, 24, { uTime: g.t % 3000, uSolid: 0, uFall: V.mul(V.norm(eye), -(g.t * up1 / 24) % 1) }); } // искры ордена висят в воздухе
+    if (b.order !== undefined && gfx.ready && rc < c.hi) { const q = KS.Relics.INK[b.order].glow, up1 = b.order === 2 || b.order === 4 ? 1.1 : 0.35; R.motes(cam, 2, q, (b.order === 3 ? 0.35 : 0.6) * (1 - smooth(c.lo - 0.042, c.hi, rc)), 0.04, 24, { uTime: g.t % 3000, uSolid: 0, uFall: V.mul(V.norm(eye), -(g.t * up1 / 24) % 1) }); } // искры ордена висят в воздухе
     g.nearSite = !b.gas && V.dist(gfx.srf.siteDir, me) * Rp < (foot ? 3 : 9);
     const cd = canDive(); if (cd !== g.canDive) { g.canDive = cd; UI.level(); }
     if (g.out && L.mode === 'fly' && rc > 3) leavePlanet();
@@ -701,7 +708,7 @@
 
   // Осадки вокруг камеры: пепел с искрами, снег или пыль. Под облаками гуще, выше них пропадают
   function fallout(p, c, eye, dt, up) {
-    const f = c.fall; if (!f) return; const h = V.len(eye) / p.R, k = 1 - smooth(1.1, 1.14, h), day = smooth(-0.18, 0.25, V.dot(up, g.pl.sun)); if (k <= 0) return;
+    const f = c.fall; if (!f) return; const h = V.len(eye) / p.R, k = 1 - smooth(c.lo - 0.022, c.lo + 0.018, h), day = smooth(-0.18, 0.25, V.dot(up, g.pl.sun)); if (k <= 0) return;
     const wind = V.anyTangent(up), box = f === 3 ? 34 : 26, mv = V.mad(V.mul(up, [0, -0.7, -1.1, -0.15][f]), wind, [0, 0.8, 0.9, 6][f]); g.fall = V.mad(g.fall || [0, 0, 0], mv, dt / box).map(x => x % 1);
     const ctx = { uTime: g.t % 3000, uFall: g.fall, uSolid: 1 }, tone = V.mul([null, [0.3, 0.27, 0.26], [0.95, 0.97, 1], V.lerp(p.e.lo.srf.sand, [1, 1, 1], 0.25)][f], 0.25 + 0.75 * day);
     R.motes(cam, 2, tone, k * [0, 0.85, 0.8, 0.4][f], [0, 0.06, 0.042, 0.05][f], box, ctx, 'alpha'); if (f === 1) R.motes(cam, 2, [1.6, 0.5, 0.1], k * 0.55 * (0.6 + 0.4 * Math.sin(g.t * 3)), 0.03, 40, { ...ctx, uFall: V.mul(g.fall, -1), uSolid: 0 });
