@@ -234,8 +234,8 @@
   function pillar(cam, pos, up, len, rad, col) {
     cur.add(P.ray, G.quad, { uVP: cam.vp, uO: pos, uUpD: up, uCam: cam.eye, uLen: len, uRad: rad, uCol: col }, 'add', 't');
   }
-  function creature(cam, mesh, bones, mat, up, sun, sky3, atm, flat, dye, tone, veil) {
-    cur.add(P.skin, mesh, { uVP: cam.vp, uM: mat, uB: bones, uUpV: up, uSun: sun, uSky: sky3, uCam: cam.eye, uAtm: atm, uGlow: 0, uFlat: flat ? 1 : 0, uShade: 0, uAir: air, uTintBad: [0, 0, 0], uDye: dye, uTone: tone, uVeil: veil || 0 }, 'off', SOLID);
+  function creature(cam, mesh, bones, mat, up, sun, sky3, atm, flat, dye, tone, veil, blink) { // blink — насколько закрыты глаза; чуть-чуть веко видно всегда
+    cur.add(P.skin, mesh, { uVP: cam.vp, uM: mat, uB: bones, uUpV: up, uSun: sun, uSky: sky3, uCam: cam.eye, uAtm: atm, uGlow: 0, uFlat: flat ? 1 : 0, uShade: 0, uAir: air, uTintBad: [0, 0, 0], uDye: dye, uTone: tone, uVeil: veil || 0, uBlink: Math.max(0.2, blink || 0) }, 'off', SOLID);
   }
   function blob(cam, pos, n, f, sx, sz, al) { cur.add(P.blob, G.quad, { uVP: cam.vp, uC: pos, uN: n, uF: f, uS: [sx, sz], uAl: al }, 'alpha', 't'); }
   // look: {sun, sky, atm, tint, hot} — свет планеты и цвет пепла; lid — дно сплошных туч в радиусах планеты, выше него дыма нет; size — от 0 до 1, для вихрей и молний ещё и яркость

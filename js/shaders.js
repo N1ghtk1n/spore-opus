@@ -384,13 +384,13 @@ void main(){ vec3 d=aDir,r=aRnd;
 
   // Существа: каждая вершина тянется за четырьмя ближайшими костями
   S.skin = [`attribute vec3 aP; attribute vec3 aN; attribute vec4 aC; attribute vec4 aB; attribute vec4 aW;
-uniform mat4 uVP,uM; uniform vec4 uB[${KS.C.RULE.bones * 3}]; uniform vec3 uUpV,uDye; uniform float uTone; varying vec3 vN,vC,vUp,vP; varying float vE;
-void main(){ vec4 p=vec4(aP,1); vec3 q=vec3(0),n=vec3(0);
+uniform mat4 uVP,uM; uniform vec4 uB[${KS.C.RULE.bones * 3}]; uniform vec3 uUpV,uDye; uniform float uTone,uBlink; varying vec3 vN,vC,vUp,vP; varying float vE;
+void main(){ float lid=step(4.,aC.a); vec4 p=vec4(aP+aN*lid*smoothstep(0.,.22,uBlink*1.24-(9.-aC.a)),1); vec3 q=vec3(0),n=vec3(0); /* веко выходит из глаза сверху вниз */
   { int b=int(aB.x+.5)*3; q+=aW.x*vec3(dot(uB[b],p),dot(uB[b+1],p),dot(uB[b+2],p)); n+=aW.x*vec3(dot(uB[b].xyz,aN),dot(uB[b+1].xyz,aN),dot(uB[b+2].xyz,aN)); }
   { int b=int(aB.y+.5)*3; q+=aW.y*vec3(dot(uB[b],p),dot(uB[b+1],p),dot(uB[b+2],p)); n+=aW.y*vec3(dot(uB[b].xyz,aN),dot(uB[b+1].xyz,aN),dot(uB[b+2].xyz,aN)); }
   { int b=int(aB.z+.5)*3; q+=aW.z*vec3(dot(uB[b],p),dot(uB[b+1],p),dot(uB[b+2],p)); n+=aW.z*vec3(dot(uB[b].xyz,aN),dot(uB[b+1].xyz,aN),dot(uB[b+2].xyz,aN)); }
   { int b=int(aB.w+.5)*3; q+=aW.w*vec3(dot(uB[b],p),dot(uB[b+1],p),dot(uB[b+2],p)); n+=aW.w*vec3(dot(uB[b].xyz,aN),dot(uB[b+1].xyz,aN),dot(uB[b+2].xyz,aN)); }
-  vec4 w=uM*vec4(q,1); vP=w.xyz; vN=mat3(uM[0].xyz,uM[1].xyz,uM[2].xyz)*n; vC=aC.a<-.5?aC.rgb*uDye:aC.rgb*(uTone>0.?uTone:1.); vE=max(aC.a,0.); vUp=uUpV; gl_Position=uVP*w; }`,
+  vec4 w=uM*vec4(q,1); vP=w.xyz; vN=mat3(uM[0].xyz,uM[1].xyz,uM[2].xyz)*n; vC=aC.a<-.5?aC.rgb*uDye:aC.rgb*(uTone>0.?uTone:1.); vE=max(aC.a,0.)*(1.-lid); vUp=uUpV; gl_Position=uVP*w; }`,
     LITFS.replace('void main(){', 'uniform float uVeil; void main(){ if(uVeil>0.&&fract(52.98292*fract(dot(gl_FragCoord.xy,vec2(.0671106,.0058372))))<uVeil) discard;')]; // вдали житель тает точками, а не уменьшается
 
   // --- поселения. Копии одной модели: iP — место и размер, iF — вперёд, iU — вверх и доля горящих окон, iT — краска.

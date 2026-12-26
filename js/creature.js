@@ -2,7 +2,7 @@
 // Чистые функции без DOM и WebGL. Единицы генома — метры, z смотрит вперёд, позвоночник лежит в плоскости x = 0.
 (function (root) {
   'use strict';
-  const KS = root.KS, { V, M3, clamp, lerp, smooth, Rng, hash, hsl, gn, Builder } = KS;
+  const KS = root.KS, { V, M3, clamp, lerp, smooth, Rng, hash, hash01, hsl, gn, Builder } = KS;
 
   // Пределы тела. Именно они не дают собрать гиганта или сломать позвоночник.
   const RULE = {
@@ -145,11 +145,13 @@
 
   // --- детали. Локально: Y — наружу от кожи, Z — вперёд.
   const BLACK = [0.012, 0.014, 0.016], BONE = hsl(0.12, 0.35, 0.82), TOOTH = hsl(0.13, 0.3, 0.92);
+  // Веко: скорлупа цвета кожи, спрятанная внутри глаза радиуса r1. Моргая, шейдер выдвигает её наружу сверху вниз. gaze — куда глаз смотрит
+  const lid = (b, at, gaze, r0, r1, col, scale) => { const p = []; for (let i = 5; i >= 0; i--) { const a = i * 0.36; p.push([Math.sin(a) * r0, Math.cos(a) * r0]); } b.lid = [at, gaze, r1 - r0]; b.lathe(p, { at, dir: gaze, scale, col, seg: 12 }); b.lid = null; return b; };
   const PARTS = {
-    bead: { cat: 'eye', name: 'Глаз-бусина', make: b => { b.ball(0.055, { at: [0, 0.02, 0], col: BLACK, seg: 12, st: 8 }); b.ball(0.014, { at: [0.018, 0.066, 0.02], col: [1, 1, 1], glow: 0.6, seg: 6, st: 4 }); } },
-    round: { cat: 'eye', name: 'Большой глаз', make: (b, c) => { b.ball(0.095, { at: [0, 0.03, 0], col: [0.82, 0.8, 0.72], seg: 16, st: 10 }); b.ball(0.062, { at: [0, 0.076, 0], scale: [1, 0.8, 1], col: V.lerp(c[2], [0.9, 0.5, 0.05], 0.4), seg: 14, st: 8 }); b.ball(0.036, { at: [0, 0.104, 0], scale: [1, 0.75, 1], col: BLACK, seg: 12, st: 6 }); b.ball(0.012, { at: [0.022, 0.127, 0.022], col: [1, 1, 1], glow: 0.7, seg: 6, st: 4 }); b.lathe([[0.108, -0.02], [0.112, 0.02], [0.098, 0.05]], { col: c[0], seg: 16 }); } },
-    slit: { cat: 'eye', name: 'Глаз-щёлка', make: (b, c) => { b.ball(0.08, { at: [0, 0.02, 0], scale: [1.1, 0.9, 0.8], col: hsl(0.13, 0.9, 0.55), glow: 0.15, seg: 14, st: 9 }); b.ball(0.03, { at: [0, 0.073, 0], scale: [0.35, 0.7, 1.7], col: BLACK, seg: 10, st: 6 }); b.ball(0.095, { at: [0, 0.01, 0.045], scale: [1.15, 0.85, 0.5], col: V.mul(c[0], 0.7), seg: 12, st: 7 }); } },
-    stalk: { cat: 'eye', name: 'Глаз на стебле', make: (b, c) => { b.tube([[0, -0.03, 0], [0, 0.12, 0.02], [0, 0.24, 0.06]], [0.035, 0.026, 0.03], { col: c[0] }); b.ball(0.07, { at: [0, 0.29, 0.08], col: [0.85, 0.83, 0.75], seg: 14, st: 9 }); b.ball(0.036, { at: [0, 0.305, 0.128], col: BLACK, seg: 10, st: 6 }); } },
+    bead: { cat: 'eye', name: 'Глаз-бусина', make: (b, c) => { b.ball(0.055, { at: [0, 0.02, 0], col: BLACK, seg: 12, st: 8 }); b.ball(0.014, { at: [0.018, 0.066, 0.02], col: [1, 1, 1], glow: 0.6, seg: 6, st: 4 }); lid(b, [0, 0.02, 0], [0, 1, 0], 0.048, 0.071, c[0]); } },
+    round: { cat: 'eye', name: 'Большой глаз', make: (b, c) => { b.ball(0.095, { at: [0, 0.03, 0], col: [0.82, 0.8, 0.72], seg: 16, st: 10 }); b.ball(0.062, { at: [0, 0.076, 0], scale: [1, 0.8, 1], col: V.lerp(c[2], [0.9, 0.5, 0.05], 0.4), seg: 14, st: 8 }); b.ball(0.036, { at: [0, 0.104, 0], scale: [1, 0.75, 1], col: BLACK, seg: 12, st: 6 }); b.ball(0.012, { at: [0.022, 0.127, 0.022], col: [1, 1, 1], glow: 0.7, seg: 6, st: 4 }); b.lathe([[0.108, -0.02], [0.112, 0.02], [0.098, 0.05]], { col: c[0], seg: 16 }); lid(b, [0, 0.03, 0], [0, 1, 0], 0.085, 0.118, c[0]); } },
+    slit: { cat: 'eye', name: 'Глаз-щёлка', make: (b, c) => { b.ball(0.08, { at: [0, 0.02, 0], scale: [1.1, 0.9, 0.8], col: hsl(0.13, 0.9, 0.55), glow: 0.15, seg: 14, st: 9 }); b.ball(0.03, { at: [0, 0.073, 0], scale: [0.35, 0.7, 1.7], col: BLACK, seg: 10, st: 6 }); b.ball(0.095, { at: [0, 0.01, 0.045], scale: [1.15, 0.85, 0.5], col: V.mul(c[0], 0.7), seg: 12, st: 7 }); lid(b, [0, 0.02, 0], [0, 1, 0], 0.066, 0.09, c[0], [1.1, 0.95, 0.9]); } },
+    stalk: { cat: 'eye', name: 'Глаз на стебле', make: (b, c) => { b.tube([[0, -0.03, 0], [0, 0.12, 0.02], [0, 0.24, 0.06]], [0.035, 0.026, 0.03], { col: c[0] }); b.ball(0.07, { at: [0, 0.29, 0.08], col: [0.85, 0.83, 0.75], seg: 14, st: 9 }); b.ball(0.036, { at: [0, 0.305, 0.128], col: BLACK, seg: 10, st: 6 }); lid(b, [0, 0.29, 0.08], [0, 0.3, 0.95], 0.062, 0.09, c[0]); } },
     nibble: { cat: 'mouth', name: 'Щипалка', diet: 'herb', make: (b, c) => { const l = V.lerp(c[1], [0.5, 0.2, 0.18], 0.5); b.ball(0.1, { at: [0, 0.02, 0.035], scale: [1.15, 0.8, 0.55], col: l, seg: 12, st: 7 }); b.jaw = 1; b.ball(0.09, { at: [0, 0.015, -0.035], scale: [1.1, 0.8, 0.5], col: V.mul(l, 0.8), seg: 12, st: 7 }); b.jaw = 0; } },
     trunk: { cat: 'mouth', name: 'Хоботок', diet: 'herb', make: (b, c) => { b.tube([[0, -0.03, 0], [0, 0.1, -0.01], [0, 0.2, -0.05], [0, 0.27, -0.12]], [0.07, 0.055, 0.04, 0.045], { col: c[1], seg: 10 }); b.jaw = 1; b.ball(0.045, { at: [0, 0.275, -0.13], scale: [1.2, 0.5, 1.2], col: V.mul(c[1], 0.55), seg: 9, st: 5 }); b.jaw = 0; } },
     maw: { cat: 'mouth', name: 'Пасть', diet: 'pred', make: (b, c) => {
@@ -194,17 +196,28 @@
 
   // Вклеить модель детали: масштаб, поворот, место; m: 2 — пара, 1/-1 — одна сторона, 0 — по центру
   function place(out, make, args, R, pos, s, side, bone, jaw, tag) {
-    const b = new Builder(), flags = []; b.jaw = 0; const push = b.c.push.bind(b.c); b.c.push = (...v) => { flags.push(b.jaw); return push(...v); };
+    const b = new Builder(), flags = [], lids = []; b.jaw = 0; b.lid = null; const push = b.c.push.bind(b.c); b.c.push = (...v) => { flags.push(b.jaw); lids.push(b.lid); return push(...v); };
     make(b, ...args); const n = b.p.length / 3, from = out.p.length / 3, tri = out.i.length / 3; // кожа делит вершины между треугольниками, поэтому счёт по индексам
     for (let i = 0; i < n; i++) {
       const p = M3.v(R, [b.p[i * 3] * s[0], b.p[i * 3 + 1] * s[1], b.p[i * 3 + 2] * s[2]]), q = V.norm(M3.v(R, [b.n[i * 3] / s[0], b.n[i * 3 + 1] / s[1], b.n[i * 3 + 2] / s[2]]));
-      out.p.push((p[0] + pos[0]) * side, p[1] + pos[1], p[2] + pos[2]); out.n.push(q[0] * side, q[1], q[2]); for (let k = 0; k < 4; k++) out.c.push(b.c[i * 4 + k]);
+      let m = 1, h = b.c[i * 4 + 3]; if (lids[i]) { const [at, gaze, d] = lids[i], g = M3.v(R, gaze), u = V.mad([0, 1, 0], g, -g[1]), w = V.norm(V.len(u) < 0.3 ? V.mad([0, 0, -1], g, g[2]) : u), c = M3.v(R, [at[0] * s[0], at[1] * s[1], at[2] * s[2]]); const o = V.norm(V.sub(p, c)); /* веко растёт от середины глаза, а не по нормали: иначе на макушке остаётся дырка */ for (let k = 0; k < 3; k++) q[k] = o[k]; m = d * Math.cbrt(s[0] * s[1] * s[2]); h = 8 + clamp(0.5 + 0.5 * V.dot(o, w), 0, 0.999); }
+      out.p.push((p[0] + pos[0]) * side, p[1] + pos[1], p[2] + pos[2]); out.n.push(q[0] * side * m, q[1] * m, q[2] * m); for (let k = 0; k < 3; k++) out.c.push(b.c[i * 4 + k]); out.c.push(h);
       out.b.push(flags[i] && jaw >= 0 ? jaw : bone, 0, 0, 0); out.w.push(1, 0, 0, 0); out.i.push(from + i);
     }
     if (tag !== undefined) out.ranges.push({ part: tag, side, from: tri, to: tri + n / 3 });
     return out;
   }
   const newOut = () => ({ p: [], n: [], c: [], b: [], w: [], i: [], ranges: [] });
+  // веки — цвета той кожи, что вокруг глаза; после перекраски народа считаются заново
+  const isLid = (A, i) => A[i * 4 + 3] >= 8;
+  function lids(model) {
+    const P = model.pos, A = model.attrs[2][2], I = model.idx; let nv = 0; for (let i = 0; i < model.skinTris * 3; i++) nv = Math.max(nv, I[i] + 1);
+    for (const r of model.ranges) {
+      if (r.part === undefined) continue; const L = [], c = [0, 0, 0], q = [0, 0, 0, 0]; for (let t = r.from * 3; t < r.to * 3; t++) if (isLid(A, I[t])) { const i = I[t]; L.push(i); for (let k = 0; k < 3; k++) c[k] += P[i * 3 + k]; } if (!L.length) continue;
+      for (let k = 0; k < 3; k++) c[k] /= L.length; const far = i => Math.hypot(P[i * 3] - c[0], P[i * 3 + 1] - c[1], P[i * 3 + 2] - c[2]); let m = 1e9; for (let i = 0; i < nv; i++) m = Math.min(m, far(i));
+      for (let i = 0; i < nv; i++) if (far(i) < m + 0.05) { for (let k = 0; k < 3; k++) q[k] += A[i * 4 + k]; q[3]++; } if (q[3]) for (const i of L) for (let k = 0; k < 3; k++) A[i * 4 + k] = q[k] / q[3] * 0.86;
+    } return model;
+  }
 
   // Геном -> готовая сетка с весами костей
   function mesh(g, cell, shift) { const it = meshSteps(g, cell, shift); let r; do r = it.next(); while (!r.done); return r.value; }
@@ -229,7 +242,7 @@
       for (const s of p.m === 2 ? [1, -1] : [p.m || 1]) place(out, D.make, [C], R, V.mad(a.p, a.n, -0.012), p.s, s, a.c < 0 ? a.seg : sk.limbs[a.c].base[s > 0 ? 0 : 1] + a.seg, first ? sk.jaw : -1, pi);
     });
     if (out.p.length / 3 > 65000) throw new Error('слишком подробная модель');
-    return { sk, f, skinTris, ranges: out.ranges, pos: new Float32Array(out.p), idx: new Uint16Array(out.i), attrs: [[0, 3, new Float32Array(out.p)], [1, 3, new Float32Array(out.n)], [2, 4, new Float32Array(out.c)], [3, 4, new Float32Array(out.b)], [4, 4, new Float32Array(out.w)]] };
+    return lids({ sk, f, skinTris, ranges: out.ranges, pos: new Float32Array(out.p), idx: new Uint16Array(out.i), attrs: [[0, 3, new Float32Array(out.p)], [1, 3, new Float32Array(out.n)], [2, 4, new Float32Array(out.c)], [3, 4, new Float32Array(out.b)], [4, 4, new Float32Array(out.w)]] });
   }
 
   // --- анимация. st: phase, gait 0..1, run 0..1, yaw, pitch, graze, bite, dead, t, ground(x,z)
@@ -251,15 +264,52 @@
       J[0] = hip; for (let i = 0; i < 3; i++) J[i + 1] = V.mad(J[i], V.norm(V.sub(J[i + 1], J[i])), L[i]);
     }
   }
+  // Походка. Пока ступня стоит, тело проходит над ней ровно длину шага, поэтому путь за полный цикл фазы известен заранее: stride, в метрах скелета.
+  // Им пользуются все, кто переставляет ноги: жители, звери, игрок и сцены
+  const stance = run => lerp(0.62, 0.36, run), stride = (sk, run, gait) => sk.legs.length ? sk.reach * lerp(0.75, 1.05, run) * gait / stance(run) : 0.35 * lerp(1.2, 3.1, run);
+  // Ноги идут за телом: vx, vz — его скорость вбок и вперёд в метрах скелета за секунду, om — поворот на месте. w помнит фазу, походку и шаг [вбок, вперёд]
+  function trot(w, sk, vx, vz, dt, om, now) {
+    const e = now ? 1 : 1 - Math.exp(-dt * 12), ev = now ? 1 : 1 - Math.exp(-dt * 26); w.vx = lerp(w.vx || 0, vx, ev); w.vz = lerp(w.vz || 0, vz, ev); const v = Math.hypot(w.vx, w.vz), u = v / Math.sqrt(Math.max(0.12, sk.reach)), turn = v < 0.3 ? clamp((Math.abs(om || 0) - 0.35) * 0.3, 0, 0.5) : 0;
+    w.run = lerp(w.run || 0, clamp((u - 1.7) / 1.5, 0, 1), e); w.gait = lerp(w.gait || 0, Math.max(clamp(u / 0.9, 0, 1.25 - 0.25 * w.run), turn), e); if (w.gait < 0.01) w.gait = 0;
+    const f = clamp(v / stride(sk, w.run, Math.max(w.gait, 0.2)) / (1 - 0.4 * Math.abs(w.vx) / (v + 1e-6)), w.gait > 0.04 ? 0.7 : 0, 7); /* вбок ноги шагают короче и чаще */ w.rate = now || !w.rate ? f : lerp(w.rate, f, e); w.phase = ((w.phase || 0) + w.rate * dt) % 1000;
+    const k = w.rate > 1e-3 ? stance(w.run) / w.rate : 0, l = v * k, m = sk.reach * 1.2, q = l > m ? k * m / l : k; w.step = [w.vx * q, w.vz * q]; return w;
+  }
+  // То же по месту тела: сцена говорит только, где оно сейчас, а как туда дошли ноги, решается здесь. k — сколько мира в метре этого скелета
+  function tread(w, sk, P, F, U, t, k) {
+    const dt = t - (w.tt === undefined ? -1e9 : w.tt); if (dt === 0) return w;
+    if (dt > 0 && dt < 0.5) { const d = V.sub(P, w.tp), q = 1 / (dt * k); let vx = V.dot(d, V.cross(U, F)) * q, vz = V.dot(d, F) * q; if (vx * vx + vz * vz > 500) vx = vz = 0; /* перенесли в другое место */ trot(w, sk, vx, vz, dt, V.dot(V.cross(w.tf, F), U) / dt, w.fresh); w.fresh = false; }
+    else { w.fresh = true; if (!w.step) { w.phase = w.ph || 0; w.gait = w.run = w.rate = 0; w.step = [0, 0]; } } w.tt = t; w.tp = P; w.tf = F; return w;
+  }
+  // Моргание: 0 — глаз открыт, 1 — закрыт. У каждого свой черёд, раз в 2–6 секунд, иногда дважды подряд
+  const blink = (q, t) => { const T = 2.6 + hash01(q, 91) * 2.8, u = t / T + hash01(q, 92) * 7, n = Math.floor(u), s = (u - n) * T - hash01(n, q % 9973) * (T - 0.8), w = x => x > 0 && x < 0.2 ? Math.min(1, Math.sin(x / 0.2 * Math.PI) * 1.3) : 0; return Math.max(w(s), hash01(n, q % 9973 + 7) < 0.2 ? w(s - 0.3) : 0); };
+  // насколько опустить таз, чтобы ступня на краю шага длиной 2a ещё доставала до земли
+  function squat(sk, a, run) { let m = 0; for (const l of sk.legs) { if (!l.reach) { const q = l.j; l.reach = (V.dist(q[0], q[1]) + V.dist(q[1], q[2]) + V.dist(q[2], q[3])) * 0.998; l.rise = q[0][1] - q[3][1]; l.off = Math.hypot(q[3][0] - q[0][0], q[3][2] - q[0][2] + sk.lean); } const z = l.off * 0.5 + a; m = Math.max(m, l.rise - Math.sqrt(Math.max(0.01, l.reach * l.reach - z * z))); } return Math.min(m, sk.reach * 0.13); }
+  // корпус: поворот, место корня позвоночника, наклон по рельефу и изгиб шеи к траве
+  function trunk(sk, st) {
+    const n = sk.n, S = sk.S, ro = sk.root, t = st.t || 0, gait = st.gait || 0, run = st.run || 0, dead = st.dead || 0, gy = st.ground || (() => 0), legs = sk.legs.length, amp = !legs || !gait ? 0 : st.step ? Math.hypot(st.step[0], st.step[1]) / 2 : sk.reach * lerp(0.75, 1.05, run) * gait / 2;
+    const low = amp && dead < 0.5 ? squat(sk, amp, run) : 0, bob = (legs ? Math.abs(Math.sin((st.phase || 0) * 6.2832)) * ((0.02 + 0.05 * run) * gait * sk.reach + low * 0.6) : 0) - low + Math.sin(t * 2.1) * 0.008 * (1 - dead);
+    let slope = 0; if (!dead) { const zf = S[Math.min(n - 1, sk.neck)][2] || 0.3, zb = S[Math.max(0, ro - 2)][2], d = Math.max(0.25, zf - zb); slope = clamp(Math.atan2(gy(0, zb) - gy(0, zf), d), -0.6, 0.6) * (legs === 1 ? 0.25 : 0.85); }
+    const crouch = (st.graze || 0) * 0.1 + (st.sit || 0) * 1.25; // sit: на земле, на лавке или верхом
+    const base = gy(0, S[ro][2]) * (1 - dead) + (dead ? lerp(0, sk.r[ro] * 1.05 - S[ro][1], dead) : 0) + bob * (1 - dead) - crouch * sk.reach * 0.4;
+    return [M3.mul(M3.rz(dead * 1.5), M3.rx(slope + run * gait * 0.08 + crouch * 0.6)), [0, S[ro][1] + base, S[ro][2]], slope, (st.graze || 0) * grazeAngle(sk)];
+  }
+  // рука от плеча: качается в такт шагу или поднята, куда велит сцена. arm — насколько подняты правая и левая рука
+  function limbUp(J0, q, hip, Rb, L, st) {
+    const gait = st.gait || 0, a = Math.sin(((st.phase || 0) + (q ? 0 : 0.5)) * 6.2832) * 0.5 * gait * (0.6 + (st.run || 0)) + Math.sin((st.t || 0) * 1.4 + q) * 0.05 - (st.bite || 0) * 0.9 - (st.reach || 0) * 0.8, ak = st.arm ? st.armK === undefined ? 1 : st.armK : 0, A = M3.rx(ak ? lerp(a, -st.arm[q], ak) : a), J = [hip];
+    for (let i = 1; i < 4; i++) J[i] = V.add(hip, M3.v(Rb, M3.v(i > 1 ? M3.mul(A, M3.rx(-Math.abs(a) * 0.25)) : A, V.sub(J0[i], J0[0]))));
+    for (let i = 1; i < 4; i++) J[i] = V.mad(J[i - 1], V.norm(V.sub(J[i], J[i - 1])), L[i - 1]); return J;
+  }
+  // Где сейчас кисть (q: 0 — правая, 1 — левая) в осях тела: та же рука, что рисует pose, вместе с приседанием и дыханием. У безруких — морда
+  function palm(sk, st, q) {
+    const l = sk.limbs.find(x => x.k === 'arm'), S = sk.S, n = sk.n, [R0, P0, slope, gz] = trunk(sk, st), nk = n - 1 - sk.neck, sg = l ? Math.min(l.seg, n - 2) : n - 2; let Q = R0, P = P0;
+    for (let i = sk.root; i <= sg; i++) { if (i >= sk.neck) Q = M3.mul(Q, M3.mul(M3.ry((st.yaw || 0) / nk), M3.rx((gz + (st.pitch || 0) - slope * 0.6) / nk))); if (i < sg) P = V.add(P, M3.v(Q, V.sub(S[i + 1], S[i]))); }
+    if (!l) return V.add(P, M3.v(Q, V.sub(S[n - 1], S[n - 2]))); const J0 = q ? l.j.map(p => [-p[0], p[1], p[2]]) : l.j, J = limbUp(J0, q || 0, V.add(P, M3.v(Q, V.sub(J0[0], S[sg]))), Q, [V.dist(J0[0], J0[1]), V.dist(J0[1], J0[2]), V.dist(J0[2], J0[3])], st);
+    return V.mad(J[3], V.norm(V.sub(J[3], J[2])), l.r[3] * 1.65);
+  }
   function pose(sk, st, o) {
     const n = sk.n, S = sk.S, ro = sk.root, t = st.t || 0, gait = st.gait || 0, run = st.run || 0, dead = st.dead || 0, ph = st.phase || 0, gy = st.ground || (() => 0), legs = sk.legs.length;
-    const breathe = Math.sin(t * 2.1) * 0.008 * (1 - dead), bob = (legs ? Math.abs(Math.sin(ph * 6.2832)) * (0.02 + 0.05 * run) * gait * sk.reach : 0) + breathe;
-    // наклон корпуса по рельефу
-    let slope = 0; if (!dead) { const zf = S[Math.min(n - 1, sk.neck)][2] || 0.3, zb = S[Math.max(0, ro - 2)][2], d = Math.max(0.25, zf - zb); slope = clamp(Math.atan2(gy(0, zb) - gy(0, zf), d), -0.6, 0.6) * (legs === 1 ? 0.25 : 0.85); }
-    const gz = (st.graze || 0) * grazeAngle(sk), crouch = (st.graze || 0) * 0.1 + (st.sit || 0) * 1.25; // sit: на земле, на лавке или верхом
-    let R0 = M3.mul(M3.rz(dead * 1.5), M3.rx(slope + run * gait * 0.08 + crouch * 0.6)); const R = new Array(n - 1), P = new Array(n);
-    const base = gy(0, S[ro][2]) * (1 - dead) + (dead ? lerp(0, sk.r[ro] * 1.05 - S[ro][1], dead) : 0) + bob * (1 - dead) - crouch * sk.reach * 0.4;
-    P[ro] = [0, S[ro][1] + base, S[ro][2]];
+    const [R0, P0, slope, gz] = trunk(sk, st), R = new Array(n - 1), P = new Array(n), duty = stance(run), sx = st.step ? st.step[0] : 0, sz = st.step ? st.step[1] : sk.reach * lerp(0.75, 1.05, run) * gait;
+    P[ro] = P0;
     const wv = legs ? 0.05 + 0.1 * gait : 0.12 + 0.42 * gait, wf = legs ? 1 : 1.6; let Q = R0; const nk = n - 1 - sk.neck;
     for (let i = ro; i < n - 1; i++) { const nek = i >= sk.neck, yaw = nek ? (st.yaw || 0) / nk : (legs ? 0 : Math.sin(ph * 6.2832 * wf - i * 0.9) * wv), pit = nek ? (gz + (st.pitch || 0) - slope * 0.6) / nk : 0; Q = M3.mul(Q, M3.mul(M3.ry(yaw * (1 - dead)), M3.rx(pit * (1 - dead)))); R[i] = Q; P[i + 1] = V.add(P[i], M3.v(Q, V.sub(S[i + 1], S[i]))); }
     Q = R0; for (let i = ro - 1; i >= 0; i--) { const k = ro - i, yaw = Math.sin((legs ? t * (1.3 + run * 5) : ph * 6.2832 * wf) + k * 0.8) * wv * (legs ? 0.6 + k * 0.25 : 1) * (1 - dead); Q = M3.mul(Q, M3.mul(M3.ry(yaw), M3.rx(-slope * 0.12))); R[i] = Q; P[i] = V.add(P[i + 1], M3.v(Q, V.sub(S[i], S[i + 1]))); }
@@ -271,13 +321,11 @@
         const s = q ? -1 : 1, J0 = q ? l.j.map(p => [-p[0], p[1], p[2]]) : l.j, sg = Math.min(l.seg, n - 2), Rb = R[sg], hip = V.add(P[sg], M3.v(Rb, V.sub(J0[0], S[sg]))), L = [V.dist(J0[0], J0[1]), V.dist(J0[1], J0[2]), V.dist(J0[2], J0[3])];
         const J = J0.map(p => V.add(hip, M3.v(Rb, V.sub(p, J0[0])))); J[0] = hip; const h = footH(l); let toe = 0;
         if (l.k === 'leg' && dead < 0.5) {
-          const p = ((ph + (q ? 0.5 : 0) + pair * (0.5 + 0.1 * (1 - run))) % 1 + 1) % 1, duty = lerp(0.62, 0.42, run), str = l.j[0][1] * lerp(0.75, 1.35, run) * gait; let z, up = 0;
-          if (p < duty) z = str * (0.5 - p / duty); else { const u = (p - duty) / (1 - duty); z = str * (smooth(0, 1, u) - 0.5); up = Math.sin(u * Math.PI) * l.j[0][1] * lerp(0.13, 0.28, run) * Math.min(1, gait * 1.5); toe = Math.sin(u * Math.PI) * 0.5 * gait; }
-          const x = J0[3][0], fz = J0[3][2] + sk.lean + z; ik(J, L, [x, gy(x, fz) + h + up, fz]);
+          const p = ((ph + (q ? 0.5 : 0) + pair * (0.5 + 0.1 * (1 - run))) % 1 + 1) % 1; let z, up = 0;
+          if (p < duty) z = 0.5 - p / duty; else { const u = (p - duty) / (1 - duty); z = smooth(0, 1, u) - 0.5; up = Math.sin(u * Math.PI) * l.j[0][1] * lerp(0.13, 0.28, run) * Math.min(1, gait * 1.5); toe = Math.sin(u * Math.PI) * 0.5 * gait; }
+          const x = J0[3][0] + sx * z, fz = J0[3][2] + sk.lean + sz * z; ik(J, L, [x, gy(x, fz) + h + up, fz]);
         } else if (l.k === 'arm' && dead < 0.5) {
-          const a = Math.sin((ph + (q ? 0 : 0.5)) * 6.2832) * 0.5 * gait * (0.6 + run) + Math.sin(t * 1.4 + q) * 0.05 - (st.bite || 0) * 0.9 - (st.reach || 0) * 0.8, ak = st.arm ? st.armK === undefined ? 1 : st.armK : 0, A = M3.rx(ak ? lerp(a, -st.arm[q], ak) : a); // arm — насколько подняты правая и левая рука
-          for (let i = 1; i < 4; i++) J[i] = V.add(hip, M3.v(Rb, M3.v(i > 1 ? M3.mul(A, M3.rx(-Math.abs(a) * 0.25)) : A, V.sub(J0[i], J0[0]))));
-          for (let i = 1; i < 4; i++) J[i] = V.mad(J[i - 1], V.norm(V.sub(J[i], J[i - 1])), L[i - 1]);
+          const A = limbUp(J0, q, hip, Rb, L, st); for (let i = 1; i < 4; i++) J[i] = A[i];
         }
         let K = Rb; for (let i = 0; i < 3; i++) { const d0 = V.norm(M3.v(K, V.sub(J0[i + 1], J0[i]))), d1 = V.norm(V.sub(J[i + 1], J[i])); K = M3.mul(M3.between(d0, d1), K); setBone(o, l.base[q] + i, K, J[i], J0[i]); }
         if (l.k === 'leg') setBone(o, l.base[q] + 3, dead > 0.5 ? K : M3.rx(slope + toe), J[3], J0[3]);
@@ -394,5 +442,5 @@
   // Компактная запись генома: числа округлены до миллиметра
   const pack = g => JSON.stringify(g, (k, v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
 
-  KS.C = { make, eyeAt, RULE, PARTS, TIPS, PRESETS, PILOT, FOLK, folk, clone, relax, mass, problem, skeleton, field, anchorPos, anchorFrom, mesh, meshSteps, pose, IDENT, fix, resize, variant, stats, diet, pack, place, newOut, frameAt, footH, colors, surfFrame };
+  KS.C = { make, eyeAt, RULE, PARTS, TIPS, PRESETS, PILOT, FOLK, folk, clone, relax, mass, problem, skeleton, field, anchorPos, anchorFrom, mesh, meshSteps, lids, isLid, pose, palm, stride, trot, tread, blink, IDENT, fix, resize, variant, stats, diet, pack, place, newOut, frameAt, footH, colors, surfFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

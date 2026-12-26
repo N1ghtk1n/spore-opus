@@ -211,6 +211,7 @@
     const stick = (bone, at, make) => { const b = new B(); make(b); for (let i = 0; i < b.p.length; i += 3) { add.p.push(b.p[i] + at[0], b.p[i + 1] + at[1], b.p[i + 2] + at[2]); add.n.push(b.n[i], b.n[i + 1], b.n[i + 2]); add.b.push(bone, 0, 0, 0); add.w.push(1, 0, 0, 0); } for (let i = 0; i < b.c.length; i++) add.c.push(b.c[i]); };
     const done = () => {
       // общий набор вершин: тело и одежда
+      KS.C.lids(model);
       const nb = model.pos.length / 3, na = add.p.length / 3, cat = (i, extra) => { const a = model.attrs[i], q = new Float32Array(a[2].length + extra.length); q.set(a[2]); q.set(extra, a[2].length); return [a[0], a[1], q]; };
       const idx = new Uint16Array(model.idx.length + na); idx.set(model.idx); for (let i = 0; i < na; i++) idx[model.idx.length + i] = nb + i;
       return { attrs: [cat(0, add.p), cat(1, add.n), cat(2, add.c), cat(3, add.b), cat(4, add.w)], idx };

@@ -28,13 +28,13 @@
     this.lines.forEach((l, j) => { for (let i = 0; i < l.n; i++) {
       const o = l.pose(i, t, 2.2), P0 = V.mul(o.d, this.sea), z = E.see(P0, 330); if (!z) continue; const F0 = V.norm(V.sub(V.mul(o.a.d, this.R), V.mul(o.b.d, this.R))), ph = i * 2.1 + j, w = KS.wave ? KS.wave(P0, t) * 0.12 : 0, roll = 0.035 * sin(t * 0.9 + ph), nod = 0.03 * sin(t * 0.7 + ph * 1.7), rt = V.cross(o.d, F0), U = V.norm(V.add(o.d, V.add(V.mul(rt, roll), V.mul(F0, nod)))), F = V.tangent(F0, U), P = V.mad(P0, o.d, w - 0.02), X = V.cross(U, F); this.afloat.push([P, F]);
       E.prop(n, P, 1, F, U); const d = V.dist(P, E.eye), night = E.dark ? E.dark(o.d) : 0; if (M.flames && E.burn) E.burn(M, P, F, U, 1, d, i * 9 + j, night); if (M.lamps && E.shine) E.shine(M, P, F, U, 1, d, night, ph % 1);
-      if (d < 70) CREW[k].forEach(([, x, y, act], c) => { const a = this.fleet[j][i][c], q = V.add(P, V.add(V.add(V.mul(X, x), V.mul(U, DECK[k])), V.mul(F, y))), row = act === 'гребёт', s = sin(t * 2.2 + ph); E.man(a, q, F, U, { fly: 0, sit: row ? 0.75 : 0, arm: c === 0 ? [0.95 + 0.1 * s, 0.85] : row ? [1.2 + 0.35 * s, 1.2 + 0.35 * s] : [0.15, 0.15], armK: c === 0 || row ? 1 : 0, pitch: row ? 0.12 + 0.18 * s : 0, yaw: row ? 0 : 0.3 * sin(t * 0.3 + a.ph * 9) }, act); });
+      if (d < 70) CREW[k].forEach(([, x, y, act], c) => { const a = this.fleet[j][i][c], q = V.add(P, V.add(V.add(V.mul(X, x), V.mul(U, DECK[k])), V.mul(F, y))), row = act === 'гребёт', s = sin(t * 2.2 + ph); E.man(a, q, F, U, { still: 1, sit: row ? 0.75 : 0, arm: c === 0 ? [0.95 + 0.1 * s, 0.85] : row ? [1.2 + 0.35 * s, 1.2 + 0.35 * s] : [0.15, 0.15], armK: c === 0 || row ? 1 : 0, pitch: row ? 0.12 + 0.18 * s : 0, yaw: row ? 0 : 0.3 * sin(t * 0.3 + a.ph * 9) }, act); });
       if (o.v > 0.25 && d < 150 && E.wake) E.wake(l, o.s, clamp(o.v / 1.6, 0, 1) * z, d);
     } });
   };
 
   // --- обозы. at(назад, вбок) — точка пути: [место, вперёд, вверх]
-  const go = (E, a, q, t, v, act, st) => { const m = v / (UM * a.size); E.man(a, q[0], q[1], q[2], { phase: t * m / (m > 3 ? 2.2 : 0.85) + a.ph, gait: clamp(m / 0.9, 0, 1), run: m > 3 ? 1 : 0, yaw: sin(t * 0.5 + a.ph * 9) * 0.25, ...st }, act); return q; };
+  const go = (E, a, q, t, v, act, st) => { E.man(a, q[0], q[1], q[2], { yaw: sin(t * 0.5 + a.ph * 9) * 0.25, ...st }, act); return q; };
   const file = (E, L, at, t, v, act, st, gap, side) => L.forEach((a, i) => go(E, a, at((i >> (side ? 1 : 0)) * gap, side ? (i % 2 ? side : -side) : 0), t, v, act, typeof st === 'function' ? st(i, a) : st));
   const pull = (E, n, at, back, l) => { const a = at(back - l * 0.45, 0), b = at(back + l * 0.45, 0), P = V.lerp(a[0], b[0], 0.5), F = V.norm(V.sub(a[0], b[0])), U = V.norm(V.cross(F, V.cross(V.norm(P), F))); E.prop(n, P, 1, F, U); return [P, F, U]; };
   // конвоир идёт следом и щёлкает хлыстом над головами. swing — секунда взмаха

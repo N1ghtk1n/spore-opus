@@ -524,7 +524,7 @@
 
   // --- планета: пешком
   function walkStep(dt, p, L) {
-    const f = L.foot, Rp = p.R, cf = V.tangent(L.cf, f.dir), r = V.cross(cf, f.dir); let w = V.add(V.mul(cf, inY()), V.mul(r, inX())), l = V.len(w); if (l > 1) w = V.mul(w, 1 / l); let run = fast();
+    const f = L.foot, Rp = p.R, d0 = f.dir, f0 = f.fwd, cf = V.tangent(L.cf, f.dir), r = V.cross(cf, f.dir); let w = V.add(V.mul(cf, inY()), V.mul(r, inX())), l = V.len(w); if (l > 1) w = V.mul(w, 1 / l); let run = fast();
     if (l) L.goal = null; else if (L.goal) { const d = V.sub(L.goal.dir, f.dir), q = V.len(d) * Rp; if (q < 1.9) L.goal = null; else { w = V.tangent(d, f.dir); run = q > 5; } }
     const top = clamp(pilot.st.speed * UM * 1.15, 1.7, 3), sp = f.swim ? (run ? 1.1 : 0.7) : run ? top : 0.95; f.v = V.lerp(f.v, V.mul(w, sp), 1 - Math.exp(-dt * (f.onG || f.swim ? 9 : 1.5)));
     const deck = d => p.civ ? p.civ.deck(d) : 0, h0 = Math.max(p.ground(f.dir), deck(f.dir)), step = V.len(f.v) * dt; let nd = V.norm(V.mad(f.dir, f.v, dt / Rp));
@@ -536,8 +536,8 @@
     if (f.jump && (f.onG || f.swim)) { f.vy = f.swim ? 1.3 : 2.15; f.onG = false; } f.jump = false;
     if (f.onG || f.swim && f.vy <= 0) { if (f.r - lev > 0.16 && !f.swim) f.onG = false; else { f.r = f.swim ? lerp(f.r, lev, 1 - Math.exp(-dt * 6)) : lev; f.vy = 0; f.onG = !f.swim; } }
     if (!f.onG && !(f.swim && f.vy <= 0)) { f.vy -= 6 * dt; f.r += f.vy * dt; if (f.r <= lev) { f.r = lev; f.vy = 0; f.onG = true; } }
-    const v = V.len(f.v), vm = v / UM, st = pilot.st; if (v > 0.08) f.fwd = V.tangent(turn(V.tangent(f.fwd, nd), V.mul(f.v, 1 / v), 1 - Math.exp(-dt * 11)), nd); else f.fwd = V.tangent(f.fwd, nd);
-    f.run = lerp(f.run, clamp(v / top * 1.7 - 0.75, 0, 1), 1 - Math.exp(-dt * 7)); f.gait = lerp(f.gait, f.onG || f.swim ? clamp(vm / 0.6, 0, 1) : 0.15, 1 - Math.exp(-dt * 9)); f.phase = (f.phase + vm * dt / (Math.max(0.25, st.height * 0.45) * lerp(1.3, 3.1, f.run))) % 1000;
+    const v = V.len(f.v); if (v > 0.08) f.fwd = V.tangent(turn(V.tangent(f.fwd, nd), V.mul(f.v, 1 / v), 1 - Math.exp(-dt * 11)), nd); else f.fwd = V.tangent(f.fwd, nd);
+    { const go = V.sub(nd, d0), X = V.cross(nd, f.fwd), k = Rp / (UM * Math.max(dt, 1e-3)), g0 = f.gait; C.trot(f, pilot.sk, V.dot(go, X) * k, V.dot(go, f.fwd) * k, Math.max(dt, 1e-3), V.dot(X, f0) / Math.max(dt, 1e-3)); if (!f.onG && !f.swim) f.gait = lerp(g0, 0.15, 1 - Math.exp(-dt * 9)); } // ноги идут за телом; в прыжке почти не перебирают
     // жар
     if (p.e.live.temp > U.HOT) for (const q of p.vents) { const d = V.dist(q.dir, nd) * Rp; if (q.kind === 'geyser' ? d < 1 && U.ventPower(q, g.t) > 0.25 : d < q.rad * Rp * 0.15) { hurt(22 * dt); if (g.t - (g.hotSay || -9) > 4) { g.hotSay = g.t; toast('Лава жжётся: отойди!', 'bad'); } if (L.mode !== 'foot') return; } }
     let b = null, bd = 1.25; for (const it of p.items) if (alive(it)) { const d = V.dist(it.dir, nd) * Rp; if (d < bd) { bd = d; b = it; } } L.pick = b; thrust(0, dt);
@@ -552,8 +552,8 @@
       if (V.dot(a.dir, eye) < hz) continue; // за горизонтом
       const vx = Math.abs(V.dot(to, cam.right)), vy = Math.abs(V.dot(to, cam.up)), vz = Math.max(0, V.dot(to, cam.fwd)); if (vy > vz * tn + 2 || vx > vz * tn * R.view.asp + 2) continue; // за краем экрана
       const up = d < 40 ? V.norm(V.lerp(a.dir, p.normal(a.dir), 0.45)) : a.dir, fw = V.tangent(a.fwd, up), rt = V.cross(up, fw), near = d < 13;
-      const o = C.pose(k.sk, { phase: a.phase, gait: a.gait, run: a.run, yaw: a.yaw, pitch: a.pitch, graze: a.graze, bite: a.bite, dead: a.dead, t: g.t + a.q % 97, ground: near ? (x, z) => { const q = V.add(pos, V.add(V.mul(rt, x * s), V.mul(fw, z * s))), l = V.len(q), n = V.mul(q, 1 / l); return (p.ground(n) - V.dot(q, n)) / s; } : undefined }, bones);
-      R.creature(cam, d < 26 ? k.hi : k.lo, o, R.shipMatrix({ up, fwd: fw, pos, size: s }), a.dir, L0(), sky3, atm); shades.push([pos, up, fw, k, s, d]); p.seen.push(a);
+      const o = C.pose(k.sk, { phase: a.phase, gait: a.gait, run: a.run, step: a.step, yaw: a.yaw, pitch: a.pitch, graze: a.graze, bite: a.bite, dead: a.dead, t: g.t + a.q % 97, ground: near ? (x, z) => { const q = V.add(pos, V.add(V.mul(rt, x * s), V.mul(fw, z * s))), l = V.len(q), n = V.mul(q, 1 / l); return (p.ground(n) - V.dot(q, n)) / s; } : undefined }, bones);
+      R.creature(cam, d < 26 ? k.hi : k.lo, o, R.shipMatrix({ up, fwd: fw, pos, size: s }), a.dir, L0(), sky3, atm, false, undefined, undefined, 0, a.dead > 0.5 ? 1 : Math.max(C.blink(a.q, g.t), a.state === 'rest' ? 0.75 : 0)); shades.push([pos, up, fw, k, s, d]); p.seen.push(a);
     }
     for (const [pos, up, fw, k, s, d] of shades) if (d < 70) R.blob(cam, V.mad(pos, up, 0.035), up, fw, Math.max(0.35, k.sk.box[1][0] * 1.1) * s, k.s.st.length * 0.55 * s, 0.42 * (1 - smooth(45, 70, d)));
   }
@@ -656,9 +656,9 @@
     const hAbove = V.len(pos) - gnd(p, sd); if (!b.gas && hAbove < 14) R.blob(cam, V.mad(V.mul(sd, gnd(p, sd)), sd, 0.05), sd, nose, 1.15, 1.25, 0.4 * (1 - hAbove / 14));
     const S = glide(pos, up, nose, [0, 0, 0], dt); drawShip(S[0], S[2], S[1], Math.max(SHIP, shipSize(S[0]) * smooth(30, 90, V.dist(S[0], eye))), L.sun, sky3, s.atm, false, on ? hAbove + 0.5 : 0, sd);
     if (foot) {
-      const fp = V.mul(foot.dir, foot.r), rt = V.cross(foot.dir, foot.fwd), swim = foot.swim; const st = { phase: foot.phase, gait: foot.gait, run: foot.run, yaw: Math.sin(g.t * 0.6) * 0.15 * (1 - foot.gait), t: g.t, ground: foot.onG ? (x, z) => { const q = V.add(fp, V.add(V.mul(rt, x * UM), V.mul(foot.fwd, z * UM))), l = V.len(q), n = V.mul(q, 1 / l); return (p.ground(n) - V.dot(q, n)) / UM; } : undefined };
+      const fp = V.mul(foot.dir, foot.r), rt = V.cross(foot.dir, foot.fwd), swim = foot.swim; const st = { phase: foot.phase, gait: foot.gait, run: foot.run, step: foot.step, yaw: Math.sin(g.t * 0.6) * 0.15 * (1 - foot.gait), t: g.t, ground: foot.onG ? (x, z) => { const q = V.add(fp, V.add(V.mul(rt, x * UM), V.mul(foot.fwd, z * UM))), l = V.len(q), n = V.mul(q, 1 / l); return (p.ground(n) - V.dot(q, n)) / UM; } : undefined };
       if (!swim) R.blob(cam, V.mad(V.mul(foot.dir, p.ground(foot.dir)), foot.dir, 0.03), p.normal(foot.dir), foot.fwd, 0.17, 0.2, 0.5);
-      R.creature(cam, pilot.mesh, C.pose(pilot.sk, st, pilot.bones), R.shipMatrix({ up: foot.dir, fwd: foot.fwd, pos: fp, size: UM }), foot.dir, L.sun, sky3, s.atm);
+      R.creature(cam, pilot.mesh, C.pose(pilot.sk, st, pilot.bones), R.shipMatrix({ up: foot.dir, fwd: foot.fwd, pos: fp, size: UM }), foot.dir, L.sun, sky3, s.atm, false, undefined, undefined, 0, C.blink(7, g.t));
       if (L.flash > 0) R.glow(cam, V.mad(fp, foot.dir, pilot.tall), 2 + (1 - L.flash) * 14, V.mul([1, 0.95, 0.75], L.flash), 1, false);
     }
     // риф и рыбы видны и сверху, сквозь воду: до моря помечаются точки, где их не заслоняет берег, а после моря они рисуются

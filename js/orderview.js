@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const KS = window.KS, { V, G, R, C, U, clamp, lerp, smooth, hash01 } = KS, T0 = KS.Town, Rl = KS.Relics, O = KS.Orders, { Batch, Quads, fade, thin, horizon, sunk, FAR } = KS.Folk, UM = 0.3;
-  const NEAR = 66, SKY = 105, CROWD = 58, UP = { htrident: 0.12, hreaper: 0.1, hladle: 0.4, hshield: 0, mspear: 0.08, mstaff: 0.06, mbanner: 0.04, mpike: 0.05, mshield: 0, mshield2: 0, mshield3: 0, mstick: 0.1, mbow: 0.12 }; // с какого расстояния видно стоящего и летящего; сколько тел рисуется сразу; UP — что в опущенной руке держат стоймя
+  const NONE = {}, NEAR = 66, SKY = 105, CROWD = 58; // с какого расстояния видно стоящего и летящего; сколько тел рисуется сразу
 
   const WHITE = [1, 1, 1];
 
@@ -53,7 +53,7 @@
     hide(p, r) { const e = this.eye, F = this.fwd; return (p[0] - e[0]) * F[0] + (p[1] - e[1]) * F[1] + (p[2] - e[2]) * F[2] < -r; }
     near(T, s) { const p = V.mul(s.dir, T.base), d = V.dist(p, this.eye); return d < NEAR + 4 + s.r + s.far && !this.hide(p, s.r + 5) && T.seen; }
     see(p, lim) { const d = V.dist(p, this.eye); if (d >= lim || d > 6 && this.hide(p, 4) || V.dot(p, this.eye) < this.low * V.len(p)) return 0; return fade(d, lim); }
-    man(a, P, F, U1, st, act) { a.act = act; a.F = F; a.P = P; a.up = U1; const d = V.dist(P, this.eye), lim = st && st.fly ? SKY : NEAR; if (d > lim || d > 4 && this.hide(P, 2 + a.size) || V.dot(P, this.eye) < this.low * V.len(P)) return; a.far = d; a.wp = P; a.dir = V.norm(P); a.U = U1; a.st = st || {}; a.lim = lim; this.crowd.push(a); }
+    man(a, P, F, U1, st, act) { a.act = act; a.st = st || NONE; O.ready(a, this.k, P, F, U1, a.st, this.t); const d = V.dist(P, this.eye), lim = st && st.fly ? SKY : NEAR; if (d > lim || d > 4 && this.hide(P, 2 + a.size) || V.dot(P, this.eye) < this.low * V.len(P)) return; a.far = d; a.wp = P; a.dir = V.norm(P); a.U = U1; a.lim = lim; this.crowd.push(a); }
     light(n, P, s, F, U1, pw, st, tall) { if (pw < 0.012 || s < 0.01) return; const d = V.dist(P, this.eye), lim = 70 + s * 75; if (d > lim || this.hide(P, s * 3 + 2)) return; const b = this.l[n]; if (b) b.put(P, s, F, U1, pw * fade(d, lim) * this.pull, st, this.civ.col, this.k === 3, tall); }
     // сияние вокруг тела, которое только что поставили через man: по его росту и ширине, низ — у ступней
     aura(a, pw, k) { const S = this.skin[a.kind]; if (!S) return; const b = S.box, s = UM * a.size * (k || 1); this.light('aura', V.mad(V.mad(a.P, a.F, b[3] * s), a.up, -0.012), b[0] * s, a.F, a.up, pw, b[2] / b[0], b[1] / b[0]); }
@@ -134,8 +134,8 @@
       const L = this.crowd, P = this.p; L.sort((x, y) => x.far - y.far); const edge = L.length > CROWD ? L[CROWD].far : 1e9; if (L.length > CROWD) L.length = CROWD;
       for (const a of L) {
         const S = this.skin[a.kind]; if (!S) continue; const st = a.st, d = a.far, far = fade(d, Math.min(a.lim, edge)), sz = st.z === undefined ? 1 : st.z, zf = far * sz, s = UM * a.size * Math.max(0.02, sz) * o.pull, up = a.U, fwd = a.F, foot = !st.fly && d < 11 && Math.abs(V.len(a.wp) - P.ground(a.dir)) < 0.06; if (!a.bones) a.bones = new Float32Array(C.RULE.bones * 12);
-        if (d < 24 * a.size || !a.posed || (this.frame + a.q) % 2 === 0) { a.posed = true; const rt = V.cross(up, fwd), pos = a.wp; C.pose(S.sk, { phase: 0, gait: 0, run: 0, yaw: Math.sin(o.t * 0.45 + a.ph * 20) * (st.fly ? 0 : 0.16), pitch: 0, bite: 0, sit: 0, dead: 0, ...st, t: o.t + a.ph * 90, ground: foot ? (x, z) => { const q = V.add(pos, V.add(V.mul(rt, x * s), V.mul(fwd, z * s))), l = V.len(q), n = V.mul(q, 1 / l); return (P.ground(n) - V.dot(q, n)) / s; } : undefined }, a.bones); }
-        R.creature(cam, d < 13 * a.size ? S.hi : S.lo, a.bones, R.shipMatrix({ up, fwd, pos: a.wp, size: s }), a.dir, o.sun, o.sky, o.atm, false, [1, 1, 1], a.tone, 1 - far); if (zf > 0.3) this.seen.push(a);
+        if (d < 24 * a.size || !a.posed || (this.frame + a.q) % 2 === 0) { a.posed = true; const rt = V.cross(up, fwd), pos = a.wp; a.ps.ground = foot ? (x, z) => { const q = V.add(pos, V.add(V.mul(rt, x * s), V.mul(fwd, z * s))), l = V.len(q), n = V.mul(q, 1 / l); return (P.ground(n) - V.dot(q, n)) / s; } : undefined; C.pose(S.sk, a.ps, a.bones); }
+        R.creature(cam, d < 13 * a.size ? S.hi : S.lo, a.bones, R.shipMatrix({ up, fwd, pos: a.wp, size: s }), a.dir, o.sun, o.sky, o.atm, false, [1, 1, 1], a.tone, 1 - far, st.sleep ? 1 : C.blink(a.q, o.t)); if (zf > 0.3) this.seen.push(a);
         if (this.k > 3 && far > 0.4) this.gear(a, S, up, fwd, s, d, o.t);
         const h = V.len(a.wp) - P.ground(a.dir); if (h < 3 && h > -0.1) this.cast.add([...a.dir, 0.085 * a.size], [...V.tangent(fwd, a.dir), 0.07 * a.size], [Math.max(0.05, 0.5 * a.size * (1 - (st.sit || 0) * 0.35)), 0.55 * o.pull * zf * (1 - h / 3), 2, 0]);
         if (d < 26 && this.k < 4) { const l = S.sk.limbs.find(q => q.k === 'arm'); if (l) { const k = (l.base[0] + 2) * 12, B = a.bones, r = l.j[3], q = [0, 4, 8].map(i => B[k + i] * r[0] + B[k + i + 1] * r[1] + B[k + i + 2] * r[2] + B[k + i + 3]), p = V.add(a.wp, V.add(V.add(V.mul(V.cross(up, fwd), q[0] * s), V.mul(up, q[1] * s)), V.mul(fwd, q[2] * s))); if (st.tool && this.tools) { const g = 1.75 - st.arm[0], u = V.add(V.mul(up, Math.cos(g)), V.mul(fwd, Math.sin(g))); this.tools.add(p, s * 1.2, V.sub(V.mul(fwd, Math.cos(g)), V.mul(up, Math.sin(g))), u, 0, [1, 1, 1]); } else if (!(this.k === 0 && a.kind === 6)) this.glow(p, 0.2 * a.size, 0.75 * zf * (1 - d / 26), 1); } }
@@ -147,7 +147,7 @@
   OrderView.prototype.gear = function (a, S, up, fwd, s, d, t) {
     const who = O.CAST[this.k][a.kind], st = a.st, B = a.bones, sk = S.sk, rt = V.cross(up, fwd), on = (b, r) => { const k = b * 12, q = [0, 4, 8].map(i => B[k + i] * r[0] + B[k + i + 1] * r[1] + B[k + i + 2] * r[2] + B[k + i + 3]); return V.add(a.wp, V.add(V.add(V.mul(rt, q[0] * s), V.mul(up, q[1] * s)), V.mul(fwd, q[2] * s))); }, l = sk.limbs.find(q => q.k === 'arm'), H = a.arms || who.arms;
     if (H && l && d < 60) H.forEach((n, i) => {
-      const b = this.b[n]; if (!b) return; const J = l.j[3], p = on(l.base[i] + 2, i ? [-J[0], J[1], J[2]] : J), g = st.tilt ? st.tilt[i] : UP[n] !== undefined ? UP[n] : st.arm ? 1.75 - st.arm[i] : 0.5, u = V.add(V.mul(up, Math.cos(g)), V.mul(fwd, Math.sin(g))), f = V.sub(V.mul(fwd, Math.cos(g)), V.mul(up, Math.sin(g)));
+      const b = this.b[n]; if (!b) return; const J = l.j[3], p = on(l.base[i] + 2, i ? [-J[0], J[1], J[2]] : J), g = O.tilt(n, st, i), u = V.add(V.mul(up, Math.cos(g)), V.mul(fwd, Math.sin(g))), f = V.sub(V.mul(fwd, Math.cos(g)), V.mul(up, Math.sin(g)));
       if (n.includes('shield')) { b.add(V.mad(p, up, 0.04 * s), s * 0.95, V.norm(V.mad(fwd, rt, -0.75)), up, 1, [1, 1, 1]); return; } b.add(p, s, f, u, 1, [1, 1, 1]); const F = Rl.ARMS[n].fire; if (!F || d > 45) return; const [y0, y1, m] = F, z = fade(d, 45), q0 = V.mad(p, u, y0 * s), q1 = V.mad(p, u, y1 * s);
       for (let j = 0; j < m; j++) this.puff(V.lerp(q0, q1, m > 1 ? j / (m - 1) : 0.5), 0.62 * s, 1, d < 12 ? 4 : 2, a.q % 83 + j * 7 + i * 3); this.line(q0, q1, 0.15 * s, 0.1 * s, 0.5 * z, 0.4 * z); this.glow(V.lerp(q0, q1, 0.6), 1.1 * s, 0.4 * z, 0.15);
     });
