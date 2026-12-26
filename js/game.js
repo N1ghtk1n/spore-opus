@@ -649,7 +649,7 @@
       }
       s.postV = lerp(s.postV === undefined ? (s.post ? 1 : 0) : s.postV, s.post ? 1 : 0, 1 - Math.exp(-dt * 1.5)); pr.post.set(0, srf.siteDir, 0, [1, 1, 1], 1, s.postV * 1.1 * kd, 0.6, 0);
       for (const q in pr) pr[q].draw(cam, ctx);
-      p.grove.draw(cam, ctx, kd); const eh0 = V.len(eye) - gnd(p, V.norm(eye)); if (eh0 < 24) R.cover(cam, V.norm(eye), ctx, srf, b.seed, p.civ && p.civ.ready && (p.civ.net || p.civ.near(V.norm(eye))[1] < p.civ.n.size + 40) ? d => p.civ.paved(d) : null, eh0);
+      p.grove.draw(cam, ctx, kd); const eh0 = V.len(eye) - gnd(p, V.norm(eye)); if (eh0 < 24) R.cover(cam, V.norm(eye), ctx, srf, b.seed, p.civ && p.civ.ready && (p.civ.net || p.civ.near(V.norm(eye))[1] < p.civ.n.size + 40) ? d => p.civ.paved(d) : null, eh0, gfx.tint);
       drawFauna(p, sky3, s.atm); if (p.folk) p.folk.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_ }, { t: g.t, dt, sun: L.sun, sky: sky3, atm: s.atm, pull: kd, beast: (q, a) => drawBeast(p, sky3, s.atm, q, a) });
       if (p.birds) { p.birds.update(g.t, eye, foot ? null : pos, cam.fwd); p.birds.draw(cam, life); }
     }
@@ -668,7 +668,7 @@
     const below = !under && rc < c.lo, haze = () => { if (p.folk && kd > 0.01) p.folk.after(); };
     // извержения и вихри: сплошные тучи закрывают их от того, кто смотрит сверху; над редкими облаками столб пепла стоит как стоял
     const heavy = c.uCover > 0.55, plumes = () => {
-      if (p.vents && gfx.ready && kd > 0.15 && s.temp > U.HOT) for (const v of p.vents) {
+      if (p.vents && gfx.ready && kd > 0.15 && (s.temp > U.HOT || p.e.body.order === 6)) for (const v of p.vents) {
         const q = V.mul(v.dir, p.ground(v.dir) + 0.05), d = V.dist(q, eye), volcano = v.kind === 'volcano';
         if (volcano) { const el = V.len(eye); if (Math.acos(clamp(V.dot(v.dir, eye) / el, -1, 1)) > Math.acos(clamp(p.R * 0.97 / el, -1, 1)) + Math.acos(p.R / (p.R + v.tall * 1.15))) continue; if (d < 90) { const w = U.ventPower(v, g.t); if (w > 0.5 && !v.loud) KS.A.boom(1 - d / 90); v.loud = w > 0.5; } } // столб пепла видно из-за горизонта, пока не скрылась его вершина
         else if (V.dot(v.dir, eye) < p.R * 0.8 || d > 190 || p.sea_ && V.len(q) < p.sea_) continue;
@@ -684,7 +684,7 @@
     }
     if (below || !heavy) plumes();
     if (kd > 0.5 && !b.gas && !under) fallout(p, c, eye, dt, sd);
-    if (b.order !== undefined && gfx.ready && rc < c.hi) { const q = KS.Relics.INK[b.order].glow, up1 = b.order === 2 || b.order === 4 ? 1.1 : 0.35; R.motes(cam, 2, q, (b.order === 3 ? 0.35 : b.order === 5 ? 0.28 : 0.6) * (1 - smooth(c.lo - 0.042, c.hi, rc)), 0.04, 24, { uTime: g.t % 3000, uSolid: 0, uFall: V.mul(V.norm(eye), -(g.t * up1 / 24) % 1) }); } // искры ордена висят в воздухе
+    if (b.order !== undefined && gfx.ready && rc < c.hi) { const q = KS.Relics.INK[b.order].glow, up1 = b.order === 2 || b.order === 4 ? 1.1 : 0.35; R.motes(cam, 2, q, (b.order === 3 ? 0.35 : b.order === 5 ? 0.28 : b.order === 6 ? 0.16 : 0.6) * (1 - smooth(c.lo - 0.042, c.hi, rc)), 0.04, 24, { uTime: g.t % 3000, uSolid: 0, uFall: V.mul(V.norm(eye), -(g.t * up1 / 24) % 1) }); } // искры ордена висят в воздухе
     g.nearSite = !b.gas && V.dist(gfx.srf.siteDir, me) * Rp < (foot ? 3 : 9);
     const cd = canDive(); if (cd !== g.canDive) { g.canDive = cd; UI.level(); }
     if (g.out && L.mode === 'fly' && rc > 3) leavePlanet();

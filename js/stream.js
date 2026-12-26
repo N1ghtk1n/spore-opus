@@ -21,7 +21,7 @@
     // Живность пересобирается, только если изменился состав видов
     populate(t, onBite) {
       const s = this.e.live, key = s.life + ':' + s.kin; this.sea_ = this.sea(); if (key === this.faunaKey) return; this.faunaKey = key;
-      const list = F.species(this.e.body, s.life, s.kin ? this.designs[s.kin - 1] : null), old = this.kinds;
+      const kin = s.kin ? this.designs[s.kin - 1] : null, list = F.species(this.e.body, s.life, kin).filter(q => this.e.body.order !== 6 || kin && q.g.name === kin.name), old = this.kinds; /* в Лукоречье свои звери (js/peoples.js), чужие — только те, кого выпустил игрок */
       this.kinds = list.map(q => { const o = old.find(k => k.s.id === q.id && k.s.g.name === q.g.name); if (o) { q.st = o.s.st; o.s = q; return o; } return { s: q, hi: null, lo: null, sk: null }; });
       for (const k of old) if (!this.kinds.includes(k)) this.drop(k);
       if (s.life !== this.seaLife) this.settle(s.life);
@@ -29,8 +29,8 @@
     }
     // Море и небо: стаи и кораллы. Сами сетки строятся, только когда их впервые видно
     settle(life) {
-      this.unsettle(); this.seaLife = life; const b = this.e.body, env = { R: this.R, ground: d => this.ground(d), sea: () => this.sea_, map: () => this.map, folk: !!this.e.lo.srf.nation };
-      this.fish = new KS.O.Shoals(b.seed, life, env, false); this.birds = new KS.O.Shoals(b.seed, life, env, true); this.reef = new KS.O.Reef(b.seed, this.e.lo.srf, env, life);
+      this.unsettle(); this.seaLife = life; const b = this.e.body, env = { R: this.R, ground: d => this.ground(d), sea: () => this.sea_, map: () => this.map, folk: !!this.e.lo.srf.nation, deep: b.order === 6 ? 4.6 : 0 };
+      this.fish = new KS.O.Shoals(b.seed, life, env, false); this.birds = b.order === 6 ? null : new KS.O.Shoals(b.seed, life, env, true); /* там летают орлы */ this.reef = new KS.O.Reef(b.seed, this.e.lo.srf, env, life);
     }
     unsettle() { for (const k of ['fish', 'birds', 'reef']) if (this[k]) { this[k].free(); this[k] = null; } }
     drop(k) { if (k.hi) { k.hi.free(); k.lo.free(); } }
@@ -46,12 +46,12 @@
     // Стволы и валуны рядом с точкой: та же формула, что в шейдере леса
     trunks(d, rad, bushes) {
       const s = this.e.live, c = this.climate(), out = [], seed = this.e.body.seed & 0xffff, lim = rad / this.R; if (!this.map.wet) return out;
-      R.FLORA.forEach((fl, slot) => {
+      R.flora(this.e.lo.srf).forEach((fl, slot) => {
         const kind = fl.type; if (kind === 3 || kind === 1 && !bushes || kind < 2 && s.life < (fl.life || 0.05)) return; const n = fl.n, k7 = 7 / Math.sqrt(n);
         const y0 = d[1] - lim - k7, y1 = d[1] + lim + k7, i0 = clamp(Math.floor((1 - y1) * n / 2), 0, n), i1 = clamp(Math.ceil((1 - y0) * n / 2), 0, n);
         for (let id = i0; id < i1; id++) {
           const y = 1 - (id + 0.5) * 2 / n, a = (Math.imul(id, 2654435769 | 0) >>> 0) * 6.2831853 / 4294967296, q = Math.sqrt(Math.max(0, 1 - y * y)), x = Math.cos(a) * q, z = Math.sin(a) * q;
-          if (Math.abs(x - d[0]) > lim + k7 || Math.abs(z - d[2]) > lim + k7) continue; const h = hv(id, seed + slot * 911), p = V.norm([x + (h[0] - 0.5) * k7, y + (h[1] - 0.5) * k7, z + (h[2] - 0.5) * k7]); if (V.dist(p, d) > lim || this.civ && this.civ.bare(p)) continue;
+          if (Math.abs(x - d[0]) > lim + k7 || Math.abs(z - d[2]) > lim + k7) continue; const h = hv(id, seed + slot * 911), p = V.norm([x + (h[0] - 0.5) * k7, y + (h[1] - 0.5) * k7, z + (h[2] - 0.5) * k7]); if (V.dist(p, d) > lim || fl.where && !fl.where(p, h) || this.civ && this.civ.bare(p)) continue;
           const alt = R.sampleHeight(this.map, p) - c.uSea; if (c.uWet > 0.5 && alt < 0.03 || kind < 2 && alt > 0.6) continue;
           if (kind < 2) { const z = KS.gn(p[0] * 5 + slot * 3.7, p[1] * 5 + slot * 3.7, p[2] * 5 + slot * 3.7); if (z < fl.lo || z > fl.hi) continue; if (s.life / 3 * 1.25 - 0.12 - (1 - KS.smooth(0.1, 0.75, R.sampleWet(this.map, p))) * 0.75 < 0.03 + h[0] * 0.25) continue; if (c.uTemp - Math.max(alt, 0) * 0.42 - Math.pow(Math.abs(p[1]), 2.5) * 0.3 < 0.2) continue; }
           let sc = KS.lerp(0.65, 1.4, h[1]) * fl.scale; if (kind === 2) sc *= h[0] * h[0] * 1.6 + 0.25; out.push({ dir: p, r: kind === 2 ? sc * 0.8 : sc * 0.12 });
@@ -130,7 +130,7 @@
         if (p.face < 6) { if (!p.next) p.next = { n: HIGH, data: new Float32Array(HIGH * HIGH * 6), wet: new Uint8Array(HIGH * HIGH * 6), bytes: HIGH * HIGH * 30 }; if (!p.packed) { p.hi.packFace(p.face); p.packed = true; return; } p.packed = false; // видеокарта рисует грань в одном кадре, читаем её в следующем: так никто никого не ждёт
           p.hi.readHeights(p.next, p.face++, true); if (p.face === 6) { p.map = p.next; p.next = null; p.grove.seat(p.map); } return; }
       }
-      for (const e of this.bodies || []) if (!e.lo.ready) { for (let i = 0; i < 19; i++) e.lo.bake(); return; }
+      for (const e of this.bodies || []) if (!e.lo.ready) { for (let i = 0; i < 25; i++) e.lo.bake(); return; }
     }
   }
   // Сколько заняла бы галактика, если хранить планеты развёрнутыми (оценка по выборке)

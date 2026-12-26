@@ -59,7 +59,7 @@
   ];
   // Перекрасить кожу в форму и надеть знак с кольцом. model — из C.meshSteps, k — орден, who — запись из CAST
   function outfit(model, g, k, who) {
-    if (k === 4) return KS.Orders.hellfit(model, g, who); if (k === 5) return KS.Orders.wastefit(model, g, who); // демонов одевает js/hell.js, мутантов лепит js/wasteland.js
+    if (k === 4) return KS.Orders.hellfit(model, g, who); if (k === 5) return KS.Orders.wastefit(model, g, who); if (k === 6) return KS.Orders.bookfit(model, g, who); // народы Лукоречья одевает js/peoples.js, демонов одевает js/hell.js, мутантов лепит js/wasteland.js
     const { sk } = model, S = SUIT[k], col = Rl.INK[k].glow, P = model.pos, A = model.attrs[2][2], Bn = model.attrs[3][2], Wt = model.attrs[4][2], idx = model.idx, wear = who.wear || 'suit', last = sk.n - 2, arm = sk.limbs.find(l => l.k === 'arm'), up = sk.S[Math.min(sk.n - 1, sk.root + 1)][1] - sk.S[sk.root][1] > 0.08;
     const own = new Map(); for (const l of sk.limbs) l.base.forEach(b => { for (let i = 0; i < 4; i++) if (l.k === 'leg' || i < 3) own.set(b + i, [l, i]); });
     let nv = 0; for (let i = 0; i < model.skinTris * 3; i++) nv = Math.max(nv, idx[i] + 1); const paint = (i, c, e) => { const q = 0.86 + 0.28 * hash01(i, 3) * 0.5; A[i * 4] = c[0] * q; A[i * 4 + 1] = c[1] * q; A[i * 4 + 2] = c[2] * q; A[i * 4 + 3] = e || 0; };
@@ -93,7 +93,7 @@
 
   // --- жилы света по всей планете: [точки, ширина, сдвиг, свободно ли начало, свободен ли конец — там жила тоньшает до нуля]. Зелёные — сетка фонаря, жёлтые — молнии, красные — сосуды, чёрные — трещины
   function ways(k, seed, R, c, x, sites) {
-    if (k === 5) return []; /* здесь ничего не течёт и не горит: только воронки светятся */ const r = new Rng(hash(seed, 71)), z = V.cross(c, x), out = [], dir = (a, l) => V.norm(V.add(V.mul(c, cos(l)), V.mul(V.add(V.mul(x, sin(a)), V.mul(z, cos(a))), sin(l)))), l0 = 31 / R, line = (a0, l, end, w, amp, step, fork, sh) => { const P = []; let a = a0, n = 0; while (l < end) { P.push(dir(a, l)); a = a0 + (a - a0) * 0.8 + r.range(-amp, amp) / Math.max(0.35, sin(l)); l += step * r.range(0.7, 1.3); if (fork > 0 && n++ > 2 && r.next() < 0.22) line(a, l, l + (end - l) * r.range(0.25, 0.6), w * 0.65, amp * 1.3, step, fork - 1, sh + l * R * 0.045); } if (P.length > 1) out.push([P, w, sh]); };
+    if (k > 4) return []; /* здесь ничего не течёт и не горит: только воронки светятся */ const r = new Rng(hash(seed, 71)), z = V.cross(c, x), out = [], dir = (a, l) => V.norm(V.add(V.mul(c, cos(l)), V.mul(V.add(V.mul(x, sin(a)), V.mul(z, cos(a))), sin(l)))), l0 = 31 / R, line = (a0, l, end, w, amp, step, fork, sh) => { const P = []; let a = a0, n = 0; while (l < end) { P.push(dir(a, l)); a = a0 + (a - a0) * 0.8 + r.range(-amp, amp) / Math.max(0.35, sin(l)); l += step * r.range(0.7, 1.3); if (fork > 0 && n++ > 2 && r.next() < 0.22) line(a, l, l + (end - l) * r.range(0.25, 0.6), w * 0.65, amp * 1.3, step, fork - 1, sh + l * R * 0.045); } if (P.length > 1) out.push([P, w, sh]); };
     if (k === 0) { for (let i = 0; i < 12; i++) { const P = []; for (let l = l0; l < PI - (i % 2 ? 0.75 : 0.16); l += 0.03) P.push(dir(i / 12 * TAU + 0.13, l)); out.push([P, i % 2 ? 0.7 : 1.1, 0]); } for (const [l, w] of [[0.42, 0.8], [0.8, 0.9], [1.2, 0.9], [PI / 2, 1.8], [1.94, 0.9], [2.34, 0.9], [2.72, 0.8]]) { const P = []; for (let i = 0; i <= 220; i++) P.push(dir(i / 220 * TAU, l)); out.push([P, w, 1.2]); } }
     else if (k === 1) for (let i = 0; i < 11; i++) line((i + r.range(-0.2, 0.2)) / 11 * TAU + 0.15, l0, r.range(1.6, 2.9), 1.3, 0.2, 0.075, 1, i * 0.4); else if (k === 2) for (let i = 0; i < 12; i++) line((i + r.range(-0.3, 0.3)) / 12 * TAU + 0.15, l0, r.range(1.8, 3), 1.5, 0.05, 0.04, 2, i * 0.7); else if (k === 4) { // лавовые трещины: извилистые, равномерно по шару, обходят места стороной и упираются друг в друга, а не пересекаются крест-накрест
       const st = 2.1 / R, all = [], next = [], turn = (h, p, a) => V.add(V.mul(h, cos(a)), V.mul(V.cross(p, h), sin(a))), shut = p => (sites || []).some(t => V.dist(t.dir, p) * R < t.T + 1.5);
@@ -119,7 +119,7 @@
   const LIFT = { gcouncil: 0.15, garena: 0.16, ypit: 0.16, ypodium: 0.5 }; // высота пола у того, на чём стоят
 
   class Site extends Civ.Settlement {
-    constructor(o, i, s, Z) { super(o, i, s.dir, null, { kind: s.kind, T: s.T, Z }); this.play = []; this.soil = []; this.k = o.k; const n = NAME[s.kind]; this.title = s.kind === 'citadel' ? TITLE[o.k] : typeof n[0] === 'string' ? n : n[o.k]; this.ids = 0; }
+    constructor(o, i, s, Z) { super(o, i, s.dir, null, { kind: s.kind, T: s.T, Z }); this.fixed = !!s.face; /* стоит так, как на карте, и к дороге не поворачивается */ this.play = []; this.soil = []; this.k = o.k; const n = NAME[s.kind]; this.title = s.kind === 'citadel' ? TITLE[o.k] : typeof n[0] === 'string' ? n : n[o.k]; this.ids = 0; }
     // высота, на которой стоят: земля, а у порта — и настил причала
     floor(d, x, z) { const g = this.civ.env.ground(d); if (this.quay === undefined || z > this.pier || !(Math.abs(x) < 1.35 && z > this.quay || Math.abs(z - this.quay - 1.3) < 1.35 && Math.abs(x) < 7.6)) return g; return Math.max(g, this.civ.net.sea + 0.5); }
     pos(x, z, h) { const d = this.at(x, z); return V.mul(d, this.floor(d, x, z) + (h || 0)); }
@@ -397,8 +397,8 @@
   // --- вся планета ордена. Снаружи выглядит так же, как народ (KS.Civ.Civ): места, стены, подписи
   class Order {
     constructor(b, srf, env) {
-      const k = srf.order.k; this.k = k; this.env = env; this.R = env.R; this.b = b; this.n = { size: 30, people: PEOPLE[k], era: 3, seed: b.seed, order: k, hue: 0 }; this.col = Rl.INK[k].glow; this.siteDir = srf.siteDir; this.land = k === 4 ? KS.Hell : k === 5 ? KS.Waste : null; /* у Ада и Безмолвия есть пустоши и свои правила */ this.fauna = null; this.links = []; this.tracks = []; this.t = 0; const c = srf.order.sites[0].dir;
-      this.towns = srf.order.sites.map((s, i) => new Site(this, i, s, V.tangent(V.sub(i ? c : srf.siteDir, s.dir), s.dir))); this.cities = this.towns.slice(0, 1); this.x = V.tangent(V.sub(srf.siteDir, c), c); this.ways = ways(k, b.seed, this.R, c, this.x, srf.order.sites); this.sky = this.voyage(); this.job = this.make(); this.ready = false;
+      const k = srf.order.k; this.k = k; this.env = env; this.R = env.R; this.b = b; this.n = { size: 30, people: PEOPLE[k], era: 3, seed: b.seed, order: k, hue: 0 }; this.col = Rl.INK[k].glow; this.siteDir = srf.siteDir; this.land = k === 4 ? KS.Hell : k === 5 ? KS.Waste : k === 6 ? KS.Saga : null; /* у Ада, Безмолвия и Лукоречья есть пустоши и свои правила */ this.fauna = null; this.links = []; this.tracks = []; this.t = 0; const c = srf.order.sites[0].dir;
+      this.towns = srf.order.sites.map((s, i) => new Site(this, i, s, s.face || V.tangent(V.sub(i ? c : srf.siteDir, s.dir), s.dir))); this.cities = this.towns.slice(0, 1); this.x = V.tangent(V.sub(srf.siteDir, c), c); this.ways = ways(k, b.seed, this.R, c, this.x, srf.order.sites); this.sky = this.voyage(); this.job = this.make(); this.ready = false;
     }
     // порт — такое же место, только на берегу и без выровненной площадки; quay — где кончается причал
     found(c, T, Z, quay) { const t = new Site(this, this.towns.length, { dir: c, kind: 'haven', T }, Z); t.quay = quay; this.towns.push(t); return t; }

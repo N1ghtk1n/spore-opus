@@ -2,7 +2,7 @@
    Сами дороги, мосты и кольца движения — в js/paths.js, модели — в js/spans.js. */
 (root => {
   'use strict';
-  const KS = root.KS, { V, Rng, hash, hash01, clamp, lerp, smooth } = KS, O = KS.Orders, { PLAN, CAST } = O, { cyc, win, curve, hand, lash, lashArm } = O.kit, { Net } = KS.Paths, PRE = 'gyrkhw', UM = 0.3, TAU = 6.28318531, PI = Math.PI, sin = Math.sin, cos = Math.cos;
+  const KS = root.KS, { V, Rng, hash, hash01, clamp, lerp, smooth } = KS, O = KS.Orders, { PLAN, CAST } = O, { cyc, win, curve, hand, lash, lashArm } = O.kit, { Net } = KS.Paths, PRE = 'gyrkhwm', UM = 0.3, TAU = 6.28318531, PI = Math.PI, sin = Math.sin, cos = Math.cos;
   const cast = (k, seed, kinds, act) => kinds.map((kind, i) => { const K = CAST[k][kind], q = hash(seed, 40 + i); return { kind, q, size: (K.size || 1) * (0.94 + hash01(q, 2) * 0.12), name: K.name, act: act || '', tone: 0.88 + hash01(q, 5) * 0.25, ph: hash01(q, 6), fly: 0, bones: null }; });
 
   // --- порт: причал от берега до глубины и поперечина, у которой встают суда; у берега маяк и склад, у воды подъёмник
@@ -15,14 +15,14 @@
     const B = fit(1.5, W[P + 'store'], () => [sd, 0], [[-3.9 * sd, 3.6], [-3.9 * sd, 4.8], [-4.6 * sd, 2.6], [-4.4 * sd, 5.6], [-5.3 * sd, 3.4], [-3.4 * sd, 6.2]]); if (B) T.put(P + 'store', B[0], B[1], sd, 0, { force: true }); T.sd = sd;
     T.put(k === 4 ? 'hhoist' : P + 'crane', 2.2 * sd, q + 0.95, 0, 1, { force: true, sea: 0.5 }); for (const s of [1, -1]) T.put(P + 'lantern', 7.1 * s, q + 2.1, -s, 0, { force: true, sea: 0.5 }); yield;
     // грузчики ходят от склада к подъёмнику и обратно налегке, старший смотрит на море
-    const from = B ? [B[0] + sd * 2.1, B[1]] : [-sd * 1.6, zs + 2], way = [from, [-sd * 0.75, Math.max(zs, from[1] - 1.5)], [-sd * 0.75, q + 3.2], [sd * 1.2, q + 2.05]], kinds = [[1, 5], [4, 3], [5, 0], [0, 3], [8, 0]][k], L = T.folk(k === 4 ? 4 : 3, kinds);
+    const from = B ? [B[0] + sd * 2.1, B[1]] : [-sd * 1.6, zs + 2], way = [from, [-sd * 0.75, Math.max(zs, from[1] - 1.5)], [-sd * 0.75, q + 3.2], [sd * 1.2, q + 2.05]], kinds = [[1, 5], [4, 3], [5, 0], [0, 3], [8, 0], 0, KS.Saga && KS.Saga.dockers(T)][k], L = T.folk(k === 4 ? 4 : 3, kinds);
     L.forEach((a, i) => { a.ph = i / L.length; const v = 0.55; T.scene(0, 0, 12, (E, t) => { const w = way.len, u = w ? ((t * v + a.ph * w * 2) % (w * 2)) / w : 0, go = u < 1; T.walk(E, a, t, v, way, go ? 'несёт груз на судно' : 'идёт за следующим', { off: 0.1, arm: go ? [1.3, 1.3] : [0.15, 0.15], armK: go ? 1 : 0, pitch: go ? -0.08 : 0 }); if (go && a.P) E.prop(P + 'load', V.mad(V.mad(a.P, a.up, 0.24 * a.size), a.F, 0.2 * a.size), a.size, a.F, a.up); }); });
-    const [m] = T.folk(1, [[3], [2], [3], [3], [4]][k], 'встречает суда'); T.scene(0, q, 9, (E, t) => { const near = net.lines.some(l => { for (let i = 0; i < l.n; i++) { const o = l.at(t + i * l.T / l.n); if (o.stop && o.stop.t === T) return true; } return false; }); T.stand(E, m, -sd * 3.4, q + 1.1, near ? sd * 0.8 : 0, -1, { arm: [near ? 2.5 + 0.35 * sin(t * 5) : 0.3, 0.2], armK: near ? 1 : 0 }, near ? 'машет судну у причала' : 'смотрит, не идёт ли судно'); });
+    const [m] = T.folk(1, [[3], [2], [3], [3], [4], 0, KS.Saga && KS.Saga.warden(T)][k], 'встречает суда'); T.scene(0, q, 9, (E, t) => { const near = net.lines.some(l => { for (let i = 0; i < l.n; i++) { const o = l.at(t + i * l.T / l.n); if (o.stop && o.stop.t === T) return true; } return false; }); T.stand(E, m, -sd * 3.4, q + 1.1, near ? sd * 0.8 : 0, -1, { arm: [near ? 2.5 + 0.35 * sin(t * 5) : 0.3, 0.2], armK: near ? 1 : 0 }, near ? 'машет судну у причала' : 'смотрит, не идёт ли судно'); });
   }
-  for (let k = 0; k < 5; k++) PLAN[k].haven = haven;
+  for (const k of [0, 1, 2, 3, 4, 6]) if (PLAN[k]) PLAN[k].haven = haven;
 
   // --- суда: по кольцу от порта к порту, у причала стоят, пока грузятся
-  const DECK = [0.34, 0.38, 0.36, 0.3, 0.46], CREW = [[[0, 0, -2, 'правит ладьёй'], [1, 0.25, 0.7, 'смотрит вперёд'], [5, -0.25, 1.2, 'смотрит вперёд']], [[2, 0, -1.45, 'правит баржей'], [0, 0.42, 1.75, 'стоит в карауле'], [0, -0.42, 1.75, 'стоит в карауле'], [5, 0.2, 0.3, 'сидит в клетке'], [5, -0.2, 0.75, 'сидит в клетке']], [[1, 0, -1.6, 'правит плотом-костяком'], [0, 0.3, 0.9, 'рычит на воду'], [2, -0.3, 1.3, 'рычит на воду']], [[3, 0, -1.75, 'перевозчик ведёт лодку шестом'], [0, 0, 1.55, 'плывёт в последний путь']], [[4, 0, -1.55, 'надсмотрщик отбивает такт гребцам'], [8, 0.4, -0.9, 'гребёт'], [8, -0.4, -0.9, 'гребёт'], [8, 0.4, -0.25, 'гребёт'], [8, -0.4, -0.25, 'гребёт'], [8, 0.4, 0.9, 'гребёт'], [8, -0.4, 0.9, 'гребёт'], [0, 0, 2, 'сидит на носу']]];
+  const DECK = [0.34, 0.38, 0.36, 0.3, 0.46, 0, 0.36], CREW = [[[0, 0, -2, 'правит ладьёй'], [1, 0.25, 0.7, 'смотрит вперёд'], [5, -0.25, 1.2, 'смотрит вперёд']], [[2, 0, -1.45, 'правит баржей'], [0, 0.42, 1.75, 'стоит в карауле'], [0, -0.42, 1.75, 'стоит в карауле'], [5, 0.2, 0.3, 'сидит в клетке'], [5, -0.2, 0.75, 'сидит в клетке']], [[1, 0, -1.6, 'правит плотом-костяком'], [0, 0.3, 0.9, 'рычит на воду'], [2, -0.3, 1.3, 'рычит на воду']], [[3, 0, -1.75, 'перевозчик ведёт лодку шестом'], [0, 0, 1.55, 'плывёт в последний путь']], [[4, 0, -1.55, 'надсмотрщик отбивает такт гребцам'], [8, 0.4, -0.9, 'гребёт'], [8, -0.4, -0.9, 'гребёт'], [8, 0.4, -0.25, 'гребёт'], [8, -0.4, -0.25, 'гребёт'], [8, 0.4, 0.9, 'гребёт'], [8, -0.4, 0.9, 'гребёт'], [0, 0, 2, 'сидит на носу']], [], [[18, 0, -1.75, 'правит лодкой'], [0, 0.24, 0.9, 'высматривает каменных цапель'], [0, -0.24, 1.3, 'поёт гребную песню']]];
   Net.prototype.sail = function (E, t) {
     const k = this.k, n = PRE[k] + 'boat', M = KS.Relics.WORKS[n]; if (!M) return; this.fleet = this.fleet || this.lines.map((l, j) => Array.from({ length: l.n }, (_, i) => cast(k, hash(this.o.b.seed, 7700 + j * 20 + i), CREW[k].map(c => c[0])))); this.afloat = [];
     this.lines.forEach((l, j) => { for (let i = 0; i < l.n; i++) {
@@ -71,10 +71,18 @@
       { who: [0, 0, 0, 0], f: (E, L, at, t, v) => L.forEach((a, i) => go(E, a, at(i * 1.05, 0.28 * sin(i * 2.6)), t, v, 'трусит по шоссе за стаей', { pitch: 0.15 })) },
       { who: [1, 1], f: (E, L, at, t, v) => L.forEach((a, i) => go(E, a, at(i * 1.5, 0.15 * (i ? 1 : -1)), t, v, 'бредёт по пустому шоссе')) },
       { who: [2, 2, 2], f: (E, L, at, t, v) => L.forEach((a, i) => go(E, a, at(i * 1.2, 0.3 * sin(i * 3)), t, v, 'ползёт вдоль осевой')) }
+    ],
+    [ // Лукоречье: виды — по списку в js/peoples.js
+      { who: [5, 5, 0], len: 5, f: (E, L, at, t, v) => { const [P, F, U] = pull(E, 'mcart', at, 2.6, 1.9); L.forEach((a, i) => { const q = go(E, a, at(i < 2 ? 0.5 : 4.2, i < 2 ? (i ? 0.26 : -0.26) : 0), t, v, i < 2 ? 'везёт игрушки на ярмарку' : 'присматривает за поклажей', i < 2 ? { arm: [-0.45, -0.45], armK: 1, pitch: 0.2 } : null); if (i < 2) E.line(V.mad(q[0], q[2], 0.2 * a.size), V.mad(V.mad(V.mad(P, F, 1.1), U, 0.4), V.cross(U, F), i ? 0.3 : -0.3), 0.03, 0.03, 0.7, 0.6); }); } },
+      { who: [16, 1, 1], len: 6, f: (E, L, at, t, v) => { go(E, L[0], at(0.6, 0), t, v, 'несёт тюки с караваном'); L.slice(1).forEach((a, i) => go(E, a, at(i ? 4 : -1.8, i ? 0.15 : 0), t, v, i ? 'подгоняет караван' : 'ведёт мамонта за собой', { arm: [i ? 1.3 + 0.3 * sin(t * 3) : -0.4, 0.2], armK: 1 })); } },
+      { who: [8, 0, 0], f: (E, L, at, t, v) => file(E, L, at, t, v, 'обходит придорожные фонари', i => (i ? { arm: [0.9, 0.9], armK: 1 } : null), 1) },
+      { who: [2, 2, 2, 2], f: (E, L, at, t, v) => file(E, L, at, t, v, 'идёт в дорожном дозоре', null, 0.95, 0.24) },
+      { who: [3, 11, 3, 11], len: 6, f: (E, L, at, t, v) => L.forEach((a, i) => go(E, a, at((i >> 1) * 3 + (i % 2) * 1.35, i % 2 ? 0.1 : 0), t, v, i % 2 ? 'идёт в поводу' : 'ведёт коня к броду', i % 2 ? null : { arm: [0.2, -0.5], armK: 1 })) },
+      { who: [4, 4, 4], f: (E, L, at, t, v) => file(E, L, at, t, v, 'идёт на певчий сход', i => ({ yaw: 0.2 * sin(t * 0.7 + i) }), 1.05) }
     ]
   ];
   // v — скорость, gap — сколько пути между обозами
-  const PACE = [[0.62, 40], [0.6, 40], [0.7, 42], [0.42, 38], [0.55, 44], [0.7, 95]];
+  const PACE = [[0.62, 40], [0.6, 40], [0.7, 42], [0.42, 38], [0.55, 44], [0.7, 95], [0.62, 42]];
   Net.prototype.act = function (E, t) {
     if (this.lines.length) this.sail(E, t); const k = this.k, [v0, gap] = PACE[k]; if (!this.troops) { this.troops = []; const r = new Rng(hash(this.o.b.seed, 7100)); let c = 0; this.rings.forEach((ring, j) => { const n = Math.max(1, Math.floor(ring.len / gap)); if (ring.len < 26) return; for (let i = 0; i < n; i++) { const q = TROOP[k][c++ % TROOP[k].length]; this.troops.push({ ring, q, s: ring.len * i / n, v: v0, L: cast(k, hash(this.o.b.seed, 7200 + c), q.who) }); } }); }
     const eye = E.eye, R0 = this.R; for (const g of this.troops) {

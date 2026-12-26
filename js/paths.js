@@ -15,12 +15,15 @@
     { w: 1.9, up: 1.4, sail: 4.6, rise: 0.3, wet: 1.7, loops: 2, ports: 4, post: 14 },
     { w: 1.8, up: 1.5, sail: 4.8, rise: 0.32, wet: 1.7, loops: 2, ports: 4, post: 12 },
     { w: 2, up: 1.7, sail: 5, rise: 0.32, wet: 1.5, loops: 5, ports: 6, post: 15 },
-    { w: 2.7, up: 1.7, sail: 1.7, rise: 0.26, wet: 2.6, loops: 4, ports: 0, post: 0, side: 1.05 }
+    { w: 2.7, up: 1.7, sail: 1.7, rise: 0.26, wet: 2.6, loops: 4, ports: 0, post: 0, side: 1.05 },
+    { w: 2, up: 1.5, sail: 5, rise: 0.3, wet: 1.8, loops: 5, ports: 4, post: 15 }
   ];
   // выезды: углы от оси места. У всех прочих один — вперёд
-  const GATES = [{ citadel: [0, PI / 2, -PI / 2] }, {}, {}, {}, { citadel: [0, PI] }, { citadel: [0], suburb: [0, PI / 2, PI, -PI / 2], battle: [PI / 2, -PI / 2], road: [0, PI / 2, PI, -PI / 2], rail: [-PI / 2], airbase: [-0.5] }];
+  const GATES = [{ citadel: [0, PI / 2, -PI / 2] }, {}, {}, {}, { citadel: [0, PI] }, { citadel: [0], suburb: [0, PI / 2, PI, -PI / 2], battle: [PI / 2, -PI / 2], road: [0, PI / 2, PI, -PI / 2], rail: [-PI / 2], airbase: [-0.5] },
+    { citadel: [0, 0.75, -0.75], snails: [0, PI / 2, PI, -PI / 2], inn: [0, PI], choir: [0], clock: [0], bridge: [0, PI], herons: [PI / 2, -PI / 2], sunken: [PI / 2, -PI / 2], antler: [0, PI], moonery: [0, PI], silk: [0, PI], glass: [0], dam: [0], lamps: [0], mist: [0, PI], bell: [0, PI], toys: [0], lake: [0, PI / 2, -PI / 2], camp: [0], marsh: [0.6, PI - 0.6, -0.6, PI + 0.6] }];
+  const THROUGH = [[0, 9], [0, 3], [0, -3], [0, -9]]; // через ворота трактира и рогатые врата, между лунными куполами — прямо
   // дорога проходит место насквозь: от первых ворот до вторых через эти точки
-  const THRU = [{}, {}, {}, {}, {}, { battle: [[8.4, 1.1], [4, 1.4], [-4, 0.6], [-8.4, 1.4]] }];
+  const THRU = [{}, {}, {}, {}, {}, { battle: [[8.4, 1.1], [4, 1.4], [-4, 0.6], [-8.4, 1.4]] }, { inn: THROUGH, antler: THROUGH, moonery: THROUGH }];
   // насколько выше земли въезд на рухнувшую эстакаду: по нему поднимаются, а не проходят сквозь него
   const ramp = (x, z) => Math.abs(z) < 1.4 && Math.abs(x) > 7.5 && Math.abs(x) < 13.7 ? 0.06 + (13.7 - Math.abs(x)) * 0.403 : 0;
   const gatesOf = (k, kind) => GATES[k][kind] || [0];
@@ -57,7 +60,7 @@
     // Куда смотрят ворота: на первый шаг кратчайшей дороги к столице
     *face() {
       const { d } = grid(), T = this.o.towns, n = T.length, R = this.R; yield* flood(T.map((t, i) => [cellOf(t.c), i]), this.price); const E = choose(yield* pairs(n), n, 0), seen = new Set([0]), Q = [0];
-      while (Q.length) { const a = Q.shift(); for (const e of E) { const b = e[1] === a ? e[2] : e[2] === a ? e[1] : -1; if (b < 0 || seen.has(b)) continue; seen.add(b); Q.push(b); const t = T[b], way = trace(e[1] === b ? e[3] : e[4]).reverse(), k = way.find(q => V.dist(d[q], t.c) * R > t.T + 1.5) || (e[1] === b ? e[4] : e[3]); const f = V.tangent(V.sub(d[k], t.c), t.c), a0 = gatesOf(this.k, t.kind)[0]; t.Z = V.norm(V.sub(V.mul(f, cos(a0)), V.mul(V.cross(f, t.c), sin(a0)))); t.X = V.cross(t.Z, t.c); } } yield;
+      while (Q.length) { const a = Q.shift(); for (const e of E) { const b = e[1] === a ? e[2] : e[2] === a ? e[1] : -1; if (b < 0 || seen.has(b)) continue; seen.add(b); Q.push(b); const t = T[b]; if (t.fixed) continue; const way = trace(e[1] === b ? e[3] : e[4]).reverse(), k = way.find(q => V.dist(d[q], t.c) * R > t.T + 1.5) || (e[1] === b ? e[4] : e[3]); const f = V.tangent(V.sub(d[k], t.c), t.c), a0 = gatesOf(this.k, t.kind)[0]; t.Z = V.norm(V.sub(V.mul(f, cos(a0)), V.mul(V.cross(f, t.c), sin(a0)))); t.X = V.cross(t.Z, t.c); } } yield;
     }
     // Дороги: сначала волна от всех ворот, потом каждая связь прокладывается по сетке и охотно идёт уже готовой дорогой
     *join() {
@@ -72,6 +75,7 @@
       const L = this.adj, fork = k => k < CN && L.has(k) && L.get(k).length > 2, cut = (a, b) => { const A = L.get(a), i = A.indexOf(b); if (i >= 0) A.splice(i, 1); }; let more = true;
       const join = (a, b, x) => { if (this.gate.has(b)) { if (this.gate.has(a)) return false; [a, b] = [b, a]; } if (x !== undefined) { if (this.gate.has(x)) return false; cut(a, x); cut(b, x); L.delete(x); } else { cut(a, b); cut(b, a); } for (const n of L.get(b)) { cut(n, b); if (n === a) continue; if (!L.get(a).includes(n)) L.get(a).push(n); if (!L.get(n).includes(a)) L.get(n).push(a); } L.delete(b); return true; };
       while (more) { more = false; for (const a of [...L.keys()]) { if (!fork(a)) continue; for (const b of L.get(a)) { if (fork(b)) { if (join(a, b)) { more = true; break; } continue; } if (b >= CN || L.get(b).length !== 2) continue; const c = L.get(b).find(q => q !== a); if (c !== undefined && c !== a && fork(c) && !L.get(a).includes(c) && join(a, c, b)) { more = true; break; } } if (more) break; } }
+      for (let k of [...L.keys()]) while (k < CN && L.has(k) && L.get(k).length < 2) { const n = L.get(k)[0]; if (n !== undefined) cut(n, k); L.delete(k); if (n === undefined) break; k = n; } // от стянутого треугольника остаётся обрубок в никуда
     }
     // Ветки: на каждой развилке две самые прямые дороги идут насквозь одной линией, остальные упираются в неё
     *trim() {
@@ -105,7 +109,7 @@
         let l0 = null; for (let l = -8; l < 14; l += 0.5) if (h(to(c0, s, l)) > 0.05 && h(to(c0, s, l + 0.5)) <= 0.05) { l0 = l; break; } if (l0 === null) return null; const c = to(c0, s, l0 - 0.6), Z = V.tangent(V.mul(s, -1), c), X = V.cross(Z, c), at = (u, v) => V.norm(V.add(V.mad(V.mul(c, R), X, u), V.mul(Z, v))); let quay = 0; for (let z = -5; z >= -13; z -= 0.5) if ([-5, -2, 0, 2, 5].every(u => h(at(u, z - 1.6)) < -0.8)) { quay = z; break; } if (!quay || lab[cellOf(at(0, quay - 5))] !== id) return null;
         for (const u of [-12, -8, -4, 0, 4, 8, 12]) for (const v of [quay - 1.5, quay - 4.5, quay - 8]) if (h(at(u, v)) > -0.6) return null; const L = []; for (const u of [-5.5, -2.8, 0, 2.8, 5.5]) for (const v of [1.4, 4, 7]) { const q = h(at(u, v)); if (q < 0.06 && Math.abs(u) < 4) return null; L.push(q); } const m = L.reduce((a, b) => a + b, 0) / L.length, r = L.reduce((a, b) => a + Math.abs(b - m), 0) / L.length; if (r > 0.8 || m > 3.2) return null; return { c, Z, quay, rough: r * 16 + Math.abs(m - 0.9) * 4 - quay };
       };
-      const TW = this.o.towns, away = q => { let m = 1e9; for (const t of TW) m = Math.min(m, V.dist(t.c, q) * R - t.T); return m; }, clear = q => away(q) > T + 6 && this.blocks.every(b => V.dist(b[0], q) * R > b[1] + T + 3); let left = this.look.ports;
+      const TW = this.o.towns, away = q => { let m = 1e9; for (const t of TW) m = Math.min(m, V.dist(t.c, q) * R - t.T); return m; }, clear = q => away(q) > T + 6 && this.blocks.every(b => V.dist(b[0], q) * R > b[1] + T + 3) && !(this.o.land && this.o.land.shun && this.o.land.shun(q)); let left = this.look.ports;
       const pool = []; for (let i = 0; i < seas.length; i++) { const C = seas[i]; if (C.length < 34) continue; const seen = new Uint8Array(CN), P = []; let c0 = 0; for (const k of C) { if (++c0 % 900 === 0) yield; for (let q = 0; q < 8; q++) { const n = nb[k * 8 + q]; if (seen[n] & 2) continue; seen[n] |= 2; for (let j = 0; j < 8; j++) { const m = nb[n * 8 + j]; if (seen[m] & 1 || H[m] < 0.05 || H[m] > 3.4) continue; seen[m] |= 1; const l = away(d[m]); if (l < (TW.length > 9 ? 75 : 120) && clear(d[m])) P.push([l, m]); } } } yield; P.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const F = []; let tries = 0; for (const [l, k] of P) { if (F.length > 40 || tries > 500) break; if (F.some(f => V.dist(f[1].c, d[k]) * R < 8)) continue; const o = fit(k, i + 1); if (o && clear(o.c)) F.push([l * 0.6 + o.rough, o]); if (++tries % 12 === 0) yield; }
         let best = null; for (let a = 0; a < F.length; a++) for (let b = a + 1; b < F.length; b++) { const l = V.dist(F[a][1].c, F[b][1].c) * R; if (l < 42) continue; const c = F[a][0] + F[b][0] - Math.min(l, 130) * 0.45; if (!best || c < best[0]) best = [c, F[a][1], F[b][1]]; } if (best) pool.push([best[0] - Math.min(C.length, 600) * 0.1, [best[1], best[2]], i + 1]); yield; }
       pool.sort((a, b) => a[0] - b[0]); for (const [, two, id] of pool) { if (left < two.length) continue; left -= two.length; const L = []; for (const o of two) { const t = this.o.found(o.c, T, o.Z, o.quay); t.berth = t.at(0, -5); this.ports.push(t); L.push(t); } { const ctx = { havens: L, nav: nav.map((v, k) => v && lab[k] === id ? 1 : 0), H, R, n: { era: 1 }, env: { height: h }, lines: this.lines }; yield* Civ.prototype.sea.call(ctx); } if (!left) break; }

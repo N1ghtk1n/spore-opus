@@ -143,7 +143,7 @@
         if (h2[0] < 0.07) { k = rock; sc = 0.3 + h2[1] * h2[1] * 1.3; col = V.mul(this.rock, 0.7 + h2[2] * 0.5); }
         else if (tall && gn(p[0] * 17, p[1] * 17 + 8, p[2] * 17) > 0.16 && dep > 1.8) { if (h2[0] < 0.42) continue; k = tall; sc = Math.min(dep * (0.55 + 0.35 * h2[1]), 5.5); col = V.mul(this.weed, 0.7 + 0.6 * h2[2]); }
         else { if (h2[0] > 0.66 + zone * 1.6) { if (gn(p[0] * 23, p[1] * 23, p[2] * 23 + 4) < -0.12) continue; k = lawn; sc = 0.45 + h2[1] * 0.6; col = V.mul(this.weed, 0.8 + 0.7 * h2[2]); } else { k = live[Math.floor(clamp(zone * 1.6 + 0.5 + (h2[1] - 0.5) * 0.7, 0, 0.999) * live.length)]; sc = (0.55 + h2[2] * h2[2] * 1.35) * k.c.size; sc = Math.min(sc, dep * 0.6); col = V.mul(this.pal[Math.floor(h[2] * 3.999)], 0.75 + 0.5 * h2[1]); } }
-        if (k.m >= CAP) continue; const o = k.m++ * 4; k.next[0].set([p[0] * g, p[1] * g, p[2] * g, sc], o); k.next[1].set([h[0] * TAU, h[1], (h2[1] - 0.5) * 0.35, (h2[2] - 0.5) * 0.35], o); k.next[2].set([col[0], col[1], col[2], 0], o);
+        if (k.m >= CAP || dep < env.deep && !(k.c.rock || k.c.tall || k.c.grass)) continue; /* в реках кораллов нет */ const o = k.m++ * 4; k.next[0].set([p[0] * g, p[1] * g, p[2] * g, sc], o); k.next[1].set([h[0] * TAU, h[1], (h2[1] - 0.5) * 0.35, (h2[2] - 0.5) * 0.35], o); k.next[2].set([col[0], col[1], col[2], 0], o);
       }
     }
     // у каждого вида две сетки: подробная вблизи и простая дальше NEAR

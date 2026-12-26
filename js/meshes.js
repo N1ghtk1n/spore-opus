@@ -59,6 +59,12 @@
     attrs() { return [[0, 3, new Float32Array(this.p)], [1, 3, new Float32Array(this.n)], [2, 4, new Float32Array(this.c)]]; }
   }
 
+  // Листва из последнего шара: s0 — с какого числа начинаются его вершины. Бока мнутся, грани ловят свет каждая по-своему
+  function leafy(b, s0, c, amp) {
+    const h = (x, y, z) => { const v = Math.sin(Math.round(x * 97) * 12.9898 + Math.round(y * 97) * 78.233 + Math.round(z * 97) * 37.719) * 43758.5453; return v - Math.floor(v); }; for (let i = s0; i < b.p.length; i += 9) { const P = [0, 3, 6].map(j => { const q = [b.p[i + j], b.p[i + j + 1], b.p[i + j + 2]], v = V.sub(q, c), k = 1 + (h(...v) - 0.45) * amp; return V.mad(c, v, k); }); let n = V.cross(V.sub(P[1], P[0]), V.sub(P[2], P[0])); const m = V.sub(V.mul(V.add(V.add(P[0], P[1]), P[2]), 1 / 3), c); if (V.len(n) < 1e-9) n = m; if (V.dot(n, m) < 0) n = V.mul(n, -1); n = V.norm(n); const o = V.norm(m), t = (0.8 + 0.34 * o[1]) * (0.88 + 0.24 * h(P[0][0] + 3, P[1][1], P[2][2])), z = V.norm(V.add(V.mul(n, 0.6), V.mul(o, 0.4))); for (let j = 0; j < 3; j++) { for (let q = 0; q < 3; q++) { b.p[i + j * 3 + q] = P[j][q]; b.n[i + j * 3 + q] = z[q]; } const w = (i / 3 + j) * 4; for (let q = 0; q < 3; q++) b.c[w + q] = Math.min(1, b.c[w + q] * t); } }
+    return b;
+  }
+
   const beam = () => new Builder().lathe([[0.1, 0], [1, -1]], { col: hsl(0.13, 0.9, 0.6), glow: 1, seg: 24 });
 
   function crystal() {
@@ -172,5 +178,5 @@
     return b;
   }
   KS.Builder = Builder;
-  KS.Mesh = { beam, crystal, pod, grain, post, plant, shade, tuft, stone, boulder, spire, ember };
+  KS.Mesh = { leafy, beam, crystal, pod, grain, post, plant, shade, tuft, stone, boulder, spire, ember };
 })(typeof window !== 'undefined' ? window : globalThis);
