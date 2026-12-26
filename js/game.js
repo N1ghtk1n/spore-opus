@@ -369,7 +369,12 @@
   const orbitEye = (at, c, dist) => [at[0] + Math.cos(c.yaw) * Math.cos(c.pitch) * dist, at[1] + Math.sin(c.pitch) * dist, at[2] + Math.sin(c.yaw) * Math.cos(c.pitch) * dist];
   const ease = p => p * p * (3 - 2 * p);
   const axis = (a, b) => (g.keys[a] ? 1 : 0) - (g.keys[b] ? 1 : 0), fast = () => g.keys.ShiftLeft || g.keys.ShiftRight;
-  const inY = () => clamp(axis('KeyW', 'KeyS') + axis('ArrowUp', 'ArrowDown'), -1, 1), inX = () => clamp(axis('KeyD', 'KeyA') + axis('ArrowRight', 'ArrowLeft'), -1, 1), inZ = () => axis('KeyE', 'KeyQ');
+  // Движение по нажатию (галочка внизу экрана): зажал верхнюю половину — вперёд, нижнюю — назад, ведёшь вбок — поворот. Короткое нажатие остаётся выбором.
+  // На устройстве без мыши галочка сначала стоит: иначе там не сдвинуться с места
+  const PRESS = 'kosmosev.press', recall = () => { try { const q = localStorage.getItem(PRESS); if (q) return q === '1'; } catch (e) { /* приватный режим */ } return matchMedia('(hover: none) and (pointer: coarse)').matches; };
+  function setPress(on) { g.press = !!on; g.mouse.go = 0; try { localStorage.setItem(PRESS, on ? '1' : '0'); } catch (e) { /* приватный режим */ } if (g.level !== 'galaxy' || !on) toast(on ? 'Зажми верхнюю половину экрана — вперёд, нижнюю — назад. Веди в сторону, чтобы повернуть' : 'Движение по нажатию выключено'); else toast('Работает в системе и на планете. Между звёздами летают нажатием на звезду'); UI.level(); }
+  const held = () => { const m = g.mouse; return g.press && m.down && m.go && g.level !== 'galaxy' && performance.now() - m.t0 > (g.level === 'planet' ? 130 : 260) ? m.go : 0; };
+  const inY = () => clamp(axis('KeyW', 'KeyS') + axis('ArrowUp', 'ArrowDown') + held(), -1, 1), inX = () => clamp(axis('KeyD', 'KeyA') + axis('ArrowRight', 'ArrowLeft'), -1, 1), inZ = () => axis('KeyE', 'KeyQ');
   function free(yaw) { // WASD + Q/E внутри системы, относительно камеры
     const v = V.add(V.add(V.mul([-Math.cos(yaw), 0, -Math.sin(yaw)], inY()), V.mul([Math.sin(yaw), 0, -Math.cos(yaw)], inX())), [0, inZ(), 0]), l = V.len(v); return l > 1 ? V.mul(v, 1 / l) : v;
   }
@@ -730,7 +735,8 @@
   const nudge = k => { for (let i = 0; i < 4; i++) zoom(k * 110); };
 
   function input() {
-    const m = g.mouse, E = KS.E;
+    const m = g.mouse, E = KS.E, fingers = new Map(), gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }; let spread = 0;
+    const lift = e => { fingers.delete(e.pointerId); const [q] = fingers.values(); if (q) { m.x = q[0]; m.y = q[1]; } }; // остался один палец: он только осматривается
     addEventListener('keydown', e => {
       if (E.active) { if (!UI.modal()) E.key(e); return; }
       if (e.metaKey || e.ctrlKey || e.altKey) return; if (e.code === 'Escape' && UI.closeModal()) return; if (UI.modal()) return;
@@ -745,16 +751,18 @@
       else if (/^Digit[1-6]$/.test(k)) tool(+k[5] - 1);
     });
     addEventListener('keyup', e => { g.keys[e.code] = false; });
-    addEventListener('blur', () => { g.keys = {}; m.down = false; g.beamBtn = false; });
+    addEventListener('blur', () => { g.keys = {}; fingers.clear(); m.down = false; g.beamBtn = false; });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
-    canvas.addEventListener('pointerdown', e => { KS.A.start(); if (E.active) { E.down(e.clientX, e.clientY, e.button); return; } canvas.setPointerCapture(e.pointerId); if (document.activeElement) document.activeElement.blur(); Object.assign(m, { down: true, moved: 0, x: e.clientX, y: e.clientY }); m.pick = aim(e.pointerType === 'touch' ? 28 : 16); });
+    canvas.addEventListener('pointerdown', e => { KS.A.start(); if (E.active) { E.down(e.clientX, e.clientY, e.button); return; } canvas.setPointerCapture(e.pointerId); if (document.activeElement) document.activeElement.blur(); fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size > 1) { m.go = 0; m.moved = 99; spread = gap(); return; } /* второй палец: щипок вместо колеса */ Object.assign(m, { down: true, moved: 0, x: e.clientX, y: e.clientY, t0: performance.now(), go: e.button ? 0 : e.clientY < canvas.clientHeight / 2 ? 1 : -1 }); m.pick = aim(e.pointerType === 'touch' ? 28 : 16); });
     canvas.addEventListener('pointermove', e => {
+      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size > 1 && !E.active) { const q = gap(); zoom((spread - q) * 2.4); spread = q; return; }
       const dx = e.clientX - m.x, dy = e.clientY - m.y; m.x = e.clientX; m.y = e.clientY; m.over = true; if (!m.down || E.active) return; m.moved += Math.abs(dx) + Math.abs(dy);
       if (g.level === 'planet') { const L = g.pl; L.yawV = (L.yawV || 0) + dx * 0.0055; L.cpT = null; L.cp = clamp(L.cp + dy * 0.0045, L.mode === 'foot' ? -0.35 : L.mode === 'sea' ? -0.95 : -0.2, 1.5); } else { const c = g.level === 'galaxy' ? g.gal : g.sc; c.yaw += dx * 0.005; c.pitch = clamp(c.pitch + dy * 0.004, -1.2, 1.45); }
     });
     canvas.addEventListener('pointerleave', () => { m.over = false; });
-    const end = () => { if (m.down && m.moved < 6 && g.level !== 'planet' && !E.active) { const i = m.pick; if (i >= 0 && i === g.sel) launch(); else if (i >= 0 && !(g.level === 'galaxy' && (g.jump || g.auto))) { select(i); KS.A.blip([440], 0.12); } else select(-1); } m.down = false; };
-    canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', () => { m.down = false; });
+    const end = e => { lift(e); if (fingers.size) return; if (m.down && m.moved < 6 && !held() && g.level !== 'planet' && !E.active) { const i = m.pick; if (i >= 0 && i === g.sel) launch(); else if (i >= 0 && !(g.level === 'galaxy' && (g.jump || g.auto))) { select(i); KS.A.blip([440], 0.12); } else select(-1); } m.down = false; };
+    canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', e => { lift(e); if (!fingers.size) m.down = false; });
     canvas.addEventListener('wheel', e => { e.preventDefault(); const dy = e.deltaMode ? e.deltaY * 30 : e.deltaY; if (E.active) E.wheel(dy, e.clientX, e.clientY); else zoom(dy); }, { passive: false });
     addEventListener('pagehide', () => { if (!g.noSave) save(); });
   }
@@ -792,7 +800,7 @@
   }
   const loop = now => { frame(now); requestAnimationFrame(loop); };
 
-  KS.game = { g, frame, visit, up, down, zoom, nudge, select, launch, flyTo, tool, harvest, buy, reset, save, screen, range, maxEnergy, holdCap, jumpCost, grainCount, nextGrain, canPay, starP, cur, alive, onFoot, keyR, keyF, keyG, keyT, land, board, flash, keyV, inSea, canDive, useNear, findSpot, openShip, openBeast, canRelease, UM, TOOLS, DRIVE, BATTERY, HOLD, POST,
+  KS.game = { g, frame, visit, up, down, zoom, nudge, select, launch, flyTo, tool, harvest, buy, reset, save, screen, range, maxEnergy, holdCap, jumpCost, grainCount, nextGrain, canPay, starP, cur, alive, onFoot, keyR, keyF, keyG, keyT, land, board, flash, keyV, inSea, canDive, useNear, findSpot, openShip, openBeast, canRelease, setPress, held, UM, TOOLS, DRIVE, BATTERY, HOLD, POST,
     get stream() { return stream; }, get store() { return store; }, get cam() { return cam; }, get canvas() { return canvas; }, get pilot() { return pilot; }, get craft() { return craft; } };
 
   addEventListener('DOMContentLoaded', () => {
@@ -800,7 +808,7 @@
     try { R.init(canvas); } catch (e) { UI.fatal(e.message); return; }
     canvas.addEventListener('webglcontextlost', () => { g.noSave || save(); UI.fatal('Видеокарта сбросила контекст. Обнови страницу: прогресс сохранён.'); });
     store = new D.Store(); g.star = U.home(); const had = load(); buildShip(); buildPilot(); g.gp = starP(g.star);
-    stream = new KS.Stream(store, g.designs); stream.expandSystem(g.star, g.t); R.resize(canvas); UI.init(); KS.E.init(); input();
+    stream = new KS.Stream(store, g.designs); stream.expandSystem(g.star, g.t); R.resize(canvas); g.press = recall(); UI.init(); KS.E.init(); input();
     if (g.body >= stream.bodies.length) g.body = 0;
     if (cur()) enterPlanet(); else { stream.collapseSystem(g.t); go('galaxy'); }
     // Адрес вида #звезда:тело открывает планету для просмотра, #звезда — всю систему. Сохранение игрока при этом не меняется
