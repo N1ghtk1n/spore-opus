@@ -67,12 +67,18 @@
       for (const e of E) { yield; const a = trace(e[3]), b = trace(e[4]), A = a[a.length - 1], B = b[b.length - 1], w = seek(A, B, cost), c = w ? w.cells : [...a.reverse(), ...b]; for (let i = 0; i < c.length; i++) { if (i) link(c[i - 1], c[i]); road[c[i]] = 1; for (let q = 0; q < 8; q++) by[nb[c[i] * 8 + q]] = 1; } }
       let id = CN; this.stub = new Map(); for (const [k, g] of gate) if (L.has(k)) { g.id = id++; this.stub.set(g.id, g); link(k, g.id); } this.gate = gate;
     }
+    // Две развилки ближе двух клеток — на деле одна: стянуть их вместе, иначе перекрёстки налезают друг на друга
+    knit() {
+      const L = this.adj, fork = k => k < CN && L.has(k) && L.get(k).length > 2, cut = (a, b) => { const A = L.get(a), i = A.indexOf(b); if (i >= 0) A.splice(i, 1); }; let more = true;
+      const join = (a, b, x) => { if (this.gate.has(b)) { if (this.gate.has(a)) return false; [a, b] = [b, a]; } if (x !== undefined) { if (this.gate.has(x)) return false; cut(a, x); cut(b, x); L.delete(x); } else { cut(a, b); cut(b, a); } for (const n of L.get(b)) { cut(n, b); if (n === a) continue; if (!L.get(a).includes(n)) L.get(a).push(n); if (!L.get(n).includes(a)) L.get(n).push(a); } L.delete(b); return true; };
+      while (more) { more = false; for (const a of [...L.keys()]) { if (!fork(a)) continue; for (const b of L.get(a)) { if (fork(b)) { if (join(a, b)) { more = true; break; } continue; } if (b >= CN || L.get(b).length !== 2) continue; const c = L.get(b).find(q => q !== a); if (c !== undefined && c !== a && fork(c) && !L.get(a).includes(c) && join(a, c, b)) { more = true; break; } } if (more) break; } }
+    }
     // Ветки: на каждой развилке две самые прямые дороги идут насквозь одной линией, остальные упираются в неё
     *trim() {
-      const { d } = grid(), R = this.R, L = this.adj, at = k => k >= CN ? this.stub.get(k).p : d[k], deg = k => L.get(k).length, C = [], end = new Map(), used = new Set(), key = (a, b) => a + ':' + b;
+      this.knit(); const { d } = grid(), R = this.R, L = this.adj, at = k => k >= CN ? this.stub.get(k).p : d[k], deg = k => L.get(k).length, C = [], end = new Map(), used = new Set(), key = (a, b) => a + ':' + b;
       for (const [k, N] of L) if (deg(k) !== 2) for (const m of N) { if (used.has(key(k, m))) continue; const c = [k, m]; used.add(key(k, m)); while (deg(c[c.length - 1]) === 2) { const x = c[c.length - 1], y = L.get(x).find(q => q !== c[c.length - 2]); c.push(y); } used.add(key(c[c.length - 1], c[c.length - 2])); const i = C.push(c) - 1; for (const [s, q] of [[0, k], [1, c[c.length - 1]]]) { if (!end.has(q)) end.set(q, []); end.get(q).push([i, s]); } }
       const mate = new Map(), out = (i, s) => { const c = C[i], n = c.length, a = at(s ? c[n - 1] : c[0]), b = at(s ? c[Math.max(0, n - 4)] : c[Math.min(n - 1, 3)]); return V.norm(V.sub(b, a)); }; yield;
-      for (const [q, S] of end) { if (S.length < 3) continue; const D = S.map(s => out(...s)), free = new Set(S.keys()); for (let first = true; free.size > 1; first = false) { let b = null, m = first ? 9 : -0.6; for (const i of free) for (const j of free) if (i < j && V.dot(D[i], D[j]) < m) { m = V.dot(D[i], D[j]); b = [i, j]; } if (!b) break; free.delete(b[0]); free.delete(b[1]); const x = S[b[0]].join(), y = S[b[1]].join(); mate.set(x, S[b[1]]); mate.set(y, S[b[0]]); } }
+      for (const [q, S] of end) { if (S.length < 3) continue; const D = S.map(s => out(...s)); let b = null, m = 9; for (let i = 0; i < D.length; i++) for (let j = i + 1; j < D.length; j++) if (S[i][0] !== S[j][0] && V.dot(D[i], D[j]) < m) { m = V.dot(D[i], D[j]); b = [i, j]; } if (!b) continue; mate.set(S[b[0]].join(), S[b[1]]); mate.set(S[b[1]].join(), S[b[0]]); }
       const done = new Set(), run = (i, s) => { let ids = [], p = [i, s]; for (;;) { if (done.has(p[0])) break; done.add(p[0]); const c = p[1] ? C[p[0]].slice().reverse() : C[p[0]]; ids = ids.concat(ids.length ? c.slice(1) : c); const m = mate.get(p[0] + ',' + (1 - p[1])); if (!m) break; p = m; } this.strokes.push({ ids }); };
       C.forEach((c, i) => { for (const s of [0, 1]) if (!done.has(i) && !mate.has(i + ',' + s)) run(i, s); }); C.forEach((c, i) => { if (!done.has(i)) run(i, 0); });
     }
@@ -117,7 +123,7 @@
           for (let i = 0; i < n; i++) { const d = p[i], f = V.tangent(V.sub(p[Math.min(n - 1, i + 1)], p[Math.max(0, i - 1)]), d), x = V.cross(f, d), a = gd(d), b = gd(V.norm(V.mad(d, x, W2 / R))), e = gd(V.norm(V.mad(d, x, -W2 / R))); if (i) c[i] = c[i - 1] + V.dist(p[i - 1], d) * R; g[i] = Math.max(a, b, e); lo[i] = Math.min(a, b, e); const wet = sea && lo[i] < sea + 0.12, cr = !wet && gaps && this.near(gaps, d, 0.95) !== null; gap[i] = wet || cr ? 1 : 0; G[i] = cr ? g[i] + 0.42 : g[i]; if (wet) gap[i] = this.lane(d, 4.4) ? 3 : 2; }
           // чем шире вода, тем выше настил: через ручей — низенький мостик, над ходом судов — высокий пролёт
           for (let i = 0; i < n; i++) if (gap[i] > 1) { let j = i; while (j + 1 < n && gap[j + 1] > 1) j++; const h = Math.min(U.up, 0.4 + (c[j] - c[i]) * 0.1); for (; i <= j; i++) G[i] = Math.max(g[i], sea + (gap[i] > 2 ? U.sail : h)); }
-          for (const [f, i] of [['head', 0], ['tail', n - 1]]) if (s[f] && s[f][0].Y) { const [o, j] = s[f], y = Math.max(o.Y[j], o.runs && o.runs.every(q => q.y) ? this.top(o, o.s[j]) : 0); if (y > g[i] + 0.3) { G[i] = Math.max(G[i], y); gap[i] = 1; } } // развилка на мосту: ветка начинается с его настила
+          for (const [f, i] of [['head', 0], ['tail', n - 1]]) if (s[f] && s[f][0].Y) { const [o, j] = s[f], t = o.runs && o.runs.every(q => q.y) ? this.top(o, o.s[j]) : 0, y = t && Math.max(o.Y[j], t); if (y > g[i] + 0.3) { G[i] = Math.max(G[i], y); gap[i] = 1; } } // развилка на мосту: ветка начинается с его настила
           // не круче rise у мостов; на обычном склоне дорога просто лежит на земле, а ямы круче полутора метров на метр перекрывает
           const Y = s.Y = Float32Array.from(G), src = Float32Array.from(G, (v, i) => gap[i] ? v : v - 0.7), m = U.rise, mm = 0.62; for (const [a, b, st] of [[1, n, 1], [n - 2, -1, -1]]) { let u = gap[a - st] ? G[a - st] : -1e9, v = g[a - st]; for (let i = a; i !== b; i += st) { const l = Math.abs(c[i] - c[i - st]); u = Math.max(gap[i] ? G[i] : -1e9, u - l * m); v = Math.max(g[i], v - l * mm); Y[i] = Math.max(Y[i], u, v - 0.35); } }
           for (const [G0, e] of [[s.g0, 0], [s.g1, n - 1]]) if (G0) for (let i = 0; i < n; i++) { const l = Math.abs(c[i] - c[e]); if (l < 12) Y[i] = Math.min(Y[i], Math.max(gap[i] > 1 ? sea + 0.45 : G[i], g[e] + l * 0.55)); } // у ворот места мост начинается с земли, пусть и круче обычного
@@ -129,9 +135,14 @@
           const at = v => { let i = 0, j = n - 1; while (j - i > 1) { const k = i + j >> 1; if (c[k] <= v) i = k; else j = k; } const k = clamp((v - c[i]) / (c[j] - c[i] || 1), 0, 1); return [V.norm(V.lerp(p[i], p[j], k)), lerp(Y[i], Y[j], k), i, k]; };
           for (const q of s.runs) { q.s = s; const N = q.n, y = q.y = [], D = q.d = []; for (let j = 0; j <= N; j++) { const [d, h] = at(q.s0 + j * SPAN); D.push(d); y.push(h + 0.05); } for (let t = 0; t < 2; t++) for (let i = 0; i < n; i++) { if (c[i] < q.s0 || c[i] > q.s1) continue; const v = (c[i] - q.s0) / SPAN, j = Math.min(N - 1, Math.floor(v)), e = g[i] + (gap[i] ? 0.2 : 0.04) - lerp(y[j], y[j + 1], v - j); if (e > 0) { y[j] += e; y[j + 1] += e; } }
             for (let j = 0; j < N; j++) this.spans.push({ d: V.norm(V.lerp(D[j], D[j + 1], 0.5)), A: V.mul(D[j], y[j]), B: V.mul(D[j + 1], y[j + 1]), q, j }); for (let j = 0; j <= N; j++) { const f = V.tangent(V.sub(D[Math.min(N, j + 1)], D[Math.max(0, j - 1)]), D[j]), low = gd(D[j]), end = j === 0 || j === N; if (!end && (y[j] - low < 1 || this.lane(D[j], 4.6))) continue; this.piers.push({ d: D[j], P: V.mul(D[j], y[j]), F: j === N ? V.mul(f, -1) : f, end, tall: y[j] - low, stay: !end && Math.max(Math.abs(y[j] - y[j - 1]), Math.abs(y[j + 1] - y[j])) < 0.3, q, j }); } }
+          // насыпь от земли до настила, чтобы у въезда не было ступеньки: [путь, высота, путь, высота]
+          s.slopes = []; s.runs.forEach((q, i) => { for (const st of [-1, 1]) { const e = st > 0, v = e ? q.s1 : q.s0, y = q.y[e ? q.n : 0], nb = s.runs[i + st], room = nb ? Math.abs((e ? nb.s0 : nb.s1) - v) : e ? L - v : v; if (room < 0.3) continue; if (nb && room < 5) { if (e) s.slopes.push([v, y, nb.s0, nb.y[0]]); continue; } if (y - gd(at(v)[0]) < 0.04) continue; let l = 1, h = 0; for (; ; l += 0.5) { l = Math.min(l, room, 7); h = gd(at(v + st * l)[0]); if ((y - h) / l <= 0.3 || l === room || l === 7) break; } s.slopes.push(e ? [v, y, v + l, h] : [v - l, h, v, y]); } });
         }
       }
       yield; this.index();
+      // рядом с развилкой ни ворота, ни столбы опор не встают поперёк соседней дороги
+      const alien = (d, lim, s) => { const { nb } = grid(), c = cellOf(d); for (let q = -1; q < 8; q++) { const L = this.map.get(q < 0 ? c : nb[c * 8 + q]); if (L) for (const o of L) if (o[2] !== s && V.dist(o[0], d) * R < lim) return true; } return false; };
+      this.piers = this.piers.filter(p => { if (p.end) return p.q.n > 2 && !alien(p.d, 3.3, p.q.s); const X = V.cross(p.d, p.F); return ![-1.55, 1.55].some(x => alien(V.norm(V.mad(p.d, X, x / R)), W2 + 0.45, p.q.s)); });
     }
     // трещины Ада как цепочки точек
     rifts() { const M = new Map(), R = this.R; for (const [p, w] of this.o.ways) for (let i = 1; i < p.length; i++) { const n = Math.ceil(V.dist(p[i - 1], p[i]) * R / 0.8); for (let j = 0; j < n; j++) { const d = V.norm(V.lerp(p[i - 1], p[i], j / n)), c = cellOf(d); if (!M.has(c)) M.set(c, []); M.get(c).push([d, w * 0.5]); } } return M; }
@@ -151,12 +162,13 @@
     // верх настила над точкой d или 0, если моста здесь нет
     deck(d, more) { const b = this.bridge(d, this.w / 2 + (more || 0)); return b ? b[1] : 0; }
     // кто срезает угол на мосту, держится настила, а не идёт по воздуху
-    hold(d) { const b = this.bridge(d, this.w / 2 + 1.4), lim = this.w / 2 - 0.35; return b && b[0] > lim && b[1] > this.env.ground(d) + 0.35 ? V.norm(V.lerp(b[2], d, lim / b[0])) : d; }
+    hold(d) { const b = this.bridge(d, this.w / 2 + 1.4), lim = this.w / 2 - 0.3; return b && b[0] > lim && b[1] > this.env.ground(d) + 0.35 ? V.norm(V.lerp(b[2], d, lim / b[0])) : d; }
     top(s, v) { for (const q of s.runs) if (v >= q.s0 && v <= q.s1) { const x = (v - q.s0) / SPAN, j = Math.min(q.n - 1, Math.floor(x)); return lerp(q.y[j], q.y[j + 1], x - j); } return 0; } // настил на пути v ветки s
+    slope(s, v) { for (const [a, x, b, y] of s.slopes) if (v >= a && v <= b) return lerp(x, y, (v - a) / (b - a || 1)); return 0; } // насыпь у въезда на пути v или 0
     // насколько мост с опорами выше земли под ним: корабль облетает его сверху
     over(d) { const o = this.near(this.map, d, 3); if (!o) return 0; const s = o[2], v = s.s[o[3]]; for (const q of s.runs) if (v > q.s0 - 2 && v < q.s1 + 2) return Math.max(0, this.top(s, clamp(v, q.s0, q.s1)) + (q.n > 2 ? 3.6 : 0.6) - Math.max(this.env.ground(d), this.sea)); return 0; }
     // высота дороги в точке d: настил моста, причал или земля
-    level(d) { const h = this.deck(d, 0.4), g = this.env.ground(d); if (h) return Math.max(h, g); for (const t of this.ports) if (V.dist(t.c, d) * this.R < t.T + 8) { const [x, z] = t.loc(d); return Math.max(g, t.floor(d, x, z)); } if (this.k === 5) for (const t of this.o.towns) if (t.kind === 'road' && V.dist(t.c, d) * this.R < t.T) return g + ramp(...t.loc(d)); return g; }
+    level(d) { const h = this.deck(d, 0.4), g = this.env.ground(d); if (h) return Math.max(h, g); for (const t of this.ports) if (V.dist(t.c, d) * this.R < t.T + 8) { const [x, z] = t.loc(d); return Math.max(g, t.floor(d, x, z)); } if (this.k === 5) for (const t of this.o.towns) if (t.kind === 'road' && V.dist(t.c, d) * this.R < t.T) return g + ramp(...t.loc(d)); const o = this.near(this.map, d, this.w / 2 + 0.4); if (o && o[2].slopes.length) { const s = o[2], i = o[3], a = s.p[Math.max(0, i - 1)], b = s.p[Math.min(s.p.length - 1, i + 1)]; return Math.max(g, this.slope(s, s.s[i] + V.dot(V.sub(d, s.p[i]), V.norm(V.sub(b, a))) * this.R)); } return g; }
     // Кольца движения. Идут по правой стороне и на каждой развилке берут первую дорогу справа, поэтому пути встречных не пересекаются нигде
     *tour() {
       const R = this.R, S = this.strokes, H = [], N = new Map(), off = this.look.side || this.w * 0.25; S.forEach((s, i) => { s.id = i; const n = s.p.length; for (const [g, f] of [[s.g0, 'in0'], [s.g1, 'in1']]) { if (!g) continue; const D = (g.t.drives || []).find(q => Math.abs(q[0] - g.a) < 0.01); if (D) { let L = spread([[sin(g.a) * (g.t.T - 1.2), cos(g.a) * (g.t.T - 1.2)], ...D[1]].map(q => g.t.at(q[0], q[1])), R, 0.9); for (let j = 0; j < 3; j++) L = L.map((d, q) => q && q < L.length - 1 ? V.norm(V.add(V.mul(d, 0.5), V.mul(V.add(L[q - 1], L[q + 1]), 0.25))) : d); s[f] = L.slice(1); continue; } const e = g.t.inner(g.a), L = [], from = g.t.T - 1.2, m = Math.max(1, Math.round((from - e) / 0.9)); for (let j = 1; j <= m; j++) { const l = lerp(from, e, j / m); L.push(g.t.at(sin(g.a) * l, cos(g.a) * l)); } s[f] = from - e > 0.3 ? L : []; } });
@@ -199,5 +211,5 @@
     }
     *build() { yield* this.survey(); yield* this.face(); yield* this.harbour(); yield* this.join(); yield* this.trim(); yield* this.smooth(); this.thread(); yield* this.lift(); if (this.k === 5) yield* this.railway(); }
   }
-  KS.Paths = { Net, LOOK, GATES, THRU, SPAN, gatesOf };
+  KS.Paths = { Net, LOOK, GATES, THRU, SPAN, gatesOf, ramp };
 })(typeof window !== 'undefined' ? window : globalThis);

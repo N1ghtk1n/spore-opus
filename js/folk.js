@@ -20,10 +20,10 @@
   // Списки копий: один на модель, заполняется заново каждый кадр
   class Batch {
     constructor(builder) { this.m = G.mesh(builder.attrs(), null, { inst: INST }); this.a = [0, 1, 2, 3].map(() => new Float32Array(64 * 4)); this.n = 0; }
-    add(p, s, f, u, light, t, own, lay) { // lay — модель ложится по рельефу
+    add(p, s, f, u, light, t, own, lay) { // lay — модель ложится по рельефу; -1 — пролёт моста: t — скос торцов и растяжение вдоль
      
       if (this.n >= MAX) return; const k = this.n++ * 4; if (k >= this.a[0].length) this.a = this.a.map(x => { const y = new Float32Array(x.length * 2); y.set(x); return y; }); const [P, F, U, T] = this.a;
-      P[k] = p[0]; P[k + 1] = p[1]; P[k + 2] = p[2]; P[k + 3] = s; F[k] = f[0]; F[k + 1] = f[1]; F[k + 2] = f[2]; F[k + 3] = lay ? 1 : 0; U[k] = u[0]; U[k + 1] = u[1]; U[k + 2] = u[2]; U[k + 3] = light; T[k] = t[0]; T[k + 1] = t[1]; T[k + 2] = t[2]; T[k + 3] = own ? 1 : 0;
+      P[k] = p[0]; P[k + 1] = p[1]; P[k + 2] = p[2]; P[k + 3] = s; F[k] = f[0]; F[k + 1] = f[1]; F[k + 2] = f[2]; F[k + 3] = lay ? +lay : 0; U[k] = u[0]; U[k + 1] = u[1]; U[k + 2] = u[2]; U[k + 3] = light; T[k] = t[0]; T[k + 1] = t[1]; T[k + 2] = t[2]; T[k + 3] = own ? 1 : 0;
     }
     draw(vals, flags, prog) { if (this.n) R.add(prog || 'town', this.m, vals, 'off', flags || 'tw', this.n, this.a.map(x => x.subarray(0, this.n * 4))); this.n = 0; }
     free() { this.m.free(); }

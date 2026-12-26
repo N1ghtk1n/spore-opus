@@ -239,7 +239,7 @@
       }
     }
     // предметы: по кучке на каждые полтора десятка шагов, в лаве — чёрные иглы и всплески огня
-    const put = (k, d, s, a) => { const M = Rl.TOWERS[k], q = { k, d, s, big: Math.max(M.w, M.d, M.h) * s, rad: Math.max(M.w, M.d) * s / 2, solid: !M.soft && M.h * s > 0.7 && !M.flat, lay: !!M.soft, h: M.h * s, F: V.tangent(off(d, a, 1).map((v, i) => v - d[i]), d), id: ++c }; return W.add(d, q); }, clear = (d, rad) => !W.any(d, (rad + 2.2) / R, q => V.dist(q.d, d) * R < q.rad + rad + 0.25) && !trail.any(d, (rad + 1) / R, q => V.dist(q.d, d) * R < rad + 0.75);
+    const put = (k, d, s, a) => { const M = Rl.TOWERS[k], q = { k, d, s, big: Math.max(M.w, M.d, M.h) * s, rad: Math.max(M.w, M.d) * s / 2, solid: !M.soft && M.h * s > 0.7 && !M.flat, lay: !!M.soft, h: M.h * s, F: V.tangent(off(d, a, 1).map((v, i) => v - d[i]), d), id: ++c }; return W.add(d, q); }, clear = (d, rad) => !W.any(d, (rad + 2.2) / R, q => V.dist(q.d, d) * R < q.rad + rad + 0.25) && !trail.any(d, (rad * 1.42 + 1) / R, q => V.dist(q.d, d) * R < Math.max(rad + 0.75, rad * 1.42 + 0.15));
     for (const T of o.bands) for (const [k, x, z] of T.heaps) put(k, T.at(x, z), 1, 0);
     // останки великанов: четыре вида по очереди, разложены по планете ровно
     const BONES = ['hskull', 'hbones', 'hram', 'hcoil'], NB = 84; let nb = 0; for (let i = 0; i < NB; i++) { if (i % 12 === 0) yield; const c0 = fib(i, NB, 2.3), k = BONES[nb % 4], m = Rl.TOWERS[k]; for (let t = 0; t < 14; t++) { const d = off(c0, r.next() * TAU, r.range(0, 9)), s = r.range(0.7, 1), rad = Math.max(m.w, m.d) * s / 2; if (H(d) < 0.35 || !free(d, rad) || !clear(d, rad) || !flat(d, rad * 0.75, 0.3 + rad * 0.14)) continue; put(k, d, s, r.next() * TAU); nb++; break; } }
