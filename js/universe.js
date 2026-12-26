@@ -183,10 +183,10 @@
     return [{ kind: 'citadel', T: 30, dir: c }, ...Array.from({ length: SEATS4 - 1 }, (_, i) => { const [kind, T] = LIST[i % LIST.length]; return { kind, T, dir: V.norm(at(i + 1, turn)) }; })];
   }
   function hellLand(b, s) {
-    const r = new Rng(hash(b.seed, 43)), Rw = worldR(b), B = s.brushes = [], put = (type, dir, rad, str) => B.push({ type, dir, rad, str }); [s.freq, s.warp, s.cont, s.ridge, s.terrace, s.sea] = [1.5, 0.5, 0.5, 0.9, 0, -0.02];
-    const sites = spread(r, s, Rw, PITS, 71);
+    const r = new Rng(hash(b.seed, 43)), Rw = worldR(b), B = s.brushes = [], put = (type, dir, rad, str, hot) => B.push({ type, dir, rad, str, hot }); [s.freq, s.warp, s.cont, s.ridge, s.terrace, s.sea] = [1.5, 0.5, 0.5, 0.9, 0, -0.02];
+    const sites = spread(r, s, Rw, PITS, 71); // hot у озера — насколько рваный у него берег
     const free = (d, q) => sites.every(t => V.dist(t.dir, d) > q * 0.8 + (t.T + 6) / Rw) && V.dist(d, s.siteDir) > q + 0.16 && B.every(o => V.dist(o.dir, d) > (o.rad + q) * 0.8), wild = (n, type, a, w, e, f) => { for (let i = 0, j = 0; i < 400 && j < n; i++) { const d = r.dir(), q = r.range(a, w); if (free(d, q)) { put(type, d, q, r.range(e, f)); j++; } } };
-    wild(10, BRUSH.VOLCANO, 0.11, 0.2, 0.6, 1); wild(4, BRUSH.MESA, 0.05, 0.12, 0.2, 0.4); const lev = s.sea + 0.12; for (const t of sites) put(BRUSH.SITE, t.dir, 2 * (t.T + 7) / Rw, lev); for (const t of sites) if (t.kind === 'lake') put(BRUSH.SITE, t.dir, 13 / Rw, s.sea - 0.06);
+    wild(10, BRUSH.VOLCANO, 0.11, 0.2, 0.6, 1); wild(4, BRUSH.MESA, 0.05, 0.12, 0.2, 0.4); const lev = s.sea + 0.12; for (const t of sites) put(BRUSH.SITE, t.dir, 2 * (t.T + 7) / Rw, lev); for (const t of sites) if (t.kind === 'lake') put(BRUSH.SITE, t.dir, 12.4 / Rw, s.sea - 0.06, 0.85);
     s.order = { k: 4, sites };
   }
   // Безмолвие: холмы, мелкие ядовитые озёра и воронки. hot у воронки — насколько горячо её дно: шейдер высот пишет эту гарь в карту, и её видно с орбиты
@@ -201,7 +201,7 @@
   function orderLand(b, s) {
     if (b.order === 4) return hellLand(b, s); if (b.order === 5) return warLand(b, s);
     const r = new Rng(hash(b.seed, 43)), Rw = worldR(b), k = b.order, B = s.brushes = [], sites = [], put = (type, dir, rad, str) => B.push({ type, dir, rad, str });
-    [s.freq, s.warp, s.cont, s.ridge, s.terrace, s.sea] = [[1.3, 0.3, 0.42, 0.55, 7, -0.3], [1.7, 0.45, 0.4, 0.95, 0, -0.42], [1.5, 0.5, 0.5, 0.8, 6, 0.01], [1.2, 0.2, 0.36, 0.35, 0, -0.5]][k];
+    [s.freq, s.warp, s.cont, s.ridge, s.terrace, s.sea] = [[1.3, 0.3, 0.46, 0.55, 7, -0.075], [1.7, 0.45, 0.4, 0.95, 0, -0.06], [1.5, 0.5, 0.5, 0.8, 6, 0.01], [1.2, 0.2, 0.36, 0.35, 0, -0.07]][k];
     const T0 = SEATS[k][0][1], c = V.norm(V.mad(s.siteDir, V.tangent(r.dir(), s.siteDir), Math.tan((T0 + 41) / Rw))), x = V.tangent(V.sub(c, s.siteDir), c), z = V.cross(c, x), a0 = r.range(-0.3, 0.3);
     SEATS[k].forEach(([kind, T, l], i) => { const a = a0 + [0, 0.75, -0.8, 0.02][i] * 1.9; sites.push({ kind, T, dir: i ? V.norm(V.add(V.mul(c, Math.cos(l / Rw)), V.mul(V.add(V.mul(x, Math.cos(a)), V.mul(z, Math.sin(a))), Math.sin(l / Rw)))) : c }); });
     const free = (d, q) => sites.every(t => V.dist(t.dir, d) > q + (t.T + 10) / Rw) && V.dist(d, s.siteDir) > q + 0.2, wild = (n, type, a, w, e, f) => { for (let i = 0, j = 0; i < 90 && j < n; i++) { const d = r.dir(), q = r.range(a, w); if (free(d, q)) { put(type, d, q, r.range(e, f)); j++; } } };
@@ -211,7 +211,7 @@
     s.order = { k, sites };
   }
   // скалы, обрывы, песок, прослойки, небо, вода
-  const HUES = [[[0.42, 0.1, 0.27], [0.45, 0.2, 0.1], [0.4, 0.16, 0.34], [0.39, 0.5, 0.26], [0.4, 0.55, 0.5], [0.41, 0.85, 0.26]], [[0.09, 0.3, 0.27], [0.06, 0.32, 0.1], [0.115, 0.5, 0.42], [0.125, 0.7, 0.38], [0.115, 0.7, 0.55], [0.1, 0.85, 0.22]], [[0.01, 0.34, 0.22], [0.985, 0.4, 0.08], [0.015, 0.42, 0.3], [0.99, 0.75, 0.26], [0.005, 0.62, 0.42], [0.985, 0.95, 0.17]], [[0.65, 0.05, 0.25], [0.68, 0.09, 0.09], [0.62, 0.05, 0.34], [0.7, 0.07, 0.15], [0.66, 0.16, 0.36], [0.68, 0.3, 0.05]], [[0.015, 0.24, 0.13], [0.99, 0.32, 0.055], [0.045, 0.16, 0.15], [0.005, 0.62, 0.2], [0.1, 0.42, 0.42], [0.04, 0.9, 0.2]], [[0.15, 0.16, 0.2], [0.13, 0.2, 0.08], [0.14, 0.24, 0.27], [0.2, 0.26, 0.14], [0.19, 0.5, 0.42], [0.24, 0.8, 0.14]]];
+  const HUES = [[[0.42, 0.1, 0.27], [0.45, 0.2, 0.1], [0.4, 0.16, 0.34], [0.39, 0.5, 0.26], [0.4, 0.55, 0.5], [0.41, 0.85, 0.26]], [[0.09, 0.3, 0.27], [0.06, 0.32, 0.1], [0.115, 0.5, 0.42], [0.125, 0.7, 0.38], [0.115, 0.7, 0.55], [0.49, 0.25, 0.13]], [[0.01, 0.34, 0.22], [0.985, 0.4, 0.08], [0.015, 0.42, 0.3], [0.99, 0.75, 0.26], [0.005, 0.62, 0.42], [0.985, 0.95, 0.17]], [[0.65, 0.05, 0.25], [0.68, 0.09, 0.09], [0.62, 0.05, 0.34], [0.7, 0.07, 0.15], [0.66, 0.16, 0.36], [0.68, 0.3, 0.05]], [[0.015, 0.24, 0.13], [0.99, 0.32, 0.055], [0.045, 0.16, 0.15], [0.005, 0.62, 0.2], [0.1, 0.42, 0.42], [0.04, 0.9, 0.2]], [[0.15, 0.16, 0.2], [0.13, 0.2, 0.08], [0.14, 0.24, 0.27], [0.2, 0.26, 0.14], [0.19, 0.5, 0.42], [0.24, 0.8, 0.14]]];
   function orderPaint(b, s) { [s.rockA, s.rockB, s.sand, s.acc, s.sky, s.water] = HUES[b.order].map(q => hsl(q[0], q[1], q[2])); s.strata = [0.7, 0.9, 0.8, 0.35, 0.8, 0.6][b.order]; s.dune = [0.25, 0.7, 0.2, 0.55, 0, 0.4][b.order]; }
 
   // Редкие кристаллы — ближе к центру

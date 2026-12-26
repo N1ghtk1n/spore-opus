@@ -153,10 +153,12 @@
   const planet = (prog, vals, o, blend, flags) => cur.add(prog, patch, vals, blend, flags, o.nodes || 6, [o.nodes ? nodeBuf.subarray(0, o.nodes * 4) : ROOTS]);
   const SOLID = 'tw'; // проверять глубину и писать её
 
-  // o: {t, nodes, detail, ship:[dir,r], focus, clear}
+  // Ад: у восьми ближайших к камере мест лава не пробивается где попало — шейдеру нужны их середины и радиусы
+  const CALM = new Float32Array(32), calm = (s, L, e, m, b) => { CALM.fill(0); if (!s.order || s.order.k !== 4) return CALM; const v = [e[0] - m[0], e[1] - m[1], e[2] - m[2]], Rw = U.worldR(b); (L || s.order.sites).map(t => [t.c || t.dir, t.kind === 'lake' ? 20 : t.T]).sort((a, b) => V.dot(b[0], v) - V.dot(a[0], v)).slice(0, 8).forEach(([d, T], i) => CALM.set([d[0], d[1], d[2], T * 0.95 / Rw], i * 4)); return CALM; };
+  // o: {t, nodes, detail, ship:[dir,r], focus, clear, towns}
   function drawPlanetOpaque(e, gfx, cam, model, sun, o) {
     const s = gfx.srf;
-    const base = { uVP: cam.vp, uModel: model, uCam: cam.eye, uSun: sun, uTime: o.t, uDetail: o.detail || 0, uShip: o.ship || [0, 0, 0, 0], uR: o.full ? model[3] : 0, uAir: air };
+    const base = { uCalm: calm(s, o.towns, cam.eye, model, e.body), uVP: cam.vp, uModel: model, uCam: cam.eye, uSun: sun, uTime: o.t, uDetail: o.detail || 0, uShip: o.ship || [0, 0, 0, 0], uR: o.full ? model[3] : 0, uAir: air };
     if (e.body.gas) { planet(P.gas, { ...base, uAmp: 0, uLevel: 0, uGA: s.gas[0], uGB: s.gas[1], uGC: s.gas[2], uSeed: s.seed }, o, 'off', SOLID); return; }
     if (!gfx.ready) { planet(P.sun, { ...base, uAmp: 0, uLevel: 0, uCol: V.mul(s.rockB, 0.5) }, o, 'off', SOLID); return; }
     const c = climate(e.body, e.live, s);
@@ -307,7 +309,7 @@
     { type: 1, n: 4600, scale: 0.62, lo: -1, hi: 0.12 }, { type: 1, n: 4600, scale: 0.7, lo: -0.05, hi: 1 }, { type: 3, n: 9000, scale: 0.42, lo: -0.04, hi: 1 }, { type: 3, n: 9000, scale: 0.4, lo: -1, hi: 0.04 }, { type: 2, n: 1500, scale: 1, lo: -1, hi: 1 }];
   // Роща планеты. Место каждого растения — функция номера; за кадр рисуются только видимые, дальние — упрощённой моделью.
   class Grove {
-    constructor(seed, srf, Rp, bare) { // bare(направление) — где расти нельзя
+    constructor(seed, srf, Rp, bare) { // bare(направление, радиус валуна) — где расти нельзя
       this.bare = bare; this.seed = seed; this.R = Rp; this.k = []; this.job = this.grow(seed, srf, Rp);
     }
     // Рощи готовятся порциями, по виду за раз: сборка всех сразу давала рывок на подлёте
@@ -316,7 +318,7 @@
       for (let k = 0; k < FLORA.length; k++) { const f = FLORA[k];
         const gm = b => G.mesh(b.attrs(), null, { inst: [['aDir', 3, f.n], ['aRnd', 3, f.n]] }), rnd = new Float32Array(f.n * 3), rock = f.type === 2, full = rock ? KS.Mesh.boulder(seed, srf) : KS.Mesh.plant(seed, k, srf); yield; const low = f.type < 2 ? KS.Mesh.plant(seed, k, srf, true) : null; yield;
         const dir = new Float32Array(f.n * 3), q7 = 7 / Math.sqrt(f.n);
-        let cnt = 0; for (let i = 0; i < f.n; i++) { const y = 1 - (i + 0.5) * 2 / f.n, a = (Math.imul(i, 2654435769 | 0) >>> 0) * 6.2831853 / 4294967296, q = Math.sqrt(Math.max(0, 1 - y * y)), h = KS.hv(i, (seed & 0xffff) + k * 911), d = V.norm([Math.cos(a) * q + (h[0] - 0.5) * q7, y + (h[1] - 0.5) * q7, Math.sin(a) * q + (h[2] - 0.5) * q7]); if (this.bare && this.bare(d)) continue; rnd.set(h, cnt * 3); dir.set(d, cnt++ * 3); }
+        let cnt = 0; for (let i = 0; i < f.n; i++) { if (this.bare && i % 400 === 399) yield; /* у дорог и домов проверка места долгая */ const y = 1 - (i + 0.5) * 2 / f.n, a = (Math.imul(i, 2654435769 | 0) >>> 0) * 6.2831853 / 4294967296, q = Math.sqrt(Math.max(0, 1 - y * y)), h = KS.hv(i, (seed & 0xffff) + k * 911), d = V.norm([Math.cos(a) * q + (h[0] - 0.5) * q7, y + (h[1] - 0.5) * q7, Math.sin(a) * q + (h[2] - 0.5) * q7]); if (this.bare && this.bare(d, rock ? (0.65 + 0.75 * h[1]) * (h[0] * h[0] * 1.6 + 0.25) * f.scale * 1.15 : 0)) continue; rnd.set(h, cnt * 3); dir.set(d, cnt++ * 3); }
         yield; const g = { ...f, n: cnt, slot: k, dir, rnd, pos: dir.slice(), bd: new Float32Array(f.n * 3), br: new Float32Array(f.n * 3), fd: new Float32Array(f.n * 3), fr: new Float32Array(f.n * 3), sd: new Float32Array(f.n * 3), sr: new Float32Array(f.n * 3), near: gm(full), far: low ? gm(low) : null, shade: f.type % 2 ? null : gm(KS.Mesh.shade()) };
         this.lift(g); this.k.push(g); yield;
       }

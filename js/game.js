@@ -620,7 +620,7 @@
     const c = R.climate(b, s, p.e.lo.srf), sea = c.uWet > 0.3 ? c.uSea : -9, sky3 = V.mul(c.uSky, 1), model = [0, 0, 0, Rp], nodes = R.selectNodes(cam, Rp), sd = V.norm(pos);
     // rc — расстояние до центра в радиусах; kd — доля подробностей: выше 2,7 радиуса планета рисуется так же, как в системе
     const rc = V.len(eye) / Rp, kd = 1 - smooth(1.6, 2.7, rc), ps = place()[g.body], Q = spinOf(e, ps), ks = b.radius / Rp, camS = R.outer(cam, Q, ks, ps), hot = M3.tv(Q, V.mul(ps, -1 / ks)), col1 = stream.sys.cls.col;
-    const o = { t: g.t, nodes, detail: kd, full: true, inside: rc < 1.6, surf: 1 - kd, Q, ship: kd > 0.01 ? [...sd, (1.25 + Math.max(0, V.len(pos) - gnd(p, sd)) * 0.04) / Rp * kd] : null, focus: pos, clear: foot ? 0 : Math.max(SHIP, shipSize(pos) * smooth(30, 90, V.dist(pos, eye))) * kd };
+    const o = { t: g.t, nodes, detail: kd, full: true, inside: rc < 1.6, surf: 1 - kd, Q, towns: p.civ && p.civ.towns, ship: kd > 0.01 ? [...sd, (1.25 + Math.max(0, V.len(pos) - gnd(p, sd)) * 0.04) / Rp * kd] : null, focus: pos, clear: foot ? 0 : Math.max(SHIP, shipSize(pos) * smooth(30, 90, V.dist(pos, eye))) * kd };
     const life = { uSun: L.sun, uSky: c.uSky, uAtm: s.atm, uTime: g.t, stamp: p.map };
     if (under) { // мир под водой: свой свет, своя даль; неба, облаков и леса отсюда не видно
       const day = smooth(-0.15, 0.3, V.dot(sd, L.sun)), beam = V.norm(V.mad(V.mad(nose, sd, L.pitch || 0), sd, -0.3)), wl = { ...life, uSky: V.lerp(c.uSky, gfx.srf.water, 0.5), uAtm: 0.6 };

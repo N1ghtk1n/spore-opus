@@ -7,10 +7,11 @@
   const N = 64, CN = N * N * 6, BEND = 6; let _grid = null; // BEND — самый крутой поворот рельсов между городами
   const cellOf = d => { const a = Math.abs(d[0]), b = Math.abs(d[1]), c = Math.abs(d[2]); let f, m, u, v; if (a >= b && a >= c) { f = d[0] > 0 ? 0 : 1; m = a; u = d[1]; v = d[2]; } else if (b >= c) { f = d[1] > 0 ? 2 : 3; m = b; u = d[0]; v = d[2]; } else { f = d[2] > 0 ? 4 : 5; m = c; u = d[0]; v = d[1]; } const i = clamp(Math.floor((Math.atan(u / m) / 0.78539816 + 1) * N / 2), 0, N - 1), j = clamp(Math.floor((Math.atan(v / m) / 0.78539816 + 1) * N / 2), 0, N - 1); return f * N * N + j * N + i; };
   const dirOf = (f, i, j) => { const u = Math.tan(((i + 0.5) / N * 2 - 1) * 0.78539816), v = Math.tan(((j + 0.5) / N * 2 - 1) * 0.78539816), s = f % 2 ? -1 : 1; return V.norm(f < 2 ? [s, u, v] : f < 4 ? [u, s, v] : [u, v, s]); };
-  function grid() {
-    if (_grid) return _grid; const d = [], nb = new Int32Array(CN * 8); for (let f = 0; f < 6; f++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) d.push(dirOf(f, i, j));
-    const D = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]; for (let k = 0; k < CN; k++) { const i = k % N, j = Math.floor(k / N) % N, f = Math.floor(k / N / N); D.forEach(([a, b], q) => { const x = i + a, y = j + b; nb[k * 8 + q] = x >= 0 && y >= 0 && x < N && y < N ? k + b * N + a : cellOf(dirOf(f, x, y)); }); }
-    return _grid = { d, nb };
+  const grid = () => { if (!_grid) for (const _ of prep()); return _grid; };
+  function* prep() { // по кусочкам, чтобы первая планета с дорогами не дёргала кадр
+    if (_grid) return; const d = [], nb = new Int32Array(CN * 8), l = new Float32Array(CN * 8); for (let f = 0; f < 6; f++) { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) d.push(dirOf(f, i, j)); yield; }
+    const D = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]; for (let k = 0; k < CN; k++) { const i = k % N, j = Math.floor(k / N) % N, f = Math.floor(k / N / N), p = d[k]; for (let q = 0; q < 8; q++) { const x = i + D[q][0], y = j + D[q][1], m = nb[k * 8 + q] = x >= 0 && y >= 0 && x < N && y < N ? k + D[q][1] * N + D[q][0] : cellOf(dirOf(f, x, y)); l[k * 8 + q] = V.dist(p, d[m]); } if (k % 1024 === 1023) yield; }
+    _grid = _grid || { d, nb, l };
   }
   // кратчайший путь по клеткам; cost(k) — цена клетки, 0 — нельзя
   let _work = null;
@@ -73,7 +74,7 @@
   Object.assign(Civ.prototype, {
     // съёмка планеты: высоты, вода, порты, дороги к малым местам, рельсы и тракты — до планировки городов
     *survey() {
-      const G = grid(), R = this.R, e = this.n.era, H = this.H = new Float32Array(CN), h = d => this.env.height(d); yield; for (let i = 0; i < CN; i++) { H[i] = h(G.d[i]); if (i % 1500 === 0) yield; }
+      yield* prep(); const G = grid(), R = this.R, e = this.n.era, H = this.H = new Float32Array(CN), h = d => this.env.height(d); yield; for (let i = 0; i < CN; i++) { H[i] = h(G.d[i]); if (i % 1500 === 0) yield; }
       for (const [a, b] of this.links) { const A = this.towns[a], B = this.towns[b], z = A.T + (e ? 6 : 5.6), p = A.at(0, z), q = B.at(0, z), n = Math.max(2, Math.ceil(V.dist(p, q) * R / 1.2)), o = []; for (let i = 0; i <= n; i++) o.push(V.norm(V.lerp(p, q, i / n))); this.lay(o, era(this, [1.3, 1.8, 1.8, 2.3])); }
       for (const s of this.spurs) this.spur(s); yield; yield* this.ports(); yield; if (e > 1) yield* this.rails(); else yield* this.tract(); yield; yield* this.sea(); if (e === 3) yield* this.flights(); this.H = null;
     },
@@ -189,5 +190,5 @@
       const P = this.pal, e = this.n.era; for (const L of this.tracks) { const n = clamp(Math.round(L.len / (e > 2 ? 230 : 190)), 2, 5); for (let i = 0; i < n; i++) { const c = [P.flag, P.flag2][i % 2], cars = e > 2 ? [['emu', 0], ['emucar', 2.98], ['emucar', 5.86], ['emucar', 8.74], ['emutail', 11.72]] : i % 2 ? [['loco', 0], ['tender', 2.35], ['freight', 4.4], ['freight', 6.55], ['coach', 8.85]] : [['loco', 0], ['tender', 2.35], ['coach', 4.4], ['coach', 6.85], ['freight', 9.15], ['freight', 11.3]]; this.trains.push({ L, s: (L.stops[0].s + i * L.len / n) % L.len, v: 0, stop: 0, at: null, cars, tint: cars.map(x => x[0] === 'coach' ? V.lerp(c, [0.3, 0.2, 0.1], 0.4) : x[0] === 'freight' ? [1, 1, 1] : c) }); } }
     }
   });
-  KS.Routes = { Line, seek, grid, cellOf, bend };
+  KS.Routes = { Line, seek, grid, prep, cellOf, bend, spread, relax, steer, step, tight };
 })(typeof window === 'undefined' ? globalThis : window);
