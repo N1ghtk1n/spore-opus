@@ -325,6 +325,10 @@
     { type: 1, n: 4600, scale: 0.62, lo: -1, hi: 0.12 }, { type: 1, n: 4600, scale: 0.7, lo: -0.05, hi: 1 }, { type: 3, n: 9000, scale: 0.42, lo: -0.04, hi: 1 }, { type: 3, n: 9000, scale: 0.4, lo: -1, hi: 0.04 }, { type: 2, n: 1500, scale: 1, lo: -1, hi: 1 }];
   const hulk = (f, h) => f.type === 2 ? (0.65 + 0.75 * h[1]) * (h[0] * h[0] * 1.6 + 0.25) * f.scale * 1.15 : f.type ? 0 : (0.65 + 0.75 * h[1]) * f.scale * 0.12; // радиус твёрдого: валуна, ствола
   const flora = srf => srf.order && srf.order.k === 6 ? KS.Greenwood.KINDS : FLORA; // у Лукоречья свои леса (js/greenwood.js)
+  // Куда сесть птице: самые высокие точки кроны с разных сторон; top — высота дерева
+  function crown(p) { const S = [], top = p.reduce((m, y, i) => i % 3 === 1 && y > m ? y : m, 0); for (let i = 0; i < p.length; i += 3) { const y = p[i + 1]; if (y < top * 0.55) continue; const l = Math.hypot(p[i], p[i + 2]), k = l < 0.12 * top ? 0 : 1 + Math.floor((Math.atan2(p[i + 2], p[i]) + 3.1416) / 1.0473); if (!S[k] || y + l * 0.2 > S[k][3]) S[k] = [p[i], y, p[i + 2], y + l * 0.2]; } return { top, perch: S.filter(q => q) }; }
+  const PUSH = new Float32Array(24), LEAN = new Float32Array(24); let pushN = 0; // деревья, которые сейчас качаются
+  const sway = L => { pushN = Math.min(6, L.length); for (let i = 0; i < pushN; i++) { PUSH.set(L[i].dir, i * 4); LEAN.set(L[i].v, i * 4); } };
   // Роща планеты. Место каждого растения — функция номера; за кадр рисуются только видимые, дальние — упрощённой моделью.
   class Grove {
     constructor(seed, srf, Rp, bare) { // bare(направление, радиус валуна) — где расти нельзя
@@ -338,7 +342,7 @@
         const dir = new Float32Array(f.n * 3), q7 = 7 / Math.sqrt(f.n);
         let cnt = 0, tried = 0; for (let i = 0; i < f.n; i++) { if (f.where ? i % 3000 === 2999 : this.bare && i % 400 === 399) yield; /* у дорог и домов проверка места долгая */ const y = 1 - (i + 0.5) * 2 / f.n, a = (Math.imul(i, 2654435769 | 0) >>> 0) * 6.2831853 / 4294967296, q = Math.sqrt(Math.max(0, 1 - y * y)), h = KS.hv(i, (seed & 0xffff) + k * 911), d = V.norm([Math.cos(a) * q + (h[0] - 0.5) * q7, y + (h[1] - 0.5) * q7, Math.sin(a) * q + (h[2] - 0.5) * q7]); if (f.where) { if (!f.where(d, h)) continue; if (++tried % 300 === 0) yield; } if (this.bare && this.bare(d, rock ? hulk(f, h) : 0, hulk(f, h))) continue; rnd.set(h, cnt * 3); dir.set(d, cnt++ * 3); }
         yield; const N = Math.max(1, cnt), buf = () => new Float32Array(N * 3), full = rock ? KS.Mesh.boulder(seed, srf) : plant(); yield; const low = f.type < 2 ? plant(true) : null; yield;
-        const g = { ...f, n: cnt, slot: k, dir: dir.slice(0, N * 3), rnd: rnd.slice(0, N * 3), pos: dir.slice(0, N * 3), bd: buf(), br: buf(), fd: buf(), fr: buf(), sd: buf(), sr: buf(), near: gm(full), far: low ? gm(low) : null, shade: f.type % 2 ? null : gm(KS.Mesh.shade()) };
+        const g = { ...f, n: cnt, slot: k, dir: dir.slice(0, N * 3), rnd: rnd.slice(0, N * 3), pos: dir.slice(0, N * 3), bd: buf(), br: buf(), fd: buf(), fr: buf(), sd: buf(), sr: buf(), near: gm(full), ...(f.type === 0 ? crown(full.p) : null), far: low ? gm(low) : null, shade: f.type % 2 ? null : gm(KS.Mesh.shade()) };
         this.lift(g); this.k.push(g); yield;
       }
     }
@@ -351,7 +355,7 @@
     draw(cam, ctx, grow) { // grow — рост деревьев: издалека они плавно уходят в ноль
       const e = cam.eye, el = V.len(e), hor = this.R / el - 0.3, m = cam.vp, pl = [];
       for (const [i, s] of [[0, 1], [0, -1], [1, 1], [1, -1]]) { const q = [0, 1, 2, 3].map(k => m[k * 4 + 3] + s * m[k * 4 + i]), l = Math.hypot(q[0], q[1], q[2]); pl.push(q.map(x => x / l)); }
-      const base = { ...ctx, uVP: cam.vp, uCam: e, uCamP: e, uGlow: 0, uFlat: 0, uAir: air, uTintBad: [0, 0, 0] }, pass = (g, mesh, cnt, shade, d, r) => { if (cnt) cur.add(P.flora, mesh, { ...base, uShade: shade, uScale: g.scale * grow, uFar: g.type === 3 ? 36 : g.type === 1 ? 90 : 0, uKind: g.type, uZone: [g.slot * 3.7, g.lo, g.hi] }, shade ? 'alpha' : 'off', shade ? 't' : SOLID, cnt, [d.subarray(0, cnt * 3), r.subarray(0, cnt * 3)]); };
+      const base = { ...ctx, uPushN: pushN, uPush: PUSH, uLean: LEAN, uVP: cam.vp, uCam: e, uCamP: e, uGlow: 0, uFlat: 0, uAir: air, uTintBad: [0, 0, 0] }, pass = (g, mesh, cnt, shade, d, r) => { if (cnt) cur.add(P.flora, mesh, { ...base, uShade: shade, uScale: g.scale * grow, uFar: g.type === 3 ? 36 : g.type === 1 ? 90 : 0, uKind: g.type, uZone: [g.slot * 3.7, g.lo, g.hi] }, shade ? 'alpha' : 'off', shade ? 't' : SOLID, cnt, [d.subarray(0, cnt * 3), r.subarray(0, cnt * 3)]); };
       const absent = g => g.type !== 2 && ctx.uLife < (g.life ? g.life - 0.98 : 0.02), ex = e[0], ey = e[1], ez = e[2], hl = hor * el, [A, B, C, D] = pl;
       // Один проход по точкам: каждая попадает к ближним или дальним, а ближе 90 — ещё и в тени
       for (const g of this.k) {
@@ -378,6 +382,6 @@
     const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n); for (let y = 0; y < n; y++) im.data.set(px.subarray((n - 1 - y) * n * 4, (n - y) * n * 4), y * n * 4); x.putImageData(im, 0, 0); return c;
   }
 
-  const R = KS.R = { add, lit, dive, grade, motes, deep, shafts, AMP, WAVE, FLORA, flora, creature, close, blob, tread, part, erupt, horizon, pillar, cover, thumb, sampleWet, hulk, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove,
+  const R = KS.R = { add, lit, dive, grade, motes, deep, shafts, AMP, WAVE, FLORA, flora, creature, close, blob, tread, part, erupt, horizon, pillar, cover, thumb, sampleWet, hulk, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove, sway, crown,
     drawPlanetOpaque, drawPlanetSea, drawPlanetAir, starPos: null };
 })();

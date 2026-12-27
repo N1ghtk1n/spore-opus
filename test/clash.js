@@ -33,7 +33,7 @@ class Meter {
   // near — где каждый был только что, h секунд назад: по этому сравнивается ступня, а не по хорде за весь промежуток
   tick(L, dt, near, h) {
     this.n += L.length; const hit = new Set();
-    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const p = L[i], q = L[j]; const up = V.len(p.P) - V.len(q.P); if (Math.abs(up) > 0.35 || Math.abs(up) > 0.12 && (up > 0 ? p : q).still /* едет верхом или в корзине */ || V.dist(p.P, q.P) > p.b - p.a + q.b - q.a + 1) continue; if (gap(p, q) < 0) { hit.add(p.id); hit.add(q.id); add(this.pairs, [p.name + ' ' + p.act, q.name + ' ' + q.act].sort().join(' ↔ ')); } }
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const p = L[i], q = L[j]; const up = V.len(p.P) - V.len(q.P); if (Math.abs(up) > 0.35 || Math.abs(up) > 0.12 && (up > 0 ? p : q).still /* едет верхом или в корзине */ || V.dist(p.P, q.P) > p.b - p.a + q.b - q.a + 1) continue; if (p.bite === q.id || q.bite === p.id) continue; /* вцепился зубами: тела и должны касаться */ if (gap(p, q) < 0) { hit.add(p.id); hit.add(q.id); add(this.pairs, [p.name + ' ' + p.act, q.name + ' ' + q.act].sort().join(' ↔ ')); } }
     this.inPair += hit.size; const now = new Map();
     for (const p of L) {
       now.set(p.id, p); const w = this.was.get(p.id), h0 = near.get(p.id); add(this.acts, p.act, 1); if (h0 && h0.F && !p.still && !p.roll && !h0.roll && !p.sill && !h0.sill && p.leg && p.gait !== undefined) { const g = Math.acos(Math.min(1, V.dot(h0.F, p.F))) / h; if (g > 0.6 && g < 12) { this.spun++; if (p.gait < 0.05) add(this.spin, p.act); } } /* тело поворачивается, а ноги стоят */ if (!w) { if (this.started && p.z > 0.5 && !p.far && !p.sill) add(this.pop, p.act); continue; } const v = V.sub(p.P, w.P), l = V.len(v), sp = l / dt; if (sp > 7) { add(this.jump, p.act); continue; }
@@ -80,7 +80,7 @@ const grove = (n, R) => {
 };
 // звери для прибора: тело, шаг и во что вошли
 const beasts = (Z, fauna, R, height, inWood, civ, eye) => {
-  const B = []; for (const q of fauna.animals) if (q.hp > 0 && !(eye && V.dist(q.dir, eye) * R > F.SEEN - 4)) { const g = body(q.s.g), s = q.size * UM, P = V.mul(q.dir, R + height(q.dir)); B.push({ id: q, name: q.s.g.name, act: q.state, P, F: q.fwd, r: g.r * s, a: g.a * s, b: g.b * s, leg: g.leg * s, gait: q.gait, foot: foot(q, q.fwd, q.dir, s), far: !!eye && V.dist(q.dir, eye) * R > F.SEEN - 14, z: 1 }); if (inWood(q.dir)) { Z.inProp++; add(Z.props, q.s.g.name + ' ' + q.state); } const c = civ && wall(civ, { at: P, r: g.r * s, tall: g.h * s }); if (c) { Z.inWall++; add(Z.walls, c + ' ← ' + q.s.g.name); } }
+  const B = []; for (const q of fauna.animals) if (q.hp > 0 && !(eye && V.dist(q.dir, eye) * R > F.SEEN - 4)) { const g = body(q.s.g), s = q.size * UM, P = V.mul(q.dir, R + height(q.dir)); B.push({ id: q, name: q.s.g.name, act: q.state, P, F: q.fwd, r: g.r * s, a: g.a * s, b: g.b * s, leg: g.leg * s, gait: q.gait, foot: foot(q, q.fwd, q.dir, s), bite: q.grip ? q.grip.T : null, far: !!eye && V.dist(q.dir, eye) * R > F.SEEN - 14, z: 1 }); if (inWood(q.dir)) { Z.inProp++; add(Z.props, q.s.g.name + ' ' + q.state); } const c = civ && wall(civ, { at: P, r: g.r * s, tall: g.h * s }); if (c) { Z.inWall++; add(Z.walls, c + ' ← ' + q.s.g.name); } }
   return B;
 };
 if (what === 'm') {
@@ -125,7 +125,7 @@ if (what === 'm') {
 } else if (what === 'w') {
   const b = U.system(30).bodies[2], srf = U.surface(b), R = U.worldR(b), eye = srf.siteDir, height = d => gn(d[0] * 2.2 + 9, d[1] * 2.2, d[2] * 2.2) * 9 + 2.2, { near, inWood } = grove(6000, R), Z = new Meter();
   const fauna = new F.Fauna({ R, siteDir: eye, height, onBite() { }, wood: d => 0, trunks: near }, F.species(b, b.life, null), 1000); let t = 1000, was = new Map();
-  for (let f = 0; f < 30 * 80; f++) { t += 1 / 30; fauna.watch(eye); fauna.update(1 / 30, t, { dir: eye, foot: false, alt: 40 }); if (f % 6 === 5) was = new Map(fauna.animals.map(q => [q, V.mul(q.dir, R + height(q.dir))])); if (f % 6 || f < 300) continue; Z.tick(beasts(Z, fauna, R, height, inWood, null, eye), 0.2, was, 1 / 30); }
+  for (let f = 0; f < 30 * 80; f++) { t += 1 / 30; fauna.watch(eye); fauna.update(1 / 30, t, { dir: eye, foot: false, alt: 40 }); if (f % 6 === 4) /* за два кадра: далёких зверей игра двигает через кадр */ was = new Map(fauna.animals.map(q => [q, V.mul(q.dir, R + height(q.dir))])); if (f % 6 || f < 300) continue; Z.tick(beasts(Z, fauna, R, height, inWood, null, eye), 0.2, was, 2 / 30); }
   Z.print('Дикая планета ' + b.name + ', звери');
 } else {
   const e = +what[1], [star, bi] = [[1111, 1], [3214, 1], [402, 1], [1221, 0]][e], b = U.system(star).bodies[bi], srf = U.surface(b), R = U.worldR(b), n = srf.nation, flat = d => { let k = 0; for (const q of srf.brushes) if (q.type === 4) k = Math.max(k, 1 - smooth(0.5, 1, V.dist(d, q.dir) / q.rad)); return k; };

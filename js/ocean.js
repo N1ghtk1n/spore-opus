@@ -67,9 +67,19 @@
       o.map = env.map && env.map(); o.sea = Math.round(sea * 4); if (!f) { o.goal = null; if (!o.fit) o.fit = null; return; }
       const w = this.pace(o, r0 * f.k), F = o.fit; o.goal = f; if (!F) o.fit = { ...f, w, ph: 0 }; else { F.ph += t * (F.w - w); F.w = w; } // круг сменился — место на нём прежнее
     }
+    // где сейчас крупные рыбы: считается до косяков и для всех рядом, даже за спиной, иначе косяк дёргался бы, когда хищник входит в кадр
+    hunters(t, eye, sea) {
+      const R = this.env.R, L = []; for (const o of this.giants || (this.giants = this.home.filter(o => o.s.size >= 5))) { if (V.dist(V.mul(o.d, R - 3), eye) > o.s.far + 44) continue; if (o.goal === undefined) this.room(o, t); if (!o.fit) continue; const c = this.chase(o, t, this.center(o, t)); o.mv = V.lerp(o.mv || [0, 0, 0], o.was ? V.sub(c, o.was) : [0, 0, 0], 0.15); o.was = c; if (V.dot(o.mv, o.mv) > 1e-8) o.nose = o.mv; const d = V.norm(V.add(V.mul(o.d, R), c)), g = this.env.ground(d); if (sea - g > o.s.need * 0.7) L.push(V.mul(d, lerp(g + 1, sea - 1, clamp(o.s.lvl, 0, 1)))); } return L;
+    }
+    // Крупная рыба время от времени бросается к ближайшему косяку: круг её смещается к нему, пока под ней хватает глубины
+    chase(o, t, c) {
+      const R = this.env.R, u = t * 0.17 + o.h[0] * 30, k0 = Math.sin(u), want = smooth(0.25, 0.75, k0), n = Math.floor(u / TAU), dt = clamp(t - (o.ct || t), 0, 0.1), sea = this.env.sea(); o.ct = t; if (o.prey === undefined || k0 < 0 && o.preyT !== n) { o.preyT = n; o.prey = null; let bd = 26; for (const q of this.home) if (q.s.size < 3 && q.fit) { const d = V.dist(q.d, o.d) * R; if (d < bd) { bd = d; o.prey = q; } } }
+      const O = V.mul(o.d, R), F = o.off || (o.off = [0, 0, 0]), deep = f => sea - this.env.ground(V.norm(V.add(O, V.add(c, f)))) > o.s.need; let to = [0, 0, 0]; if (o.prey && want && o.prey.fit) { const w = V.sub(V.sub(V.add(V.mul(o.prey.d, R), this.center(o.prey, t - 0.9)), O), c); for (const k of [want, want * 0.6, want * 0.3]) if (deep(V.mul(w, k))) { to = V.mul(w, k); break; } }
+      const v = V.sub(to, F), l = V.len(v), m = 2.6 * dt; o.off = l > m ? V.mad(F, v, m / l) : to; if (!deep(o.off)) o.off = V.mul(F, 1 - 1.5 * dt); return V.add(c, o.off);
+    }
     // разложить видимых рыб по буферам видов; ship — от чего шарахаться, fwd — куда смотрит камера (стаи за спиной не считаются)
     update(t, eye, ship, fwd) {
-      const { env } = this, R = env.R, el = V.len(eye), low = R * 0.97, hor = this.sky ? Math.cos(Math.acos(Math.min(1, low / el)) + Math.acos(low / (R + 22)) + 14 / R) * el : 0, up = R + (this.sky ? 8 : -3), sea = env.sea(); for (const s of this.species) s.count = 0; if (!this.sky && !sea) return 0; let total = 0, jobs = 8; const map = env.map && env.map(), lvl = Math.round(sea * 4), ease = 1 - Math.exp(-clamp(Math.abs(t - (this.t || t)), 0, 1) * 0.7); this.t = t;
+      const { env } = this, R = env.R, el = V.len(eye), low = R * 0.97, hor = this.sky ? Math.cos(Math.acos(Math.min(1, low / el)) + Math.acos(low / (R + 22)) + 14 / R) * el : 0, up = R + (this.sky ? 8 : -3), sea = env.sea(); for (const s of this.species) s.count = 0; if (!this.sky && !sea) return 0; let total = 0, jobs = 8; const map = env.map && env.map(), lvl = Math.round(sea * 4), ease = 1 - Math.exp(-clamp(Math.abs(t - (this.t || t)), 0, 1) * 0.7); this.t = t; const hunt = this.sky ? null : this.hunters(t, eye, sea), rocks = !this.sky && this.rocks && this.rocks.length ? this.rocks : null; this.frame = (this.frame || 0) + 1;
       for (const o of this.home) {
         const s = o.s, D = o.d; if (D[0] * eye[0] + D[1] * eye[1] + D[2] * eye[2] < hor) continue;
         const X = D[0] * up - eye[0], Y = D[1] * up - eye[1], Z0 = D[2] * up - eye[2], far = s.far + (s.size > 5 ? 32 : 22), q2 = X * X + Y * Y + Z0 * Z0; if (q2 > far * far) continue;
@@ -77,14 +87,19 @@
         if (!this.sky && (o.sea !== lvl || o.map !== map) && (o.goal === undefined && q2 < (far - 12) ** 2 || jobs-- > 0)) this.room(o, t);
         if (fwd && X * fwd[0] + Y * fwd[1] + Z0 * fwd[2] < -26) continue;
         if (!this.sky) { const F = o.fit, g = o.goal; if (!F || !g) { if (!g) o.fit = null; continue; } if (F.k !== g.k || F.q !== g.q || F.x !== g.x || F.z !== g.z) for (const n of ['k', 'q', 'x', 'z']) F[n] = Math.abs(F[n] - g[n]) < 1e-3 ? g[n] : lerp(F[n], g[n], ease); }
-        const q = this.sky ? 1 : o.fit.q, c = this.center(o, t), c1 = this.center(o, t + 0.12), mv = V.sub(c1, c), wob = Math.sin(t * 0.13 + o.h[0] * 30) * 0.16;
+        const q = this.sky ? 1 : o.fit.q, fish = !this.sky && s.size >= 5, c = fish ? o.was && o.ct === t ? o.was : this.chase(o, t, this.center(o, t)) : this.center(o, t), mv = fish ? o.mv || [0, 0, 0] : V.sub(this.center(o, t + 0.12), c), wob = Math.sin(t * 0.13 + o.h[0] * 30) * 0.16, nose = fish ? o.nose || V.sub(this.center(o, t + 0.12), this.center(o, t)) : mv;
+        let foes = null, stones = null; if (!this.sky && s.size < 3 && (hunt.length || rocks)) { const O = V.add(V.mul(o.d, R), c); for (const q of hunt) if (V.dist(q, O) < 9 + s.spread) (foes || (foes = [])).push(q); if (rocks) { let e = o.near; if (!e || --e.left < 0 || V.dist(e.at, O) > 2) e = o.near = { at: O, left: 40 + o.i % 20, L: rocks.filter(q => V.dist(q, O) < q[3] + 4 + s.spread) }; if (e.L.length) stones = e.L; } }
         for (let k = 0; k < s.n && s.count < s.max; k++) {
           const h = hv(o.i * 64 + k, s.seed & 0xffff), b = t * (0.35 + h[0] * 0.3) + h[1] * 20, off = [(h[0] - 0.5) * s.spread * q + Math.sin(b) * 0.22 * s.size, (h[2] - 0.5) * s.spread * q + Math.cos(b * 0.8) * 0.22 * s.size];
           const flat = V.add(V.add(V.mul(o.d, R), c), V.add(V.mul(o.x, off[0]), V.mul(o.z, off[1]))), d = V.norm(flat), gr = env.ground(d); let r, sc = s.size * (this.sky ? 1 : s.size < 5 ? 1.3 : 1) * (0.75 + h[1] * 0.5);
           if (this.sky) { const base = Math.max(gr, sea || 0); if (s.lvl[0] < 3 && gr < (sea || 0) + 0.2) continue; r = base + lerp(s.lvl[0], s.lvl[1], o.h[2]) + (h[1] - 0.5) * s.spread * 0.4 + Math.sin(b * 1.7) * 0.2; }
           else { const dep = sea - gr; if (dep < s.need * 0.7) continue; sc *= smooth(s.need * 0.7, s.need, dep); const lo = gr + 0.22 + sc * 0.2, hi = sea - 0.3 - sc * 0.22; r = clamp(lerp(lo, hi, clamp(s.lvl + wob + (o.h[1] - 0.5) * 0.5, 0.03, 0.97)) + (h[1] - 0.5) * s.spread * 0.55, lo, Math.max(lo, hi)); }
-          let p = V.mul(d, r), f = V.tangent(V.add(mv, V.mul(o.x, Math.cos(b) * 0.01)), d);
-          if (ship) { const q = V.sub(p, ship), l = V.len(q), far = s.size > 3 ? 5.5 : 3.4; if (l < far) { let k2 = (1 - l / far); if (!this.sky) for (let i = 0; i < 3 && sea - env.ground(V.norm(V.mad(p, V.mul(q, 1 / (l || 1)), k2 * far * 0.7))) < s.need * 0.7; i++) k2 *= 0.45; /* не в берег */ p = V.mad(p, V.mul(q, 1 / (l || 1)), k2 * far * 0.7); f = V.tangent(V.lerp(f, V.mul(q, 1 / (l || 1)), Math.min(1, k2 * 1.6)), d); const pr = V.len(p); if (!this.sky) p = V.mul(p, clamp(pr, gr + 0.2, sea - 0.2) / pr); } }
+          let p = V.mul(d, r), f = V.tangent(V.add(fish ? V.mul(V.norm(nose), 0.2) : mv, V.mul(o.x, Math.cos(b) * 0.01)), d); 
+          if (foes || stones) { // от хищника косяк шарахается, камни обтекает; из воды при этом никто не выходит
+            let hit = false; for (const at of foes || []) { const v = V.sub(p, at), l = V.len(v); if (l >= 7) continue; const n = V.mul(v, 1 / (l || 1)), k = 1 - l / 7; p = V.mad(p, n, k * 4.5); f = V.tangent(V.lerp(f, n, Math.min(1, k * 1.4)), d); hit = true; this.fled = t; }
+            for (const at of stones || []) { const v = V.sub(p, at), l = V.len(v), m = at[3] + 0.3; if (l < m) { p = V.mad(at, v, m / (l || 1)); hit = true; } } if (hit) { const y = V.len(p), g2 = env.ground(V.mul(p, 1 / y)); if (sea - g2 < s.need * 0.6) p = V.mul(d, r); else p = V.mul(p, clamp(y, g2 + 0.2, sea - 0.2) / y); }
+          }
+          if (ship) for (const at of fish ? [ship, eye] : [ship]) { /* громадина обходит и корабль, и камеру за ним */ const q = V.sub(p, at), l = V.len(q), far = fish ? 10 : s.size > 3 ? 5.5 : 3.4; if (l < far) { let k2 = (1 - l / far); if (!this.sky) for (let i = 0; i < 3 && sea - env.ground(V.norm(V.mad(p, V.mul(q, 1 / (l || 1)), k2 * far * 0.7))) < s.need * 0.7; i++) k2 *= 0.45; /* не в берег */ p = V.mad(p, V.mul(q, 1 / (l || 1)), k2 * far * 0.7); f = V.tangent(V.lerp(f, V.mul(q, 1 / (l || 1)), Math.min(1, k2 * 1.6)), d); const pr = V.len(p); if (!this.sky) p = V.mul(p, clamp(pr, gr + 0.2, sea - 0.2) / pr); } }
           if (this.sky) sc *= 1 - smooth(s.far * 0.68, s.far, V.dist(p, eye)); else if (V.dist(p, eye) > s.far) continue; if (sc < 0.004) continue; // рыбы вдали не мельчают, а тают: это делает шейдер
           const j = s.count++ * 4; s.buf[0][j] = p[0]; s.buf[0][j + 1] = p[1]; s.buf[0][j + 2] = p[2]; s.buf[0][j + 3] = sc; s.buf[1][j] = f[0]; s.buf[1][j + 1] = f[1]; s.buf[1][j + 2] = f[2]; s.buf[1][j + 3] = t % 600 * s.hz * (0.9 + h[2] * 0.2) + h[0] * 6.28; total++;
         }
@@ -132,6 +147,7 @@
       if (!this.job) { if (this.at && V.dist(this.at, d) * this.env.R < step) return; this.job = this.gather(d); this.goal = d; }
       const lag = this.at ? V.dist(this.at, d) * this.env.R : 36, end = performance.now() + 1.2 * clamp(lag / 12, 1, 3); /* отстал от корабля — наверстывает */ while (!this.job.next().done) if (!now && performance.now() > end) return;
       this.job = null; this.at = this.goal; for (const k of this.kinds) { [k.buf, k.next] = [k.next, k.buf]; k.n = k.m; }
+      { const k = this.kinds.find(k => k.c.rock); this.stones = []; for (let i = 0; i < k.n && this.stones.length < 160; i++) { const o = i * 4, z = k.buf[0][o + 3]; if (z > 0.7) this.stones.push([k.buf[0][o], k.buf[0][o + 1], k.buf[0][o + 2], z * 0.62]); } } // крупные камни: косяк их обходит
     }
     *gather(d) {
       const { env } = this, R = env.R; for (const k of this.kinds) k.m = 0; const sea = env.sea(); if (!sea) return;

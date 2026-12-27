@@ -382,7 +382,7 @@ void main(){ float h=max(textureCubeLod(uHeight,iD.xyz,0.).r,uSeaH); vC=aC.rgb*i
 
   // Лес не хранится: место дерева — функция его номера (R.Grove), сюда приходят только видимые
   S.flora = [COMMON + `attribute vec3 aP; attribute vec3 aN; attribute vec4 aC; attribute vec3 aDir,aRnd;
-uniform samplerCube uNormal; uniform float uSea,uLife,uTemp,uWet; uniform int uKind; uniform vec3 uCamP; uniform float uScale,uShade; uniform vec3 uZone; uniform float uFar;` + PLACE + PART + `
+uniform samplerCube uNormal; uniform float uSea,uLife,uTemp,uWet; uniform int uKind; uniform vec3 uCamP; uniform float uScale,uShade; uniform vec3 uZone; uniform float uFar; uniform int uPushN; uniform vec4 uPush[6]; uniform vec4 uLean[6];` + PLACE + PART + `
 void main(){ vec3 d=aDir,r=aRnd;
   gl_Position=vec4(2,2,2,1); vN=vC=vUp=vP=vec3(0); vE=0.;
   if(dot(normalize(uCamP),d)<uR/length(uCamP)-.32) return;
@@ -393,7 +393,7 @@ void main(){ vec3 d=aDir,r=aRnd;
   float sc=mix(.65,1.4,r.y)*uScale; if(uKind==2) sc*=r.x*r.x*1.6+.25; if(uFar>0.) sc*=1.-smoothstep(uFar*.72,uFar,distance(d*uR*(1.+H.r*uAmp),uCamP));
   if(uShade>.5){ vec3 a1=normalize(cross(nn,vec3(.3,.8,.5))),b1=cross(nn,a1); vP=d*(uR*(1.+H.r*uAmp)+det(d*uR)+.05)+(a1*aP.x+b1*aP.z)*sc*1.05; vE=aC.a; vUp=d; gl_Position=uVP*vec4(vP,1); return; } vC=aC.rgb*(.8+.4*r.z); vE=aC.a;
   vec3 p=aP; if(uKind!=2) p.xz+=vec2(sin(uTime*1.1+r.x*40.),cos(uTime*.9+r.y*40.))*.012*p.y*p.y;
-  place(d,r.z*6.283,sc,-.06,p,aN,uR*(1.+H.r*uAmp)+det(d*uR)); if(uKind==1||uKind==3) part(p.y*sc,uKind==3?.5:0.); }`, LITFS];
+  place(d,r.z*6.283,sc,-.06,p,aN,uR*(1.+H.r*uAmp)+det(d*uR)); if(uPushN>0&&uKind==0) for(int i=0;i<6;i++) if(i<uPushN&&distance(d,uPush[i].xyz)<3e-4){ vP+=uLean[i].xyz*p.y*p.y*sc*.5; gl_Position=uVP*vec4(vP,1); } /* о ствол чешутся — крона качается */ if(uKind==1||uKind==3) part(p.y*sc,uKind==3?.5:0.); }`, LITFS];
 
   // Существа: каждая вершина тянется за четырьмя ближайшими костями
   S.skin = [`attribute vec3 aP; attribute vec3 aN; attribute vec4 aC; attribute vec4 aB; attribute vec4 aW;
@@ -731,6 +731,7 @@ void main(){ vec3 p=aP,n=aN; float w=.5-p.z,ph=iF.w,ax=abs(p.x);
   if(uMode==0){ float s=sin(ph-w*3.4)*uAmp; p.x+=s*w*w; n.z+=s*w*n.x*1.5; }
   else if(uMode==1){ p.y+=sin(ph-w*1.6)*uAmp*max(ax-.06,0.)*(.5+ax); }
   else if(uMode==2){ float s=sin(ph),k=1.+uAmp*s*(1.-smoothstep(-.1,.4,p.y)*.6); if(p.y>-.02) p.xz*=k; else { p.xz=p.xz*mix(k,1.,min(-p.y,1.))+vec2(sin(ph*.7+p.y*5.+p.x*4.),cos(ph*.6+p.y*4.+p.z*4.))*.13*-p.y; } p.y*=1.-uAmp*.5*s; }
+  else if(uMode==3&&ph<0.){ /* сидит: крылья сложены вдоль спины */ float k=min(-ph,1.),o=max(ax-.09,0.); p.x=sign(p.x)*(min(ax,.09)+o*mix(1.,.05,k)); p.z-=o*.62*k; p.y+=k*(.03-o*.05)*step(.05,ax); }
   else if(uMode==3){ float s=sin(ph); p.y+=uAmp*max(ax-.05,0.)*(s+.25)-uAmp*.5*max(ax-.45,0.)*cos(ph); p.x*=1.-.18*abs(s)*step(.05,ax); p.y-=s*.06; }
   else if(uMode==4){ float s=sin(ph-w*2.2)*uAmp; p.y+=s*w*w; }
   else { float s=sin(ph-w*8.)*uAmp*(.25+w*.75); p.x+=s; }

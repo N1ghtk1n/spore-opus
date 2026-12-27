@@ -114,7 +114,7 @@
     const from = old ? V.norm(old.eye) : site; let d = V.norm(V.mad(site, V.anyTangent(site), 0.09)), aim = site; e.live.lifeV = e.live.life; if (!b.gas) p.populate(g.t, bite);
     // садимся у травоядных на дневной стороне; если рядом их нет — там, где светло
     const lit = d => V.dot(d, L.sun), town = p.civ && p.civ.cities.filter(q => lit(q.c) > 0.2).sort((x, y) => V.dist(x.c, from) - V.dist(y.c, from))[0];
-    const herd = !town && p.fauna && p.fauna.herds.filter(h => !h.s.pred && V.dot(h.home, L.sun) > 0.25 && V.dist(h.home, from) < 1.5).sort((x, y) => V.dist(x.home, from) - V.dist(y.home, from))[0];
+    const herd = !town && p.fauna && p.fauna.herds.filter(h => !h.s.pred && !h.host && V.dot(h.home, L.sun) > 0.25 && V.dist(h.home, from) < 1.5).sort((x, y) => V.dist(x.home, from) - V.dist(y.home, from))[0];
     if (town) { aim = town.c; const back = V.tangent(V.add(V.tangent(V.sub(from, aim), aim), V.mul(L.sun, 0.7)), aim); d = V.norm(V.mad(aim, back, (town.T + 13) / p.R)); }
     else if (herd) { aim = herd.goal; const back = V.tangent(V.add(V.tangent(V.sub(site, aim), aim), V.mul(L.sun, 0.7)), aim); d = V.norm(V.mad(aim, back, 17 / p.R)); }
     else if (old) { d = V.dot(from, L.sun) > 0.25 ? from : V.norm(V.mad(L.sun, from, 0.6)); aim = V.norm(V.mad(d, old.up, 0.3)); } else if (V.dot(d, L.sun) < 0.15) d = V.norm(V.mad(L.sun, site, 0.4));
@@ -179,6 +179,7 @@
   }
   // Камера уровня с остатком прежнего вида. F — точка, вокруг которой идёт переход: центр планеты
   function look(eye, at, up, near, far, F, dt, low) {
+    if (g.quake > 0.003) { const j = V.mul(up, Math.sin(g.t * 41) * g.quake * 0.07); eye = V.add(eye, j); at = V.add(at, V.mul(j, 0.4)); g.quake *= Math.exp(-dt * 7); } // великан ступил рядом
     cam = R.camera(eye, at, up, near, far); const B = g.blend; if (!B) return; if ((B.p += dt / 1.6) >= 1) { g.blend = null; return; }
     const rel = (m, e) => M3.tv(m, V.sub(F, e)), m1 = axes(cam), f1 = rel(m1, eye), l1 = V.len(f1); if (!B.dir) { const f = rel(M3.quat(B.q), B.eye), l = V.len(f); B.dir = V.mul(f, 1 / l); B.k = l / l1 * Math.exp(g.zv * dt); }
     const k = ease(B.p), m = M3.quat(Qt.slerp(B.q, Qt.from(m1), k)), d = V.norm(V.lerp(B.dir, V.mul(f1, 1 / l1), k)); let e = V.sub(F, V.mul(M3.v(m, d), l1 * Math.pow(B.k, 1 - k)));
@@ -566,19 +567,24 @@
 
   // Звери: поза и матрица для каждого видимого
   const bones = new Float32Array(C.RULE.bones * 12);
+  // у гнезда трава вытоптана
+  const worn = (p, d) => { for (const n of p.fauna ? p.fauna.nests : []) if (V.dist(n.dir, d) * p.R < n.r * 1.3) return true; return false; };
   function drawFauna(p, sky3, atm, sunk) {
     if (!p.fauna) return; const eye = cam.eye, ed = V.norm(eye), tn = R.view.h * 0.5 / R.view.px * 1.05, shades = [], hz = R.horizon(V.len(eye), p.R); p.seen = [];
     for (const a of p.fauna.animals) {
-      const k = p.kinds.find(q => q.s === a.s); if (!k || !k.hi) continue; const gr = p.ground(a.dir), pos = V.mul(a.dir, gr), to = V.sub(pos, eye), d = V.len(to), s = UM * a.size * (1 - smooth(125, 170, d)) * (a.h.on ? 1 - smooth(KS.F.SEEN - 22, KS.F.SEEN, V.dist(a.dir, ed) * p.R) : 1); if (s <= 0 || d > 169 || V.dot(to, cam.fwd) < -1.5) continue; a.wp = pos; a.far = d;
-      if (V.dot(a.dir, eye) < hz) continue; // за горизонтом
-      const vx = Math.abs(V.dot(to, cam.right)), vy = Math.abs(V.dot(to, cam.up)), vz = Math.max(0, V.dot(to, cam.fwd)); if (vy > vz * tn + 2 || vx > vz * tn * R.view.asp + 2) continue; // за краем экрана
-      const up = d < 40 ? V.norm(V.lerp(a.dir, p.normal(a.dir), 0.45)) : a.dir, fw = V.tangent(a.fwd, up), rt = V.cross(up, fw), near = d < 13;
-      const o = C.pose(k.sk, { w: a, phase: a.phase, gait: a.gait, run: a.run, step: a.step, yaw: a.yaw, pitch: a.pitch, graze: a.graze, bite: a.bite, dead: a.dead, t: g.t + a.q % 97, ground: near ? (x, z) => { const q = V.add(pos, V.add(V.mul(rt, x * s), V.mul(fw, z * s))), l = V.len(q), n = V.mul(q, 1 / l); return (p.ground(n) - V.dot(q, n)) / s; } : undefined }, bones);
-      R.creature(cam, d < 26 ? k.hi : k.lo, o, R.shipMatrix({ up, fwd: fw, pos, size: s }), a.dir, L0(), sky3, atm, false, undefined, undefined, d < 6 ? 1 - R.close(cam, pos, up, fw, k.sk, s) : 0, KS.Moves.mask(a.dead > 0.02 ? null : MOOD[a.state] && a.run > 0.3 ? MOOD[a.state] : null, a.dead > 0.5 ? 1 : Math.max(C.blink(a.q, g.t), a.state === 'rest' ? 0.75 : 0))); shades.push([pos, up, fw, k, s, d]); p.seen.push(a); if (d < 14) { const w = Math.max(0.12, k.sk.box[1][0] * s * 0.9) + 0.06, b = KS.Bodies.box(k.sk), l = b.l * s / UM; /* длинный зверь раздвигает кусты всем телом, а не серединой */ if (l > w * 0.8) for (const e of [1, -1]) R.tread(V.mad(pos, fw, (b.c * s / UM) + e * l * 0.8), w); else R.tread(pos, w); }
+      const k = p.kinds.find(q => q.s === a.s); if (!k || !k.hi) continue; const big = a.s.giant, dead = a.hp <= 0, eaten = dead ? clamp((a.meat - 0.1) / 0.9, 0, 1) : 1, gr = p.ground(a.dir) + a.up + a.lift, pos = V.mul(a.dir, gr), to = V.sub(pos, eye), d = V.len(to), near1 = big ? 0.12 : 1, s = UM * a.size * (big ? 1 : 1 - smooth(125, 170, d)) * (a.h.on ? 1 - smooth(KS.F.SEEN - 22, KS.F.SEEN, V.dist(a.dir, ed) * p.R) : 1); if (s <= 0 || eaten <= 0 || d > (big ? 420 : a.s.mini ? 50 : 169) || V.dot(to, cam.fwd) < (big ? -12 : -1.5)) continue; a.wp = pos; a.far = d;
+      if (V.dot(a.dir, eye) < (big ? R.horizon(V.len(eye), p.R - 9) - 0.2 * V.len(eye) : hz)) continue; // за горизонтом
+      const vx = Math.abs(V.dot(to, cam.right)), vy = Math.abs(V.dot(to, cam.up)), vz = Math.max(0, V.dot(to, cam.fwd)); if (vy > vz * tn + (big ? 14 : 2) || vx > vz * tn * R.view.asp + (big ? 14 : 2)) continue; // за краем экрана
+      const up = d < 40 ? V.norm(V.lerp(a.dir, p.normal(a.dir), 0.45)) : a.dir, fw = V.tangent(a.fwd, up), rt = V.cross(up, fw), near = d < 13 || big && d < 90, Q = a.po, m = KS.Moves, pt = p.fauna;
+      const o = C.pose(k.sk, { w: a, lie: Q.lie, sit: Q.sit, roll: Q.roll, wag: Q.wag, tail: Q.tail, lean: Q.lean, phase: a.phase, gait: a.gait, run: a.run, step: a.step, yaw: a.yaw, pitch: a.pitch + Q.pitch, graze: a.graze, bite: Math.max(a.bite, a.nip || 0), snout: a.mw > 0.02 && a.maw ? snout(a, pos, rt, up, fw, s) : undefined, dead: a.dead, t: g.t + a.q % 97, ground: near ? (x, z) => { const q = V.add(pos, V.add(V.mul(rt, x * s), V.mul(fw, z * s))), l = V.len(q), n = V.mul(q, 1 / l); return (p.ground(n) - V.dot(q, n)) / s; } : undefined }, bones);
+      const M = R.shipMatrix({ up, fwd: fw, pos, size: s }); if (eaten < 1) { const q = 0.12 + 0.88 * eaten; M[4] *= q; M[5] *= q; M[6] *= q; } /* тушу объедают: она опадает, и видны кости */
+      R.creature(cam, d * near1 < 26 ? k.hi : k.lo, o, M, a.dir, L0(), sky3, atm, false, undefined, undefined, d < 6 ? 1 - R.close(cam, pos, up, fw, k.sk, s) : 0, KS.Moves.mask(a.dead > 0.02 ? null : MOOD[a.state] && (a.run > 0.3 || a.state !== 'flee' && a.state !== 'chase') ? MOOD[a.state] : null, a.dead > 0.5 ? 1 : Math.max(C.blink(a.q, g.t), Q.shut))); shades.push([pos, up, fw, k, s, d]); p.seen.push(a); if (d < 14 && !big) { const w = Math.max(0.12, k.sk.box[1][0] * s * 0.9) + 0.06, b = KS.Bodies.box(k.sk), l = b.l * s / UM; /* длинный зверь раздвигает кусты всем телом, а не серединой */ if (l > w * 0.8) for (const e of [1, -1]) R.tread(V.mad(pos, fw, (b.c * s / UM) + e * l * 0.8), w); else R.tread(pos, w); }
     }
     for (const [pos, up, fw, k, s, d] of shades) if (d < 70) R.blob(cam, V.mad(pos, up, 0.035), up, fw, Math.max(0.35, k.sk.box[1][0] * 1.1) * s, k.s.st.length * 0.55 * s, 0.42 * (1 - smooth(45, 70, d)));
   }
-  const L0 = () => g.pl.sun, MOOD = { flee: ['fear', 1], chase: ['anger', 1], fight: ['anger', 1] }; /* лицо зверя: спасается или нападает */
+  // куда тянется морда: точка мира → место в осях зверя
+  const snout = (a, pos, rt, up, fw, s) => { const v = V.sub(a.maw, pos); return { p: [V.dot(v, rt) / s, V.dot(v, up) / s, V.dot(v, fw) / s], w: a.mw * 0.8 }; };
+  const L0 = () => g.pl.sun, MOOD = { flee: ['fear', 1], held: ['fear', 1], cry: ['fear', 1], chase: ['anger', 1], fight: ['anger', 1], grip: ['anger', 1], snarl: ['anger', 1], wall: ['anger', 1], charge: ['anger', 1], duel: ['anger', 0.8] }; /* лицо зверя: спасается или нападает */
   // упряжные и верховые звери: те же сетки, что у диких
   function drawBeast(p, sky3, atm, s, a) {
     const k = p.kinds.find(q => q.s === s); if (!k || !k.hi) return null; const fw = V.tangent(a.fwd, a.dir); R.creature(cam, a.far < 26 ? k.hi : k.lo, C.pose(k.sk, { w: a, phase: a.phase, gait: a.gait, run: a.run, t: g.t + a.q % 97 }, bones), R.shipMatrix({ up: a.dir, fwd: fw, pos: a.pos, size: a.size }), a.dir, L0(), sky3, atm); return k.sk;
@@ -627,7 +633,7 @@
     const under = wetCam && V.len(eye) < p.sea_ + KS.wave(V.mul(V.norm(eye), Rp), g.t) * R.WAVE; if (under !== !!g.under) { g.under = under; g.cross = g.t; KS.A.level(under ? 'sea' : 'planet'); }
 
     // звери живут на планете всё время, пока ты здесь
-    if (p.fauna) { const E = cam ? cam.eye : L.dir; p.fauna.watch(cam && V.len(E) - p.R > 165 ? null : V.norm(E)); p.fauna.update(dt, g.t, L.mode === 'land' || wetCam ? null : { dir: me, foot: !!foot, run: foot && foot.run > 0.4, alt: foot ? 0 : L.h, flash: L.flashNow }); L.flashNow = false; if (g.level !== 'planet') return; }
+    if (p.fauna) { const E = cam ? cam.eye : L.dir; p.fauna.sun = L.sun; p.fauna.watch(cam && V.len(E) - p.R > 165 ? null : V.norm(E)); p.fauna.update(dt, g.t, L.mode === 'land' || wetCam ? null : { dir: me, foot: !!foot, run: foot && foot.run > 0.4, alt: foot ? 0 : L.h, flash: L.flashNow }); if (p.wild && p.wild.birds && cam && V.len(E) - p.R < 165) p.wild.birds.update(Math.min(dt, 0.1), g.t, V.norm(E), p.fauna, L.mode === 'land' || wetCam ? null : { dir: me, foot: !!foot, run: foot && foot.run > 0.4, alt: foot ? 0 : L.h }); for (const q of p.fauna.steps) { const k = 1 - V.dist(q.dir, me) * p.R / 30 - (foot ? 0 : L.h / 24); if (k > 0) { g.quake = Math.max(g.quake || 0, k * k * (foot ? 1 : 0.4)); KS.A.boom(0.1 * k * k); } } L.flashNow = false; if (g.level !== 'planet') return; }
     if (p.civ) { const ed2 = V.norm(eye); p.civ.hero = foot ? { P: V.mul(foot.dir, foot.r), F: foot.fwd, v: foot.v, r: 0.13, h: pilot.tall } : null; if (!p.civ.cry) { p.civ.cry = true; const cry = (k, dir, y, m, q) => { const d = V.dist(V.mul(dir, y || p.ground(dir)), cam.eye); if (d < 13) KS.A.grunt(k, Math.pow(1 - d / 13, 1.6), Math.max(0.1, m / 0.014), q); }; if (p.civ.crowd) p.civ.crowd.noise = (k, b) => cry(k, V.norm(b.P), V.len(b.P), b.m, b.id); else p.civ.noise = (k, a) => cry(k, a.dir, 0, a.bm, a.q); } p.civ.update(dt, g.t, L.sun, ed2, V.len(eye) - gnd(p, ed2)); if (p.civ.land && p.civ.land.rad) KS.A.geiger(p.civ.land.rad(p.civ, ed2, V.len(eye) - gnd(p, ed2)), dt); }
 
     // диковины мёртвых планет
@@ -654,7 +660,7 @@
     if (under) { // мир под водой: свой свет, своя даль; неба, облаков и леса отсюда не видно
       const day = smooth(-0.15, 0.3, V.dot(sd, L.sun)), beam = V.norm(V.mad(V.mad(nose, sd, L.pitch || 0), sd, -0.3)), wl = { ...life, uSky: V.lerp(c.uSky, gfx.srf.water, 0.5), uAtm: 0.6 };
       R.begin(); if (b.order === 5) R.grade(FALLOUT, 0.92); R.haze(Rp, 1 + c.uSea * R.AMP, 1, c.hi); R.dive(gfx.srf.water, g.t, [...V.mad(pos, nose, 0.8), 0.25 + 0.75 * (1 - day * Math.exp(-(p.sea_ - V.len(eye)) * 0.12))], beam);
-      R.deep(cam, L.sun); R.drawPlanetOpaque(e, gfx, cam, model, L.sun, o); if (p.reef) p.reef.draw(cam, wl, V.norm(eye)); if (p.fish) { p.fish.update(g.t, eye, pos, cam.fwd); p.fish.draw(cam, wl); }
+      R.deep(cam, L.sun); R.drawPlanetOpaque(e, gfx, cam, model, L.sun, o); if (p.reef) p.reef.draw(cam, wl, V.norm(eye)); if (p.fish) { p.fish.rocks = p.reef && p.reef.stones; p.fish.update(g.t, eye, pos, cam.fwd); p.fish.draw(cam, wl); }
       drawShip(pos, nose, up, SHIP, L.sun, wl.uSky, 0.6, false, 0, sd); R.drawPlanetSea(e, gfx, cam, model, L.sun, { ...o, ship: null }); R.shafts(cam, L.sun);
       const ctx = { uTime: g.t % 3000, uR: Rp, uAmp: R.AMP, uSeaR: p.sea_, uHeight: gfx.height.tex }; R.motes(cam, 0, [0.55, 0.85, 0.9], 0.1 + 0.3 * day, 0.028, 15, ctx); if (s.life > 0) R.motes(cam, 0, gfx.srf.flower, 0.5 * (1.15 - day), 0.045, 27, ctx);
       foam.draw(cam, dt, p.sea_, g.t, 0.35 + 0.65 * day); g.nearSite = false; return;
@@ -673,8 +679,8 @@
       }
       s.postV = lerp(s.postV === undefined ? (s.post ? 1 : 0) : s.postV, s.post ? 1 : 0, 1 - Math.exp(-dt * 1.5)); pr.post.set(0, srf.siteDir, 0, [1, 1, 1], 1, s.postV * 1.1 * kd, 0.6, 0);
       for (const q in pr) pr[q].draw(cam, ctx);
-      R.part(cam); p.grove.draw(cam, ctx, kd); const eh0 = V.len(eye) - gnd(p, V.norm(eye)); if (eh0 < 24) R.cover(cam, V.norm(eye), ctx, srf, b.seed, p.civ && p.civ.ready && (p.civ.net || p.civ.near(V.norm(eye))[1] < p.civ.n.size + 40) ? d => p.civ.paved(d) : null, eh0, gfx.tint);
-      drawFauna(p, sky3, s.atm); if (p.folk) p.folk.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_ }, { t: g.t, dt, sun: L.sun, sky: sky3, atm: s.atm, pull: kd, beast: (q, a) => drawBeast(p, sky3, s.atm, q, a) });
+      R.part(cam); R.sway(p.fauna ? p.fauna.swings : []); p.grove.draw(cam, ctx, kd); const eh0 = V.len(eye) - gnd(p, V.norm(eye)); if (eh0 < 24) R.cover(cam, V.norm(eye), ctx, srf, b.seed, p.civ && p.civ.ready && (p.civ.net || p.civ.near(V.norm(eye))[1] < p.civ.n.size + 40) ? d => p.civ.paved(d) || worn(p, d) : p.fauna && p.fauna.nests.length ? d => worn(p, d) : null, eh0, gfx.tint);
+      drawFauna(p, sky3, s.atm); if (p.wild) p.wild.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_, uRight: cam.right, uUp: cam.up }, { t: g.t, hz: R.horizon(V.len(eye), p.R), sky: life }); if (p.folk) p.folk.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_ }, { t: g.t, dt, sun: L.sun, sky: sky3, atm: s.atm, pull: kd, beast: (q, a) => drawBeast(p, sky3, s.atm, q, a) });
       if (p.birds) { p.birds.update(g.t, eye, foot ? null : pos, cam.fwd); p.birds.draw(cam, life); }
     }
     const hAbove = V.len(pos) - gnd(p, sd); if (!b.gas && hAbove < 2.2) R.tread(V.mul(sd, gnd(p, sd)), 1.2 * (1 - hAbove / 2.4)); /* под дюзами трава стелется */ if (!b.gas && hAbove < 14) R.blob(cam, V.mad(V.mul(sd, gnd(p, sd)), sd, 0.05), sd, nose, 1.15, 1.25, 0.4 * (1 - hAbove / 14));

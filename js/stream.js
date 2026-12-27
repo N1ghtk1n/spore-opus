@@ -21,11 +21,12 @@
     // Живность пересобирается, только если изменился состав видов
     populate(t, onBite) {
       const s = this.e.live, key = s.life + ':' + s.kin; this.sea_ = this.sea(); if (key === this.faunaKey) return; this.faunaKey = key;
-      const kin = s.kin ? this.designs[s.kin - 1] : null, list = F.species(this.e.body, s.life, kin).filter(q => this.e.body.order !== 6 || kin && q.g.name === kin.name), old = this.kinds; /* в Лукоречье свои звери (js/peoples.js), чужие — только те, кого выпустил игрок */
+      const kin = s.kin ? this.designs[s.kin - 1] : null, list = [...F.species(this.e.body, s.life, kin), ...(this.e.body.order === 6 ? [] : F.extras(this.e.body, s.life))].filter(q => !q.giant || !this.civ).filter(q => this.e.body.order !== 6 || kin && q.g.name === kin.name), old = this.kinds; /* в Лукоречье свои звери (js/peoples.js), чужие — только те, кого выпустил игрок */
       this.kinds = list.map(q => { const o = old.find(k => k.s.id === q.id && k.s.g.name === q.g.name); if (o) { q.st = o.s.st; o.s = q; return o; } return { s: q, hi: null, lo: null, sk: null }; });
       for (const k of old) if (!this.kinds.includes(k)) this.drop(k);
       if (s.life !== this.seaLife) this.settle(s.life);
-      this.fauna = list.length ? new F.Fauna({ R: this.R, ground: d => this.ground(d), siteDir: this.siteDir, height: d => this.height(d), onBite, towns: this.civ && this.civ.cities.map(q => q.c), townR: this.civ && this.civ.n.size, town: this.civ && (d => !!this.civ.town(d, 0.6)), wood: d => this.trunks(d, 8, true).length, trunks: (d, r) => this.trunks(d, r), push: this.civ && ((d, r) => this.civ.push(d, r)) }, list, t) : null; if (this.civ) { this.civ.fauna = this.fauna; this.civ._b = undefined; }
+      this.fauna = list.length ? new F.Fauna({ R: this.R, ground: d => this.ground(d), siteDir: this.siteDir, height: d => this.height(d), onBite, towns: this.civ && this.civ.cities.map(q => q.c), townR: this.civ && this.civ.n.size, town: this.civ && (d => !!this.civ.town(d, 0.6)), wood: d => this.trunks(d, 8, true).length, trunks: (d, r, b) => this.trunks(d, r, b), bare: this.civ && ((d, r) => this.civ.bare(d, r, r)), push: this.civ && ((d, r) => this.civ.push(d, r)) }, list, t) : null; if (this.civ) { this.civ.fauna = this.fauna; this.civ._b = undefined; }
+      if (this.wild) { const W = this.wild; this.wild = null; W.free(); } if (this.fauna) { const W = this.wild = new KS.WildView(this, this.e.body.seed, this.e.lo.srf); W.birds = new KS.Flocks(this.e.body.seed, s.life, { R: this.R, ground: d => this.ground(d), sea: () => this.sea_, trees: (d, r) => this.trunks(d, r).filter(k => !k.rock), towns: () => this.civ.towns, roof: this.civ && this.solid && (d => this.civ.town(d, 0.4) ? this.solid.floor(d, this.ground(d) + 30, true, true) - this.ground(d) : 0) }, !!this.civ); }
     }
     // Море и небо: стаи и кораллы. Сами сетки строятся, только когда их впервые видно
     settle(life) {
@@ -36,16 +37,18 @@
     drop(k) { if (k.hi) { k.hi.free(); k.lo.free(); } }
     // по одному виду за кадр, чтобы вход на планету не дёргался
     // Один шажок долгой работы: рощи, потом кожа зверей
-    step() { return this.civ && this.civ.step() || this.hardStep() || this.grove && this.grove.step() || this.meshStep() || this.folk && this.folk.step() || !!this.sea_ && (this.birds && this.birds.step() || this.fish && this.fish.step() || this.reef && this.reef.step()) || !!this.civ && this.civ.late(); }
+    step() { return this.civ && this.civ.step() || this.hardStep() || this.grove && this.grove.step() || this.meshStep() || this.wild && this.wild.step() || this.folk && this.folk.step() || !!this.sea_ && (this.birds && this.birds.step() || this.fish && this.fish.step() || this.reef && this.reef.step()) || !!this.civ && this.civ.late(); }
     meshStep() {
       const k = this.kinds.find(q => !q.hi); if (!k) return false; if (!k.job) { k.job = C.meshSteps(k.s.g, 0.055); k.m = null; }
       const r = k.job.next(); if (!r.done) return true; if (!k.m) { k.m = r.value; k.job = C.meshSteps(k.s.g, 0.13); return true; }
       const m = k.m, l = r.value; k.job = k.m = null; k.sk = m.sk; k.hi = G.mesh(m.attrs, m.idx); k.lo = G.mesh(l.attrs, l.idx); return true;
     }
 
+    // высота дерева и ветки, куда сядет птица, — по видам; рощи дорастают порциями
+    crowns() { const K = this.grove ? this.grove.k : []; if (!this.tall || this.tallN !== K.length) { this.tall = []; this.tallN = K.length; for (const g of K) if (g.perch) this.tall[g.slot] = g; } return this.tall; }
     // Стволы и валуны рядом с точкой: та же формула, что в шейдере леса
     trunks(d, rad, bushes) {
-      const s = this.e.live, c = this.climate(), out = [], seed = this.e.body.seed & 0xffff, lim = rad / this.R; if (!this.map.wet) return out;
+      const s = this.e.live, c = this.climate(), out = [], seed = this.e.body.seed & 0xffff, lim = rad / this.R, tall = this.crowns(); if (!this.map.wet) return out;
       R.flora(this.e.lo.srf).forEach((fl, slot) => {
         const kind = fl.type; if (kind === 3 || kind === 1 && !bushes || kind < 2 && s.life < (fl.life || 0.05)) return; const n = fl.n, k7 = 7 / Math.sqrt(n);
         const y0 = d[1] - lim - k7, y1 = d[1] + lim + k7, i0 = clamp(Math.floor((1 - y1) * n / 2), 0, n), i1 = clamp(Math.ceil((1 - y0) * n / 2), 0, n);
@@ -54,7 +57,7 @@
           if (Math.abs(x - d[0]) > lim + k7 || Math.abs(z - d[2]) > lim + k7) continue; const h = hv(id, seed + slot * 911), p = V.norm([x + (h[0] - 0.5) * k7, y + (h[1] - 0.5) * k7, z + (h[2] - 0.5) * k7]); if (V.dist(p, d) > lim || fl.where && !fl.where(p, h) || this.civ && this.civ.bare(p, kind === 2 ? R.hulk(fl, h) : 0, R.hulk(fl, h))) continue; // тот же вопрос, что у рощи: чего не нарисовано, то и не держит
           const alt = R.sampleHeight(this.map, p) - c.uSea; if (c.uWet > 0.5 && alt < 0.03 || kind < 2 && alt > 0.6) continue;
           if (kind < 2) { const z = KS.gn(p[0] * 5 + slot * 3.7, p[1] * 5 + slot * 3.7, p[2] * 5 + slot * 3.7); if (z < fl.lo || z > fl.hi) continue; if (s.life / 3 * 1.25 - 0.12 - (1 - KS.smooth(0.1, 0.75, R.sampleWet(this.map, p))) * 0.75 < 0.03 + h[0] * 0.25) continue; if (c.uTemp - Math.max(alt, 0) * 0.42 - Math.pow(Math.abs(p[1]), 2.5) * 0.3 < 0.2) continue; }
-          let sc = KS.lerp(0.65, 1.4, h[1]) * fl.scale; if (kind === 2) sc *= h[0] * h[0] * 1.6 + 0.25; out.push({ dir: p, r: kind === 2 ? sc * 0.8 : sc * 0.12, sc, rot: h[2] * 6.283, rock: kind === 2 });
+          let sc = KS.lerp(0.65, 1.4, h[1]) * fl.scale; if (kind === 2) sc *= h[0] * h[0] * 1.6 + 0.25; out.push({ dir: p, r: kind === 2 ? sc * 0.8 : sc * 0.12, sc, rot: h[2] * 6.283, rock: kind === 2, bush: kind === 1, slot, top: tall[slot] && tall[slot].top, perch: tall[slot] && tall[slot].perch });
         }
       });
       return out;
@@ -69,9 +72,10 @@
       const wood = (d, r) => { const life = Math.round(this.e.live.life * 4); let q = near.find(q => q.map === this.map && q.life === life && V.dist(q.c, d) * R0 + r + 2.8 < q.r); if (!q) { const w = Math.max(16, r + 7); near.unshift(q = { c: d, r: w, map: this.map, life, l: this.trunks(d, w) }); near.length = Math.min(near.length, 3); } return q.l; };
       const trees = (d, r, out, walk) => { for (const t of wood(d, r)) { if (walk && !t.rock || V.dist(t.dir, d) * R0 > (t.rock ? t.sc * 1.3 : t.r) + r) continue; const q = t.rock ? W.thing(t, 'rock', () => sit(t.dir, t.rot, t.sc, -0.06)) : W.thing(t, 'bole', () => [V.mul(t.dir, this.ground(t.dir)), V.anyTangent(t.dir), t.dir, t.r]); if (q) out.push(q); } }; trees.low = true; W.src.push(trees);
       W.src.push((d, r, out) => { for (const it of this.items) { const s = SIZE[it.kind]; if (!s || V.dist(it.dir, d) * R0 > 1.6 * s * it.scale + r || this.alive && !this.alive(it)) continue; const t = W.thing(it, it.kind, () => sit(it.dir, it.rot, s * it.scale)); if (t) out.push(t); } if (this.e.live.post && V.dist(this.siteDir, d) * R0 < 7 + r) { const t = W.thing(W, 'post', () => sit(this.siteDir, 0.6, 1.1)); if (t) out.push(t); } });
+      W.src.push((d, r, out) => { if (this.fauna) for (const n of this.fauna.nests) if (V.dist(n.dir, d) * R0 < n.r * 1.5 + r) { const t = W.thing(n, 'den-' + n.k, () => { const u = V.norm(V.lerp(n.dir, this.normal(n.dir), 0.7)); return [V.mul(n.dir, this.ground(n.dir)), V.tangent(V.add(V.mul(n.x, Math.sin(n.rot)), V.mul(n.z, Math.cos(n.rot))), u), u, n.r]; }); if (t) out.push(t); } });
       this.forms = this.shapes();
     }
-    *shapes() { const M = KS.Mesh, K = this.solid.book, b = this.e.body; for (const [k, make] of [['rock', () => M.boulder(b.seed, this.e.lo.srf)], ['crystal', M.crystal], ['spire', M.spire], ['ember', M.ember], ['post', () => M.post([1, 1, 1])]]) { yield; yield* K.add(k, make().p, {}); } K.done = true; }
+    *shapes() { const M = KS.Mesh, K = this.solid.book, b = this.e.body; for (const [k, make] of [['rock', () => M.boulder(b.seed, this.e.lo.srf)], ['crystal', M.crystal], ['spire', M.spire], ['ember', M.ember], ['post', () => M.post([1, 1, 1])], ...(b.order === undefined ? [...KS.Nests.DENS, 'lair'].map(k => ['den-' + k, () => KS.Nests.build(k, b.seed, this.e.lo.srf)]) : [])]) { yield; yield* K.add(k, make().p, {}); } K.done = true; }
     hardStep() { if (!this.forms) return false; if (this.forms.next().done) this.forms = null; return true; }
   }
 
@@ -131,7 +135,7 @@
       if (p.hi) this.note(`◂ ${p.e.body.name}: ${size(p.hi.bytes + p.map.bytes)} → ${d ? d.length + ' Б' : '0 Б, отличий нет'}`);
       if (p.hi) p.hi.free();
       if (p.props) for (const k in p.props) p.props[k].free();
-      if (p.grove) p.grove.free(); if (p.folk) p.folk.free();
+      if (p.grove) p.grove.free(); if (p.wild) p.wild.free(); if (p.folk) p.folk.free();
       p.kinds.forEach(k => p.drop(k)); p.unsettle();
       this.planet = null;
     }
