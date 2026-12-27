@@ -100,9 +100,10 @@
 
 
   // --- обозы. at(назад, вбок) — точка пути: [место, вперёд, вверх]
-  const go = (E, a, q, t, v, act, st) => { E.man(a, q[0], q[1], q[2], { yaw: sin(t * 0.5 + a.ph * 9) * 0.25, ...st }, act); return q; };
+  const go = (E, a, q, t, v, act, st) => { const P = E.man(a, q[0], q[1], q[2], { yaw: sin(t * 0.5 + a.ph * 9) * 0.25, ...st }, act); return P && P.length && a.F ? [P, a.F, a.up] : q; }; // цепи и постромки держатся за настоящее место тела
   const file = (E, L, at, t, v, act, st, gap, side) => L.forEach((a, i) => go(E, a, at((i >> (side ? 1 : 0)) * gap, side ? (i % 2 ? side : -side) : 0), t, v, act, typeof st === 'function' ? st(i, a) : st));
-  const pull = (E, n, at, back, l) => { const a = at(back - l * 0.45, 0), b = at(back + l * 0.45, 0), P = V.lerp(a[0], b[0], 0.5), F = V.norm(V.sub(a[0], b[0])), U = V.norm(V.cross(F, V.cross(V.norm(P), F))); E.prop(n, P, 1, F, U); return [P, F, U]; };
+  const pull = (E, n, at, back, l) => { const a = at(back - l * 0.45, 0), b = at(back + l * 0.45, 0), P = V.lerp(a[0], b[0], 0.5), F = V.norm(V.sub(a[0], b[0])), U = V.norm(V.cross(F, V.cross(V.norm(P), F))), M = KS.Relics.WORKS[n] || KS.Relics.TOWERS[n], g = mob && mob.troop; E.prop(n, P, 1, F, U); if (g && M) mob.cart(g, P, F, U, M.w, M.d); return [P, F, U]; };
+  let mob = null; // толпа, которой сейчас принадлежит обоз: повозка занимает в ней место
   // конвоир идёт следом и щёлкает хлыстом над головами. swing — секунда взмаха
   const swing = (a, t) => cyc(t, 4.2, a.ph)[0] * 4.2 - 0.9, crack = (E, a, q, t, l, w) => lash(E, a, q[0], q[1], q[2], swing(a, t), l * a.size, w, 0.95, a.q % 50);
   const TROOP = [
@@ -149,11 +150,30 @@
   ];
   // v — скорость, gap — сколько пути между обозами
   const PACE = [[0.62, 40], [0.6, 40], [0.7, 42], [0.42, 38], [0.55, 44], [0.7, 95], [0.62, 42]];
+  // Обоз — одно длинное тело. Вожак смотрит на дорогу: стоящего или игрока отряд обтекает змейкой, перед идущим поперёк и перед чужим обозом притормаживает — тяжёлый с задержкой, — а потом навёрстывает.
+  // g.lag — на сколько пути отстал от расписания, g.jog — где и на сколько дорожка отряда отходит вбок
+  const bump = x => 1 - smooth(0.25, 1, Math.abs(x)), veer1 = (g, s) => g.jog ? g.jog.k * bump((s - g.jog.s) / (2.4 + (g.bod ? g.bod.l * 1.6 : 0))) : 0;
+  Net.prototype.lead = function (g, s, t) {
+    const B = this.o.crowd, dt = B.dt, r = g.ring, half = Math.max(g.side + Math.max(...g.L.map(a => a.bod ? a.bod.r : 0.1)), g.bod ? g.bod.r + 0.04 : 0), len = g.q.len || g.L.length, A = []; let want = 1, seen = false; for (let c = 0.2; c < 3.5; c += 0.45) { const [d, h, f] = this.on(r, s + c), F = V.tangent(f, d); A.push([V.mul(d, h), F, V.cross(F, d), c]); }
+    const near = B.around(A[3][0], 2.6); if (B.hero && !near.includes(B.hero) && V.dist(B.hero.P, A[0][0]) < len + 3) near.push(B.hero);
+    for (const q of near) {
+      if (q.own === g) continue; let p = null, m = 9; for (const e of A) { const l = V.dist(e[0], q.P); if (l < m) { m = l; p = e; } } let al, lat; if (p) { const d = V.sub(q.P, p[0]); al = p[3] + V.dot(d, p[1]); lat = V.dot(d, p[2]); if (Math.abs(V.dot(d, V.norm(q.P))) > 0.5) continue; }
+      if (q === B.hero && (!p || al < 0.1)) for (let c = 0; c < len + 1; c += 0.45) { const [d, h, f] = this.on(r, s - c), P = V.mul(d, h), l = V.dist(P, q.P); if (l < m) { m = l; const F = V.tangent(f, d), w = V.sub(q.P, P); p = [P, F, V.cross(F, d), -c]; al = -c + V.dot(w, F); lat = V.dot(w, p[2]); } } if (!p) continue;
+      const f1 = Math.abs(V.dot(q.F, p[1])), x1 = Math.abs(V.dot(q.F, p[2])), front = al - q.l * f1 - q.r, need = half + q.l * x1 + q.r + 0.06, v = V.dot(q.v, p[1]), sp = V.len(q.v); if (front > 3.1 || al + q.l * f1 + q.r < (q === B.hero ? -len : 0)) continue; if (Math.abs(lat - veer1(g, s + al)) >= need) { if (g.jog && Math.abs(g.jog.s - s - al) < 1.4) seen = true; continue; }
+      if (sp < 0.3 && (q === B.hero || q.kind < 3)) { // стоит на дороге: обойти, если с той стороны есть полотно или ровная земля
+        const j = g.jog, lim = this.w / 2 - half + (this.over(V.norm(q.P)) > 0 ? -0.05 : 0.55), e = [lat - need, lat + need].filter(k => Math.abs(k) <= lim).sort((a, b) => Math.abs(a) - Math.abs(b) - (j ? 0.8 * (Math.sign(a) - Math.sign(b)) * Math.sign(j.aim) : 0))[0]; seen = true; if (e === undefined || j && Math.abs(j.s - s - al) > 1.5 && Math.abs(j.k) > 0.05) want = Math.min(want, clamp((front - 0.25) / 0.7, 0, 1)); else { if (!j) g.jog = { s: s + al, k: 0, aim: e }; else { if (Math.abs(j.k) < 0.05) j.s = s + al; j.aim = e; } if (front > 0 && Math.abs(veer1(g, s + al) - e) > 0.12) want = Math.min(want, clamp((front - 0.1) / 0.8, 0.12, 1)); } }
+      else if (front > -0.1 && v < g.v * 0.9) want = Math.min(want, clamp((front - 0.2) / (q.kind < 3 ? 0.5 : 0.9), 0, 1));
+    }
+    // на перекрёстке двух дорог: кто уже на нём, тот и едет; иначе по жребию
+    for (const h of this.troops) if (h !== g && h.ring !== r && h.tt >= B.frame - 1 && V.dist(h.at, A[0][0]) < 14) { let hit = -1, mine = false, his = false; const hs = h.s + t * h.v - h.lag, hl = h.q.len || h.L.length; for (let c = -0.4; c < hl + 3.2; c += 0.5) { const [d, y] = this.on(h.ring, hs + 2.8 - c), P = V.mul(d, y); for (const e of A) if (V.dist(e[0], P) < 0.95 && (hit < 0 || e[3] < hit)) hit = e[3]; if (hit >= 0 && c > 2.4) { const w = V.dist(P, A[Math.min(A.length - 1, Math.round((hit - 0.2) / 0.45))][0]); if (w < 1) his = true; } } if (hit < 0) continue; mine = hit < 0.5; if (!mine && (his || h.rate > 0.3 && hash01(h.id, 5) > hash01(g.id, 5))) want = Math.min(want, clamp((hit - 0.75) / 1, 0, 1)); }
+    const j = g.jog; if (j) { if (!seen && j.s < s - len - 1) g.jog = null; else j.k += clamp(j.aim - j.k, -0.5 * dt, 0.5 * dt); } if (want >= 1 && g.lag > 0.03) want = 1 + Math.min(0.3, 0.1 + g.lag * 0.1); g.rate = lerp(g.rate, want, 1 - Math.exp(-dt * (g.q.len ? want < g.rate ? 2.6 : 1.1 : 4))); g.lag = Math.max(0, g.lag + dt * g.v * (1 - g.rate));
+  };
   Net.prototype.act = function (E, t) {
-    if (this.lines.length) this.sail(E, t); const k = this.k, [v0, gap] = PACE[k]; if (!this.troops) { this.troops = []; const r = new Rng(hash(this.o.b.seed, 7100)); let c = 0; this.rings.forEach((ring, j) => { const n = Math.max(1, Math.floor(ring.len / gap)); if (ring.len < 26) return; for (let i = 0; i < n; i++) { const q = TROOP[k][c++ % TROOP[k].length]; this.troops.push({ ring, q, s: ring.len * i / n, v: v0, L: cast(k, hash(this.o.b.seed, 7200 + c), q.who) }); } }); }
-    const eye = E.eye, R0 = this.R; for (const g of this.troops) {
-      const s = g.s + t * g.v, r = g.ring, i = Math.floor(((s / r.step) % r.d.length + r.d.length) % r.d.length), d = r.d[i], y = r.y[i], dx = d[0] * y - eye[0], dy = d[1] * y - eye[1], dz = d[2] * y - eye[2]; if (dx * dx + dy * dy + dz * dz > 5600) continue; if (!E.see(V.mul(d, y), 75)) continue;
-      const at = (b, side) => { const [e, h, f] = this.on(r, s - b), F = V.tangent(f, e); return [V.mul(side ? V.norm(V.mad(e, V.cross(F, e), side / R0)) : e, h + 0.02), F, e]; }; g.q.f(E, g.L, at, t, g.v); if (g.q.load) for (const a of g.L.slice(g.q.from || 0)) if (a.P) E.prop(g.q.load, V.mad(V.mad(a.P, a.up, 0.24 * a.size), a.F, 0.2 * a.size), a.size, a.F, a.up);
+    if (this.lines.length) this.sail(E, t); const k = this.k, [v0, gap] = PACE[k]; if (!this.troops) { this.troops = []; const r = new Rng(hash(this.o.b.seed, 7100)); let c = 0; this.rings.forEach((ring, j) => { const n = Math.max(1, Math.floor(ring.len / gap)); if (ring.len < 26) return; for (let i = 0; i < n; i++) { const q = TROOP[k][c++ % TROOP[k].length]; this.troops.push({ ring, q, id: c, lag: 0, rate: 1, jog: null, side: 0, tt: -9, bod: null, s: ring.len * i / n, v: v0, L: cast(k, hash(this.o.b.seed, 7200 + c), q.who) }); } }); }
+    const eye = E.eye, R0 = this.R, B = this.o.crowd; for (const g of this.troops) {
+      let s = g.s + t * g.v - g.lag; const r = g.ring, i = Math.floor(((s / r.step) % r.d.length + r.d.length) % r.d.length), d = r.d[i], y = r.y[i], dx = d[0] * y - eye[0], dy = d[1] * y - eye[1], dz = d[2] * y - eye[2]; if (dx * dx + dy * dy + dz * dz > 5600) continue; if (!E.see(V.mul(d, y), 75)) continue;
+      if (B.dt && g.tt === B.frame - 1 && dx * dx + dy * dy + dz * dz < 2700) { this.lead(g, s, t); s = g.s + t * g.v - g.lag; } else if (g.tt < B.frame - 1) { s += g.lag; g.lag = 0; g.rate = 1; g.jog = null; } g.tt = B.frame; g.at = V.mul(d, y); mob = B; B.troop = g; B.scene = g; /* отстал, пока никто не видел, — значит, уже нагнал */
+      const at = (b, side) => { const [e, h, f] = this.on(r, s - b), F = V.tangent(f, e); if (side > g.side || -side > g.side) g.side = Math.abs(side); side = (side || 0) + veer1(g, s - b); return [V.mul(side ? V.norm(V.mad(e, V.cross(F, e), side / R0)) : e, h + 0.02), F, e]; }; g.q.f(E, g.L, at, t, g.v); if (g.q.load) for (const a of g.L.slice(g.q.from || 0)) if (a.P) E.prop(g.q.load, V.mad(V.mad(a.P, a.up, 0.24 * a.size), a.F, 0.2 * a.size), a.size, a.F, a.up); mob = B.troop = B.scene = null;
     }
   };
   KS.Roads = { TROOP, CREW, PACE, haven, cast };

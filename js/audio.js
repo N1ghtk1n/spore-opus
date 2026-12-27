@@ -35,9 +35,15 @@
     if (!ac || muted || v < 0.02) return; let n = Math.random() < (0.35 + 26 * v * v) * dt ? 1 : 0; if (n && v > 0.6 && Math.random() < 0.3) n = 2;
     for (let i = 0; i < n; i++) { const t = ac.currentTime + i * 0.018, o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.setValueAtTime(1500 + Math.random() * 900, t); o.frequency.exponentialRampToValueAtTime(500, t + 0.006); g.gain.setValueAtTime(0.045 + 0.03 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.011); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.015); }
   }
+  // Недовольный возглас того, кого задели: k — 1 буркнул, 2 вскрикнул, 3 охнул и упал; v — громкость, big — во сколько раз он крупнее обычного жителя, q — у каждого свой голос
+  let cried = 0;
+  function grunt(k, v, big, q) {
+    if (!ac || muted || v < 0.02 || ac.currentTime < cried) return; const t = ac.currentTime, L = [0, 0.16, 0.26, 0.42][k], hz = Math.max(48, Math.min(520, (150 + (q % 90)) * Math.pow(big, -0.5))), o = ac.createOscillator(), out = ac.createGain(); cried = t + 0.22; o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * (k === 2 ? 1.5 : 1.05), t); o.frequency.exponentialRampToValueAtTime(hz * (k === 3 ? 0.55 : k === 2 ? 1.15 : 0.8), t + L);
+    out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime([0, 0.16, 0.3, 0.34][k] * v, t + 0.02); out.gain.exponentialRampToValueAtTime(0.001, t + L); const s = Math.pow(big, -0.25); /* два резонанса гортани: «м», «эй», «ох» */ for (const [f, g] of [[0], [[320, 1], [900, 0.3]], [[560, 1], [1750, 0.7]], [[480, 1], [860, 0.7]]][k]) { const b = ac.createBiquadFilter(), w = ac.createGain(); b.type = 'bandpass'; b.Q.value = 6; b.frequency.value = f * s; w.gain.value = g * 2.2; o.connect(b); b.connect(w); w.connect(out); } out.connect(master); o.start(t); o.stop(t + L + 0.05);
+  }
   function blip(notes, len) {
     if (!ac || muted) return;
     notes.forEach((hz, i) => { const t = ac.currentTime + i * 0.07, o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = hz; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.13, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + (len || 0.25)); o.connect(g); g.connect(master); o.start(t); o.stop(t + (len || 0.25) + 0.05); });
   }
-  window.KS.A = { start, level, blip, engine, splash, boom, geiger, toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.5; return muted; } };
+  window.KS.A = { start, level, blip, engine, splash, boom, geiger, grunt, toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.5; return muted; } };
 })();

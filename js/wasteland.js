@@ -290,7 +290,7 @@
   // насколько здесь фонит, 0..1: по нему трещит счётчик
   const rad = (o, d, h) => { let v = 0.03; if (o.hot) for (const q of o.hot) { const l = V.dist(q.d, d) * o.R; if (l < q.r * 1.8) v = Math.max(v, q.v * (1 - smooth(q.r * 0.3, q.r * 1.8, l))); } return v * (1 - smooth(4, 34, h || 0)); };
   // над планетой пусто: только вороны, и те держатся земли
-  const sky = () => [], act = (o, E, t) => { for (const T of o.bands || []) for (const s of T.play) if (E.near(T, s)) s.f(E, t); };
+  const sky = () => [], act = (o, E, t) => { for (const T of o.bands || []) o.play(E, T, t); };
   // воронки, что дороги обходят стороной
   const block = o => U.surface(o.b).brushes.filter(q => q.hot && !o.towns.some(t => V.dist(t.c, q.dir) * o.R < t.T)).map(q => [q.dir, q.rad * o.R * 1.1]);
   KS.Waste = { UNDER, wilds, block, wildAt, sky, act, rad, G5, CROW };

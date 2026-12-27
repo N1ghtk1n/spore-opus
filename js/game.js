@@ -546,7 +546,8 @@
     if (l) L.goal = null; else if (L.goal) { const d = V.sub(L.goal.dir, f.dir), q = V.len(d) * Rp; if (q < 1.9) L.goal = null; else { w = V.tangent(d, f.dir); run = q > 5; } }
     const top = clamp(pilot.st.speed * UM * 1.15, 1.7, 3), sp = f.swim ? (run ? 1.1 : 0.7) : run ? top : 0.95; f.v = V.lerp(f.v, V.mul(w, sp), 1 - Math.exp(-dt * (f.onG || f.swim ? 9 : 1.5)));
     // Всё, что нарисовано твёрдым, твёрдо и под ногами (js/solid.js)
-    const W = p.solid, step = V.len(f.v) * dt, [nd, y, held] = W.walk(f.dir, f.r, f.v, dt, 0.13, pilot.tall, f.onG && !f.swim);
+    const W = p.solid, step = V.len(f.v) * dt; let [nd, y, held] = W.walk(f.dir, f.r, f.v, dt, 0.13, pilot.tall, f.onG && !f.swim);
+    { const y0 = Math.max(f.r, y), N = p.civ, B = N && (N.crowd || N); let q = B && B.bar ? B.bar(nd, y0, 0.13, pilot.tall) : nd; if (p.fauna) q = p.fauna.bar(q, y0, 0.13, pilot.tall); if (q !== nd) { const e = W.push(q, y0, 0.13, pilot.tall); if (e !== q) q = f.dir; nd = q; held = held || 1; } } // сквозь жителя, повозку и зверя не пройти; прижали к стене — остаётся на месте
     if (held === 2) f.v = V.mul(f.v, 0.4); else if (held) { const got = V.mul(V.sub(nd, f.dir), Rp / Math.max(dt, 1e-3)); if (V.len(got) < V.len(f.v)) f.v = got; } // круче 60° не залезть; у стены — скользит вдоль
     if (L.goal) { L.stuck = V.len(V.sub(nd, f.dir)) * Rp < sp * dt * 0.25 ? (L.stuck || 0) + dt : 0; if (L.stuck > 1) { L.goal = null; L.stuck = 0; } }
     f.dir = nd; f.v = V.mad(f.v, nd, -V.dot(f.v, nd)); L.cf = V.tangent(L.cf, nd); L.dir = nd;
@@ -573,7 +574,7 @@
       const vx = Math.abs(V.dot(to, cam.right)), vy = Math.abs(V.dot(to, cam.up)), vz = Math.max(0, V.dot(to, cam.fwd)); if (vy > vz * tn + 2 || vx > vz * tn * R.view.asp + 2) continue; // за краем экрана
       const up = d < 40 ? V.norm(V.lerp(a.dir, p.normal(a.dir), 0.45)) : a.dir, fw = V.tangent(a.fwd, up), rt = V.cross(up, fw), near = d < 13;
       const o = C.pose(k.sk, { phase: a.phase, gait: a.gait, run: a.run, step: a.step, yaw: a.yaw, pitch: a.pitch, graze: a.graze, bite: a.bite, dead: a.dead, t: g.t + a.q % 97, ground: near ? (x, z) => { const q = V.add(pos, V.add(V.mul(rt, x * s), V.mul(fw, z * s))), l = V.len(q), n = V.mul(q, 1 / l); return (p.ground(n) - V.dot(q, n)) / s; } : undefined }, bones);
-      R.creature(cam, d < 26 ? k.hi : k.lo, o, R.shipMatrix({ up, fwd: fw, pos, size: s }), a.dir, L0(), sky3, atm, false, undefined, undefined, d < 6 ? 1 - R.close(cam, pos, up, fw, k.sk, s) : 0, a.dead > 0.5 ? 1 : Math.max(C.blink(a.q, g.t), a.state === 'rest' ? 0.75 : 0)); shades.push([pos, up, fw, k, s, d]); p.seen.push(a); if (d < 14) R.tread(pos, Math.max(0.12, k.sk.box[1][0] * s * 0.9) + 0.06);
+      R.creature(cam, d < 26 ? k.hi : k.lo, o, R.shipMatrix({ up, fwd: fw, pos, size: s }), a.dir, L0(), sky3, atm, false, undefined, undefined, d < 6 ? 1 - R.close(cam, pos, up, fw, k.sk, s) : 0, a.dead > 0.5 ? 1 : Math.max(C.blink(a.q, g.t), a.state === 'rest' ? 0.75 : 0)); shades.push([pos, up, fw, k, s, d]); p.seen.push(a); if (d < 14) { const w = Math.max(0.12, k.sk.box[1][0] * s * 0.9) + 0.06, b = KS.Bodies.box(k.sk), l = b.l * s / UM; /* длинный зверь раздвигает кусты всем телом, а не серединой */ if (l > w * 0.8) for (const e of [1, -1]) R.tread(V.mad(pos, fw, (b.c * s / UM) + e * l * 0.8), w); else R.tread(pos, w); }
     }
     for (const [pos, up, fw, k, s, d] of shades) if (d < 70) R.blob(cam, V.mad(pos, up, 0.035), up, fw, Math.max(0.35, k.sk.box[1][0] * 1.1) * s, k.s.st.length * 0.55 * s, 0.42 * (1 - smooth(45, 70, d)));
   }
@@ -627,7 +628,7 @@
 
     // звери живут на планете всё время, пока ты здесь
     if (p.fauna) { const E = cam ? cam.eye : L.dir; p.fauna.watch(cam && V.len(E) - p.R > 165 ? null : V.norm(E)); p.fauna.update(dt, g.t, L.mode === 'land' || wetCam ? null : { dir: me, foot: !!foot, run: foot && foot.run > 0.4, alt: foot ? 0 : L.h, flash: L.flashNow }); L.flashNow = false; if (g.level !== 'planet') return; }
-    if (p.civ) { const ed2 = V.norm(eye); p.civ.update(dt, g.t, L.sun, ed2, V.len(eye) - gnd(p, ed2)); if (p.civ.land && p.civ.land.rad) KS.A.geiger(p.civ.land.rad(p.civ, ed2, V.len(eye) - gnd(p, ed2)), dt); }
+    if (p.civ) { const ed2 = V.norm(eye); p.civ.hero = foot ? { P: V.mul(foot.dir, foot.r), F: foot.fwd, v: foot.v, r: 0.13, h: pilot.tall } : null; if (!p.civ.cry) { p.civ.cry = true; const cry = (k, dir, y, m, q) => { const d = V.dist(V.mul(dir, y || p.ground(dir)), cam.eye); if (d < 13) KS.A.grunt(k, Math.pow(1 - d / 13, 1.6), Math.max(0.1, m / 0.014), q); }; if (p.civ.crowd) p.civ.crowd.noise = (k, b) => cry(k, V.norm(b.P), V.len(b.P), b.m, b.id); else p.civ.noise = (k, a) => cry(k, a.dir, 0, a.bm, a.q); } p.civ.update(dt, g.t, L.sun, ed2, V.len(eye) - gnd(p, ed2)); if (p.civ.land && p.civ.land.rad) KS.A.geiger(p.civ.land.rad(p.civ, ed2, V.len(eye) - gnd(p, ed2)), dt); }
 
     // диковины мёртвых планет
     if (p.sights && p.map) for (const ev of p.sights.step(dt, g.t, p.e.live, L.mode === 'fly' && !g.out || foot ? { dir: me, h: foot ? 99 : L.h, fwd: cam ? cam.fwd : L.cf } : null)) {

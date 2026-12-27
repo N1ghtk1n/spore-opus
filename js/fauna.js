@@ -129,7 +129,7 @@
                 if (a.state === 'stalk') { toward(d, 1); sp = walk * 1.5; if (q < 5.5 || q < 9 && (T.v || 0) > walk * 1.6) a.state = 'chase'; }
                 else { // рывок: пока есть силы, хищник быстрее своей добычи, но хватает его ненадолго
                   const prey = T.player ? 0 : T.s.st.speed * UM; toward(d, 1); sp = Math.max(top * 1.1, prey * 1.33); a.stam -= dt / 10; if (a.stam <= 0) { a.state = 'rest'; a.timer = 14; a.stam = -0.6; a.target = null; } }
-                const beast = !T.player && !T.folk, bite = beast ? q < 6 && this.jaw(a, T) < 0.12 : q < hit; if (beast ? bite : q < hit * 0.8) sp = Math.min(sp, T.player ? 0.1 : T.v); // вплотную держит скорость добычи
+                const beast = !T.player && !T.folk, bite = beast ? q < 6 && this.jaw(a, T) < Math.max(0.12, 0.62 * this.build(a).r) : q < hit; if (beast ? bite : q < hit * 0.8) sp = Math.min(sp, T.player ? 0.1 : T.v); // вплотную держит скорость добычи
                 if (bite && a.cd <= 0 && a.target) { a.cd = 1.1; a.bite = 1; if (T.player) this.env.onBite(clamp(8 + a.s.st.mass * 0.06, 8, 22), a); else if (T.folk) { T.hit = a; a.state = 'rest'; a.target = null; a.timer = 5; a.hunger = 0.3; } else { T.hp -= 0.5; T.cd = 0; if (T.hp <= 0) { this.kills++; T.eater = a; T.timer = 26; T.state = 'dead'; a.state = 'eat'; a.timer = 13; a.hunger = 0; a.stam = 1; } } }
               }
             }
@@ -175,21 +175,25 @@
     // Тела не проходят друг сквозь друга: каждое — толстая линия от хвоста до головы. Кто вошёл в соседа, расходится с ним поровну от ближайших точек двух спин.
     // Сдвиг войдёт в следующий шаг, и ноги его отработают
     part(dt) {
-      const R = this.env.R, A = this.animals, z = Math.min(1, dt * 9), far = this.eye; A.forEach((a, i) => { a.n0 = i; });
+      const R = this.env.R, A = this.animals, z = Math.min(1, dt * 12), far = this.eye; A.forEach((a, i) => { a.n0 = i; });
       for (const a of A) {
         if (a.hp <= 0 || far && this.dist(far, a.dir) > 80) continue; const p = this.build(a);
         for (const b of a.h.near) {
-          if (b.n0 <= a.n0 || b.hp <= 0) continue; const hunt = a.target === b || b.target === a, q = this.build(b), d = V.sub(V.mad(V.mul(V.sub(a.dir, b.dir), R), a.fwd, p.c), V.mul(b.fwd, q.c)), l = V.len(d), m = (p.r + q.r) * (hunt ? 0.8 : 1), M = hunt ? m : m + ROOM; if (l > p.l + q.l + M) continue;
+          if (b.n0 <= a.n0 || b.hp <= 0) continue; const hunt = a.target === b || b.target === a, q = this.build(b), d = V.sub(V.mad(V.mul(V.sub(a.dir, b.dir), R), a.fwd, p.c), V.mul(b.fwd, q.c)), l = V.len(d), m = (p.r + q.r) * (hunt ? 0.95 : 1.1), M = hunt ? m : m + ROOM; if (l > p.l + q.l + M) continue;
           const e = V.dot(a.fwd, b.fwd), u = V.dot(a.fwd, d), v = V.dot(b.fwd, d), k = 1 - e * e, h = clamp(e * (k > 0.01 ? clamp((e * v - u) / k, -p.l, p.l) : 0) + v, -q.l, q.l), s = clamp(e * h - u, -p.l, p.l), near = V.sub(V.mad(d, a.fwd, s), V.mul(b.fwd, h)), g = V.len(near); if (g >= M) continue;
           const f = Math.min(1, g / (0.35 * m)), D = V.add(V.mul(near, g > 1e-4 ? f / g : 0), l > 0.02 ? V.mul(d, (1 - f) / l) : V.mul(V.cross(a.dir, a.fwd), 1 - f)), o = V.mul(D, 1 / Math.max(0.2, V.len(D))); /* спины скрестились — расходятся от середины к середине */
-          if (!hunt) { const y = V.mul(o, Math.min(1.5, (M - g) / ROOM)); a.shun = V.add(a.shun || [0, 0, 0], y); b.shun = V.sub(b.shun || [0, 0, 0], y); } if (g >= m) continue; const X = V.mul(o, (m - g) * 0.5 * z); a.nudge = V.add(a.nudge || [0, 0, 0], X); b.nudge = V.sub(b.nudge || [0, 0, 0], X);
+          if (!hunt) { const y = V.mul(o, Math.min(1.5, (M - g) / ROOM)); a.shun = V.add(a.shun || [0, 0, 0], y); b.shun = V.sub(b.shun || [0, 0, 0], y); if (g < m + ROOM * 0.5) a.tight = b.tight = this.t + 0.2; } /* бок о бок длинное тело поворачивает осторожно, чтобы не ударить соседа крупом */ if (g >= m) continue;  const w = this.heft(b) / (this.heft(a) + this.heft(b)), X = V.mul(o, (m - g) * z); a.nudge = V.add(a.nudge || [0, 0, 0], V.mul(X, w)); b.nudge = V.sub(b.nudge || [0, 0, 0], V.mul(X, 1 - w)); /* отступает тот, кто легче */
         }
       }
     }
+    // Игрок упёрся в зверя: d — где он хочет встать на высоте y
+    bar(d, y, r, tall) { let D = d; for (const a of this.animals) { if (a.hp <= 0 || a.target && a.target.player || this.dist(a.dir, d) > 4) continue; const q = this.build(a); D = KS.Bodies.block(D, y, r, tall, V.mul(a.dir, this.env.ground ? this.env.ground(a.dir) : y), V.tangent(a.fwd, a.dir), a.dir, q.r * 0.9, q.l, q.c, 2 * q.r + 0.4 * a.size, false); } return D; }
     // сколько от морды охотника до тела добычи
     jaw(a, T) { const R = this.env.R, p = this.build(a), q = this.build(T), d = V.sub(V.mad(V.mul(V.sub(a.dir, T.dir), R), a.fwd, p.c + p.l), V.mul(T.fwd, q.c)); return V.len(V.mad(d, T.fwd, -clamp(V.dot(T.fwd, d), -q.l, q.l))) - q.r - p.r * 0.5; }
     // толщина, полдлины и середина тела в мире: у длинной шеи она далеко впереди ног
     build(a) { const s = a.s; if (!s.trim) { const sk = s.sk || (s.sk = C.skeleton(s.g)), z = sk.S.map(p => p[2]); s.trim = [0.86 * Math.max(...sk.r, ...sk.limbs.map(l => 0.9 * Math.max(...l.j.slice(0, 3).map(j => Math.abs(j[0]) + l.r[1] * 0.5)))), (Math.max(...z) - Math.min(...z)) / 2, (Math.max(...z) + Math.min(...z)) / 2]; } const k = UM * a.size; return { r: s.trim[0] * k, l: s.trim[1] * k, c: s.trim[2] * k }; }
+    // вес тела: как у жителей, по объёму скелета (взрослый житель — около 0,014)
+    heft(a) { const s = a.s; if (!s.bulk) s.bulk = KS.Bodies.box(s.sk || (s.sk = C.skeleton(s.g))).m; return s.bulk * a.size ** 3; }
     // стволы и камни вплотную к зверю; список обновляется несколько раз в секунду, а не каждый кадр
     trees(a) { if (!(a.treeT > this.t)) { a.treeT = this.t + 0.3 + a.q % 7 * 0.02; a.trees = this.woods(a.h).filter(k => this.dist(k.dir, a.dir) < k.r + 2.8); } return a.trees; }
     move(a, W, sp, dt, look) {
@@ -198,7 +202,7 @@
         let w = V.tangent(W, a.dir); const ok = u => this.dry(V.norm(V.mad(a.dir, u, 0.9 / R)));
         if (!ok(w)) { const s = V.cross(a.dir, w), turn = k => V.norm(V.add(V.mul(w, Math.cos(k)), V.mul(s, Math.sin(k)))); w = [0.7, -0.7, 1.4, -1.4, 2.2, -2.2].map(turn).find(ok) || V.tangent(V.sub(a.h.home, a.dir), a.dir); }
         for (const k of L) { const d = V.sub(k.dir, a.dir), q = V.len(d) * R, m = k.r + room, f = V.dot(d, w) * R / (q || 1); if (q > m + 1.2 || f < 0.2 || q * Math.sqrt(1 - f * f) > m + 0.06) continue; /* впереди ствол: обойти с той стороны, что ближе */ const X = V.cross(a.dir, V.norm(d)), s = V.dot(X, w) < 0 ? -1 : 1, z = clamp((m + 1.2 - q) / 0.9, 0, 1); w = V.tangent(V.add(V.mul(w, 1 - z), V.mul(X, s * z)), a.dir); }
-        const c = clamp(V.dot(a.fwd, w), -1, 1), side = V.dot(V.cross(a.fwd, w), a.dir), ang = Math.acos(c), m = Math.min(ang, dt * (a.run > 0.4 ? 4.2 : 2.4)) * Math.sign(side || 1), s = V.cross(a.dir, a.fwd);
+        const c = clamp(V.dot(a.fwd, w), -1, 1), side = V.dot(V.cross(a.fwd, w), a.dir), ang = Math.acos(c), m = Math.min(ang, dt * (a.run > 0.4 ? 4.2 : a.tight > this.t ? 0.9 : 2.4)) * Math.sign(side || 1), s = V.cross(a.dir, a.fwd);
         a.fwd = V.norm(V.add(V.mul(a.fwd, Math.cos(m)), V.mul(s, Math.sin(m)))); if (ang > 1.2) sp *= 0.45; a.yaw = lerp(a.yaw, clamp(ang * Math.sign(side), -0.7, 0.7), dt * 4);
       } else sp = 0;
       if (look) { const w = V.tangent(V.sub(look, a.dir), a.dir), y = Math.atan2(V.dot(V.cross(a.fwd, w), a.dir), V.dot(a.fwd, w)); a.yaw = lerp(a.yaw, clamp(y, -1.1, 1.1), dt * 5); } else if (!sp) a.yaw = lerp(a.yaw, Math.sin(this.t * 0.4 + a.phase * 9) * 0.35, dt);
