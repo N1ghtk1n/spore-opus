@@ -193,7 +193,7 @@
   // Поза живого тела: дела из st.do, поверх них толчок h, потом взгляд. a помнит глаза; a.yaw — куда рассеянно смотрит, a.want — сколько телу осталось довернуть; see — [угол, вниз, удивлён], если рядом что-то случилось
   function live(sk, a, st, tool, t, h, see) {
     apply(sk, st, tool); if (h && h.do) { if (h.do[2] > 0.5) st.grab = null; play(sk, st, h.do[0], h.do[1], h.do[2]); } if (h && h.face) st.face = [h.face, 1]; let yaw = a.yaw + (a.want || 0), down = 0; const wrap = x => Math.atan2(sin(x), cos(x));
-    if (h) yaw = lerp(yaw, h.yaw, h.yk); else if (see) { yaw = wrap(see[0]); down = see[1]; if (see[2]) st.face = ['wonder', 1]; } else if (st.K && !st.stare && Math.abs(a.want || 0) < 0.6) [yaw, down] = toward(sk, st.K); // работает — смотрит, куда бьёт
+    if (h) yaw = lerp(yaw, h.yaw, h.yk); else if (see) { yaw = wrap(see[0]); down = see[1]; if (see[2]) st.face = [typeof see[2] === 'string' ? see[2] : 'wonder', 1]; } else if (st.K && !st.stare && Math.abs(a.want || 0) < 0.6) [yaw, down] = toward(sk, st.K); // работает — смотрит, куда бьёт
     const e = gaze(a, yaw, down, a.gazed === undefined ? 1 : Math.max(0, t - a.gazed)); a.gazed = t; st.yaw = e.yaw; st.pitch = (st.pitch || 0) + e.pitch; return st;
   }
   const MID = new Set(['drum', 'meat', 'book', 'paper', 'camera', 'ball']); // держат между ладонями

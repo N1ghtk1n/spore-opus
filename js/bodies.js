@@ -72,7 +72,7 @@
 
     // Место жителя: P, F, U — где он должен быть по формуле. → [место, взгляд]; за пределами круга вокруг камеры возвращается сама формула
     place(a, P, F, U, st, sk) {
-      const out = this.out, dt = this.dt; out[0] = P; out[1] = F; const d = V.dist(P, this.eye), y = V.len(P); if (!dt || d > FAR || st.fly || V.dot(U, P) < 0.7 * y) { a.bod = null; return out; } if (st.still || st.astride) { a.bod = null; return out; } /* кого везут, тот место занимает вместе с повозкой */
+      const out = this.out, dt = this.dt; out[0] = P; out[1] = F; const d = V.dist(P, this.eye), y = V.len(P); if (!dt || d > FAR || st.fly || a.sill || V.dot(U, P) < 0.7 * y) { a.bod = null; return out; } if (st.still || st.astride) { a.bod = null; return out; } /* кого везут, тот место занимает вместе с повозкой */
       let b = a.bod; if (b && b.frame === this.frame) { out[0] = b.P; out[1] = b.F; return out; } const x = box(sk), s = a.size, t = this.t;
       if (!b || b.frame !== this.frame - 1) b = a.bod = { a, id: a.q | 0, kind: 0, P, F, U, D: P, v: [0, 0, 0], f: F, sp: 0, rate: 1, lag: 0, o: 0, os: 0, side: 0, e: null, ev: null, push: null, turn: 0, H: [], head: 0, near: null, nearT: 0, wall: null, wallT: 0, wait: 0, thin: 0, from: null, fromT: -9, r: x.r * s * 0.95, l: x.l * s, c: x.c * s, h: x.h * s, m: x.m * s * s * s, own: null, scene: null, fresh: true };
       b.frame = this.frame; b.scene = this.scene; b.own = this.troop; b.U = U; this.now.push(b);
@@ -81,13 +81,13 @@
       if (!b.near || t > b.nearT) { b.near = this.around(P, 3.2); b.nearT = t + 0.16 + (b.id % 7) * 0.012; } else if (this.hero && !b.near.includes(this.hero) && V.dist(this.hero.P, P) < 3.2) b.near.push(this.hero);
       let N = P, Fn = F; if (busy === WALK || busy === CAST || b.lag > 0) [N, Fn] = this.stride(b, a, P, F, U, dt, fade, x); else { b.H.length = 0; b.rate = 1; b.os = 0; b.o *= Math.exp(-dt * 2.5); if (Math.abs(b.o) < 1e-3) b.o = 0; }
       if (b.e || b.push) { // толкают — отъезжает с разгоном, отпустили — сам переступает обратно
-        const e = b.e || (b.e = [0, 0, 0]), v = b.ev || (b.ev = [0, 0, 0]), p = b.push, back = held(a, t) ? -0.3 : fade < 0.5 ? -6 : -2, k = 1 - Math.exp(-dt * (p ? 16 : 7)); for (let i = 0; i < 3; i++) { v[i] = lerp(v[i], p ? p[i] : e[i] * back, k); e[i] += v[i] * dt; } b.push = null; const l = V.len(e); if (l > 0.75) { e[0] *= 0.75 / l; e[1] *= 0.75 / l; e[2] *= 0.75 / l; } if (l < 2e-3 && V.len(v) < 0.02) b.e = b.ev = null; else N = V.add(N, e); }
+        const e = b.e || (b.e = [0, 0, 0]), v = b.ev || (b.ev = [0, 0, 0]), p = b.push, back = held(a, t) ? -0.3 : fade < 0.5 ? -6 : b.soft > t ? -1.3 : -2, k = 1 - Math.exp(-dt * (p ? 16 : 7)); for (let i = 0; i < 3; i++) { v[i] = lerp(v[i], p ? p[i] : e[i] * back, k); e[i] += v[i] * dt; } b.push = null; const l = V.len(e); if (l > 0.75) { e[0] *= 0.75 / l; e[1] *= 0.75 / l; e[2] *= 0.75 / l; } if (l < 2e-3 && V.len(v) < 0.02) b.e = b.ev = null; else N = V.add(N, e); }
       if (N !== P && (b.e || b.o)) N = this.ground(b, N, b.base || P, U); this.touch(b, a, N, Fn, U, dt, busy); const was = b.P; b.P = N; b.F = Fn; const v = V.mul(V.sub(N, was), 1 / dt); b.v = V.dot(v, v) > 49 ? [0, 0, 0] : V.lerp(b.v, v, 1 - Math.exp(-dt * 14)); out[0] = N; out[1] = Fn; return out;
     }
 
     // ход по следу формулы: своим темпом и чуть в стороне
     stride(b, a, P, F, U, dt, fade, x) {
-      const t = this.t, H = b.H, W = b.kind === WALK, D = this.dodge, v0 = Math.max(b.sp, 0.05), stop = held(a, t); H.push([t, P, F]); if (b.sp > 0.03 || b.lag > 0) {
+      const t = this.t, H = b.H, W = b.kind === WALK, D = this.dodge, v0 = Math.max(b.sp, 0.05), stop = held(a, t) || a.pause > t; H.push([t, P, F]); if (b.sp > 0.03 || b.lag > 0) {
         const f = b.lag > 0.05 && b.dir ? b.dir : b.f, X = V.cross(U, f); const C = a.cart && a.cart.bod; D.start(Math.max(b.r * (b.thin > t ? 0.5 : 1), C ? C.r : 0), b.l + b.r + (C ? C.l + C.r + 0.3 : 0), v0 * Math.max(0.4, b.rate), b.o); /* толкает тележку — обходит вместе с ней */ if (fade > 0.3) for (const q of b.near) this.see(b, q, f, X, U, D, W);
         let want = D.want, side = 0; if (D.A.length) { const s = D.pick(W ? 0.85 : 0.3, D.busy ? c => this.free(b, X, c, U, f) : null, b.side); if (s === null) { side = b.o; want = Math.min(want, D.busy ? 0 : 1); } else side = s; } if (W && D.face) { const q = D.face; if (this.gate(b, q)) want = this.rank(b, q) ? Math.min(want, 0.15) : -0.75; } // разойтись негде: младший пятится до места пошире
         if (W && want > 0 && a.lane && a.lane.slim) want = Math.min(want, this.door(b, a.lane, U)); if (b.block > 0) { b.block -= dt; if (b.thin < t) want = Math.min(want, 0); } if (stop) want = 0;
@@ -102,7 +102,9 @@
       return [N, Fn];
     }
     // Отстал так, что не догнать: расписание ходока сдвигается на x секунд (Site.walk отсчитывает своё время от a.late), и след пути — вместе с ним
-    late(b, a, x) { const H = b.H, T = this.t - x; while (H.length > 1 && H[H.length - 1][0] > T) H.pop(); for (const h of H) h[0] += x; b.D = H[H.length - 1][1]; b.lag -= x; a.late = (a.late || 0) + x; b.head = Math.min(b.head, Math.max(0, H.length - 2)); b.fresh = true; }
+    late(b, a, x) { const H = b.H, T = this.t - x; while (H.length > 1 && H[H.length - 1][0] > T) H.pop(); for (const h of H) h[0] += x; b.D = H[H.length - 1][1]; b.lag -= x; if (a.soul) a.soul.slip(x); else a.late = (a.late || 0) + x; b.head = Math.min(b.head, Math.max(0, H.length - 2)); b.fresh = true; }
+    // начать отсчёт заново с места P: житель сошёл со своей дорожки или вернулся на неё. e — на сколько тело пока в стороне
+    rebase(a, P, e) { const b = a.bod; if (!b) return; if (!P) { a.bod = null; return; } b.H.length = 0; b.lag = b.o = b.os = b.side = b.head = b.wait = 0; b.rate = 1; b.D = b.base = P; b.near = null; b.e = e || null; b.ev = null; b.fresh = true; }
     // чья очередь идти: обоз, крупный, гружёный; при равных — по жребию, одному и тому же для обоих
     rank(b, q) { return this.score(b) > this.score(q); }
     score(b) { return b.kind === HERO ? 1e9 : b.kind === CART || b.kind === TROOP ? 50 + b.id % 97 * 0.01 : Math.log2(b.m + 1e-4) + (b.a && b.a.st && b.a.st.arm && b.a.st.armK && b.a.st.arm[0] > 0.8 ? 1.2 : 0) + (b.kind === 0 ? 3 : 0) + hash01(b.id, 77) * 0.9; }
@@ -146,7 +148,7 @@
     }
     // толкнули: n — куда. Тело отшатывается, а кто помельче — и отлетает на шаг
     shove(a, b, k, n, to, F, U, I) {
-      const X = V.cross(U, F), side = V.dot(n, X), fwd = V.dot(n, F); if (!jolt(a, k, b.l > 0.12 && k === 3 ? [side < 0 ? -1 : 1, 0] : [side, fwd], Math.atan2(V.dot(to, X), V.dot(to, F)), this.t)) return; /* длинное тело валится на бок */ this.hit[k]++; if (this.noise) this.noise(k, b);
+      const X = V.cross(U, F), side = V.dot(n, X), fwd = V.dot(n, F); if (!jolt(a, k, b.l > 0.12 && k === 3 ? [side < 0 ? -1 : 1, 0] : [side, fwd], Math.atan2(V.dot(to, X), V.dot(to, F)), this.t)) return; /* длинное тело валится на бок */ this.hit[k]++; if (this.noise) this.noise(k, b); if (this.tell && k > 1) this.tell(k, b);
       if (k > 1) { const v = b.ev || (b.ev = [0, 0, 0]), s = Math.min(1.3, 0.75 * I); if (!b.e) b.e = [0, 0, 0]; for (let i = 0; i < 3; i++) v[i] += n[i] * s; }
     }
 

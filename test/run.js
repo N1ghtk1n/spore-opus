@@ -1,7 +1,7 @@
 // node test/run.js — все проверки без браузера; группы независимы и идут параллельно
-// node test/run.js universe|bodies|fauna|editor|nations|orders|models0..models2|hell|war|saga|roads|moves|life0..life3|solid|crowd0..crowd3|meet — одна группа (life — сутки жизни поселения, по эпохам; solid, crowd и meet — пороги прибора test/clash.js; meet — встречи, очереди, заторы)
+// node test/run.js universe|bodies|fauna|editor|nations|orders|models0..models2|hell|war|saga|roads|moves|life0..life3|solid|crowd0..crowd3|meet|mind0|mind1 — одна группа (life — сутки жизни поселения, по эпохам; solid, crowd и meet — пороги прибора test/clash.js; meet — встречи, очереди, заторы; mind — пьесы, вести, должности)
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
-const GROUPS = ['universe', 'bodies', 'fauna', 'editor', 'nations', 'orders', 'models0', 'models1', 'models2', 'hell', 'war', 'saga', 'roads', 'moves', 'life0', 'life1', 'life2', 'life3', 'solid', 'crowd0', 'crowd1', 'crowd2', 'crowd3', 'meet'], only = process.argv[2];
+const GROUPS = ['universe', 'bodies', 'fauna', 'editor', 'nations', 'orders', 'models0', 'models1', 'models2', 'hell', 'war', 'saga', 'roads', 'moves', 'life0', 'life1', 'life2', 'life3', 'solid', 'crowd0', 'crowd1', 'crowd2', 'crowd3', 'meet', 'mind0', 'mind1'], only = process.argv[2];
 if (!only) {
   const { spawn } = require('child_process');
   const cores = Math.max(2, require('os').cpus().length - 1), wait = GROUPS.slice().reverse(), codes = []; // не больше, чем ядер: иначе все ждут друг друга
@@ -13,7 +13,7 @@ let group = 'universe';
 const CLOCK = { now: () => performance.now() }; // часы игры: тест может подменить их, чтобы не зависеть от загрузки машины
 const load = () => {
   const ctx = vm.createContext({ Math, btoa, atob, console, performance: CLOCK });
-  for (const f of ['core', 'atlas', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'moves', 'wild', 'ships', 'fauna', 'town', 'solid', 'civ', 'traffic', 'places', 'routes', 'sights', 'relics', 'inferno', 'spans', 'westland', 'paths', 'paving', 'bodies', 'orders', 'hell', 'ruins', 'wasteland', 'peoples', 'saga', 'greenwood', 'roads']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
+  for (const f of ['core', 'atlas', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'moves', 'wild', 'ships', 'fauna', 'town', 'solid', 'civ', 'traffic', 'places', 'routes', 'sights', 'relics', 'inferno', 'spans', 'westland', 'paths', 'paving', 'bodies', 'mind', 'duty', 'orders', 'hell', 'ruins', 'wasteland', 'peoples', 'saga', 'greenwood', 'roads', 'tales']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
   return ctx.KS;
 };
 const KS = load(), KS2 = load(), { U, D, V } = KS;
@@ -606,5 +606,40 @@ test('очереди на особых планетах: каждого обсл
     const E = { k: o.k, t: 0, eye: [0, 0, 0], ref: u => V.anyTangent(u), near: () => true, see: () => 1, dark: () => 1, man(a, P, F, u, st, act) { if (/очеред|кольц|руку|духом|снова|озер|пьян|захлёб|клин|кузнеца|лепёш|добавк/.test(act)) { const w = last.get(a); if (w && w[1] === f - 1) top = Math.max(top, V.dist(w[0], P) * 20); last.set(a, [P.slice(), f]); if (act.includes(word) || k === 2 && act.includes('захлёб')) who.set(a, 1); } a.act = act; a.st = st || {}; return o.man(a, P, F, u, a.st, E.t); }, ...Object.fromEntries('wake light line glow puddle puff prop aura wave chain burn shine'.split(' ').map(n => [n, no])) };
     E.eye = V.mul(T.c, o.R + 5); for (; f < 20 * 130; f++) { E.t = 500 + f / 20; o.crowd.begin(E.t, E.eye, null); for (const c of T.play) c.f(E, E.t); } console.log('      ' + o.b.name + ', ' + kind + ': обслужили ' + who.size + ', быстрее всего ' + top.toFixed(2)); assert(who.size >= 5, o.b.name + ': обслужили ' + who.size); assert(top < 3.2, o.b.name + ': прыжок ' + top); }
 });
+
+// --- разум: житель сам решает, пьесы идут по-разному, соседи отзываются (js/mind.js, js/tales.js, js/duty.js)
+const PLAYS = [[0, 'citadel', 'дозор'], [1, 'forge', 'кольцо'], [2, 'bones', 'кость'], [3, 'graves', 'строй мёртвых'], [4, 'pots', 'пёс на цепи'], [5, 'dump', 'отбросы'], [6, 'inn', 'караван']];
+// прожить место: E считает, что камера рядом; f(o, T, t) — раз в шаг
+const steady = L => { const n = Math.floor(L.length / 10), m = Array.from({ length: 10 }, (_, i) => L.slice(i * n, i * n + n).reduce((a, b) => a + b, 0) / n).sort((a, b) => a - b); return (m[4] + m[5]) / 2; }; // средняя цена кадра; медиана по десяти отрезкам, чтобы чужая нагрузка на компьютер не портила замер
+const dwell = (k, kind, secs, f) => {
+  const o = world(KS, k < 4 ? U.system(U.FOUR).bodies[k] : U.system([U.HELL, U.WAR, U.BOOK][k - 4]).bodies[0]), T = o.towns.find(q => q.kind === kind), no = () => { }, ok = P => assert(P.every(isFinite), 'не число'), L = [];
+  const E = { k, t: 0, eye: V.mul(T.c, o.R + 9), ref: u => V.anyTangent(u), near: t => t === T, see: P => V.dist(P, E.eye) < 60 ? 1 : 0, dark: () => 1, man(a, P, F, u, st, act) { a.act = act; a.st = st || {}; P = o.man(a, P, F, u, a.st, E.t); ok(P); return P; }, prop(n, P) { ok(P); }, ...Object.fromEntries('wake light line glow puddle puff aura wave chain fog'.split(' ').map(n => [n, no])) };
+  for (let i = 0; i < secs * 20; i++) { E.t = 100 + i / 20; const m = o.mind.ms; o.act(E, E.t); if (i > 100) L.push(o.mind.ms - m); if (f) f(o, T, E.t, E); } const mean = steady(L); L.sort((a, b) => a - b); return { o, T, mean, p99: L[Math.floor(L.length * 0.99)] };
+};
+for (const part of [0, 1]) { group = 'mind' + part;
+  PLAYS.forEach(([k, kind, name], n) => { if (n % 2 !== part) return; test('пьеса «' + name + '»: доходит до конца, второй раз идёт иначе, никто не застревает', () => {
+    const runs = [[]], acts = new Set(), was = new Map(); let q = null, times = 0; const secs = k === 6 ? 330 : 260, r = dwell(k, kind, secs, (o, T, t) => { q = q || o.mind.tales.get(T).find(e => e.name === name); if (q.times !== times) { times = q.times; runs.push([]); } q.L.forEach((s, i) => { if (!s.hide && was.get(s) !== s.act) { was.set(s, s.act); acts.add(s.act); runs[times].push(i + ' ' + s.act + ' ' + s.x.toFixed(1) + ' ' + s.z.toFixed(1)); } }); });
+    console.log('      сыграна ' + times + ' раз, дел ' + acts.size + ', решения ' + r.mean.toFixed(3) + ' мс, 99% кадров до ' + r.p99.toFixed(2) + ', застревали ' + r.o.mind.stuck); assert(times >= 1, 'не доиграна'); assert(acts.size >= 6); assert(r.mean < 0.5, 'долго решают: ' + r.mean); assert(r.o.mind.lost < 6, 'бросили дорогу: ' + r.o.mind.lost);
+    for (let i = 0; i + 2 < runs.length; i++) for (let j = i + 1; j + 1 < runs.length; j++) assert.notEqual(runs[i].join(), runs[j].join(), 'повторилась в точности'); // кто, что и где
+  }); });
+}
+group = 'mind0';
+test('упавший ящик: отзываются двое-трое ближайших, остальные разве что оглянутся', () => {
+  let told = 0, sum = 0; const hit = [], r = dwell(0, 'citadel', 120, (o, T, t) => { const M = o.mind; if (told < 5 && t > 110 + told * 20) { const a = M.seen.find(q => M.roam(q) && M.calm(q) && M.seen.filter(p => p !== q && V.dist(p.P, q.P) < 5 && M.calm(p)).length > 3); if (a) { M.news.length = 0; M.tell('грохот', a.P, a); hit.push([t, M.news[0]]); told++; } } });
+  for (const [, q] of hit) { assert(q.heard >= 2 && q.heard <= 3, 'отозвались ' + q.heard); sum += q.heard; } console.log('      ящиков ' + hit.length + ', отозвались ' + sum); assert(hit.length >= 3, 'некому ронять'); assert(r.o.mind.count['отклик: грохот'] >= sum);
+});
+group = 'mind1';
+test('дерево решений: берут верхнюю подходящую ступень, опасность прерывает нужду, а не наоборот', () => {
+  const M = KS.Mind, T = [['опасность', q => q.bear, () => 'бежит'], ['нужда', q => q.hungry, () => 'ест'], ['отдых', () => true, () => 'гуляет']]; assert.equal(M.choose(T, { bear: 1, hungry: 1 }), 'бежит'); assert.equal(M.choose(T, { hungry: 1 }), 'ест'); assert.equal(M.choose(T, {}), 'гуляет');
+  let log = ''; const j = M.play((function* () { log += 'а'; yield 1; log += 'б'; const v = yield t => t > 5 ? 'в' : undefined; log += v; yield [0.5, 1]; log += 'г'; })()); for (let t = 0; t < 8; t += 0.1) M.go(j, t); assert.equal(log, 'абвг'); assert(j.over); assert(M.RANK.опасность < M.RANK.нужда && M.RANK.нужда < M.RANK.отдых);
+  let done = false; dwell(6, 'citadel', 60, (o, T, t) => { const M = o.mind; if (done || t < 110) return; const a = M.seen.find(q => M.roam(q) && M.calm(q)); if (!a) return; done = true; const s = M.take(a, M.constructor && KS.Mind.RANK.отдых, function* (s) { yield s.play('look', 30, 'глазеет'); }); assert(M.urge(a, KS.Mind.RANK.опасность, s => M.flee(s, a.P)), 'опасность не прервала отдых'); assert.equal(M.urge(a, KS.Mind.RANK.отдых, s => M.flee(s, a.P)), null, 'отдых прервал бегство'); assert.equal(a.soul, s); }); assert(done);
+});
+['вождь и общая куча', 'староста и стража на стене', 'мэр, смены и фонарщики', 'мэр и прохожие'].forEach((name, e) => { group = 'mind' + e % 2; test('эпоха: ' + name, () => {
+  const [star, i] = [[1111, 1], [3214, 1], [402, 1], [1221, 0]][e], b = U.system(star).bodies[i], srf = U.surface(b), R = U.worldR(b), civ = new KS.Civ.Civ(srf.nation, srf, { R, height: () => 1.3, sea: () => R, ground: () => R + 1.3, trunks: () => [] }); while (civ.step()); const T = civ.towns[0], role = ['chief', 'elder', 'mayor', 'mayor'][e], a = T.agents.filter(q => q.role === role); assert.equal(a.length, 1);
+  let g = 0, bd = 9, near = 0; const S = g => V.norm([Math.cos(g), 0.28, Math.sin(g)]); for (let n = 0; n < 720; n++) { const d = Math.abs(((T.hour(S(n / 720 * Math.PI * 2)) - 0.33 + 1.5) % 1) - 0.5); if (d < bd) { bd = d; g = n / 720 * Math.PI * 2; } } const dir = ((T.hour(S(g + 0.01)) - T.hour(S(g)) + 1.5) % 1) - 0.5 > 0 ? 1 : -1; let top = 0, f = 0; const ms = [];
+  for (; f < 30 * 250; f++) { g += dir * 0.018 / 30; civ.update(1 / 30, 1000 + f / 30, S(g), T.c, 20); ms.push(civ.ms || 0); for (const q of T.agents) { assert(isFinite(q.x + q.z + q.h), q.name); if (q.deck) { top++; assert(Math.abs(Math.hypot(q.x, q.z) - 13.6) < 0.6, 'идёт мимо стены'); assert(q.deck > R + 2.4, 'не на стене'); } } if (T.drops) for (const q of T.drops) assert(isFinite(q.x + q.z)); }
+  const n = T.tally; console.log('      ' + JSON.stringify(n).replace(/"/g, '')); assert(n['речь'] >= 1, 'никто не говорил'); assert((n['встреча'] || 0) >= 3, 'встреч нет'); assert(n['отклик: падение'] || n['отклик: грохот'] || n['отклик: удар'], 'соседи не отзываются'); assert(steady(ms) < 0.5, 'долго решают: ' + steady(ms)); if (e === 0) assert(T.heap && T.drops.some(q => q.heap) && n['в куче'], 'куча пуста'); if (e === 1) assert(top > 300 && n['обход стены'], 'на стене никого'); if (e === 2) assert(n['смена'] >= 2 && n['фонарь'] > 8, 'фонари не зажгли'); if (e < 3) assert(n['у порога'], 'ничего не принесли'); void near;
+}); });
+
 
 console.log('\nпройдено: ' + n);
