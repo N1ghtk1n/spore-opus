@@ -2,7 +2,7 @@
 // Без DOM и WebGL, сцены — функции времени, как у орденов (js/orders.js); рисует их тот же E (js/orderview.js). Игрока демоны не замечают
 (function (root) {
   'use strict';
-  const KS = root.KS, { V, C, U, Civ, Rng, hash, hash01, clamp, lerp, smooth } = KS, Tw = KS.Town, Rl = KS.Relics, O = KS.Orders, I = KS.Inferno, { bone } = Rl.kit, { body, cyc, win, curve, fly, hand, vel, lash, lashArm } = O.kit, TAU = 6.28318531, PI = Math.PI, sin = Math.sin, cos = Math.cos, K4 = 4;
+  const KS = root.KS, { V, C, U, Civ, Rng, hash, hash01, clamp, lerp, smooth } = KS, Tw = KS.Town, Rl = KS.Relics, O = KS.Orders, I = KS.Inferno, { bone } = Rl.kit, { body, cyc, win, curve, fly, hand, vel, lash, lashArm, trail, trip } = O.kit, TAU = 6.28318531, PI = Math.PI, sin = Math.sin, cos = Math.cos, K4 = 4;
   const IMP = 0, GOG = 1, DOG = 2, HORN = 3, BOSS = 4, FIRE = 5, ARCH = 6, KNIGHT = 7, SOUL = 8, PRIEST = 9;
 
   // wings — размах крыльев, arms — что в правой и левой руке, tilt — наклон оружия, когда рука опущена
@@ -70,7 +70,6 @@
   // ================= сцены
   O.TITLE[K4] = ['Пандемоний, престол Ада', 'престолу Ада']; O.PEOPLE[K4] = 'легионы демонов стерегут грешные души';
   Object.entries({ kennel: ['Псарня трёхглавых', 'псарне трёхглавых'], pots: ['Котлы грешников', 'котлам грешников'], drill: ['Плац рыцарей преисподней', 'плацу рыцарей преисподней'], lake: ['Огненное озеро', 'огненному озеру'], gate: ['Огненные врата', 'огненным вратам'], forge: ['Адская кузня', 'адской кузне'], gallows: ['Поле клеток', 'полю клеток'], pit: ['Адская дыра', 'адской дыре'], mine: ['Серные копи', 'серным копям'], palace: ['Покинутый дворец', 'покинутому дворцу'], range: ['Стрельбище огнеплюев', 'стрельбищу огнеплюев'], rite: ['Круг призыва', 'кругу призыва'] }).forEach(([k, v]) => { const n = O.NAME[k] = O.NAME[k] || []; n[K4] = v; });
-  Object.assign(O.LIFT, { hseal: 0.09 });
   const ARMOURY = [['hsword', 'hshield'], ['haxe'], ['hmace', 'hshield'], ['hsword'], ['hsword', 'hshield']];
   const crew = (T, n, kinds, act, arms) => T.folk(n, kinds, act).map(a => { if (arms !== undefined) a.arms = arms; else if (a.kind === KNIGHT) a.arms = ARMOURY[a.q % ARMOURY.length]; return a; });
   const ringPath = (l, a, b, x, z, wob) => Array.from({ length: 49 }, (_, i) => { const g = lerp(a, b, i / 48), q = l * (1 + (wob || 0) * sin(g * 3)); return [(x || 0) + sin(g) * q, (z || 0) + cos(g) * q]; });
@@ -111,8 +110,17 @@
     miner(T, x, z, fx, fz) { const [a] = crew(T, 1, [SOUL], 'долбит серу', ['hpick']); T.scene(x, z, 2, (E, t) => { const [u] = cyc(t, 1.9, a.ph), h = u < 0.6 ? smooth(0, 0.5, u) : 1 - smooth(0.6, 0.72, u); T.stand(E, a, x, z, fx, fz, { arm: [lerp(1, 2.6, h), lerp(1, 2.4, h)], armK: 1, pitch: 0.25 }, a.act); if (u > 0.7 && u < 0.85) E.puff(T.pos(x + fx * 0.5, z + fz * 0.5, 0.2), 0.3, 6, 4, a.q % 50); }); },
     cart(T, pts, v) { const [a] = crew(T, 1, [SOUL], 'толкает тележку с серой'); a.ph = T.r.next(); T.scene(0, 0, T.T, (E, t) => { const P = T.walk(E, a, t, v, pts, a.act, { off: 0.02, arm: [1.35, 1.35], armK: 1, pitch: 0.2 }); if (a.P === P && a.F) { const up = V.norm(P), d = V.norm(V.mad(P, a.F, -0.66)), e = V.norm(V.mad(P, a.F, 0.86)); E.prop('hcart', V.mul(e, T.civ.env.ground(e) + 0.02), 0.62, V.mul(V.tangent(a.F, e), -1), e); } }); },
     guard(T, k, x, z, fx, fz, act) { const [a] = crew(T, 1, [k], act || 'стоит на страже'); T.scene(x, z, 1, (E, t) => T.stand(E, a, x, z, fx, fz, { arm: [0.72, 0.4], armK: 1, tilt: [k === ARCH ? 0.1 : 0.42, 0], yaw: 0.5 * sin(t * 0.35 + a.ph * 9) }, a.act)); },
-    // из жерла выпрыгивают новорождённые бесы и улетают
-    hatch(T, n, r0) { crew(T, n, [IMP], 'рождается в огне').forEach((a, i) => { const g0 = i * 2.4 + 0.3; T.scene(0, 0, 9, (E, t) => { const [u, m] = cyc(t, 11, i / n), g = g0 + m * 1.9, s = sin(g), c = cos(g), j = clamp(u / 0.16, 0, 1), up0 = smooth(0.62, 1, u); if (u < 0.17) { const l = r0 * j + 0.2, Q = T.air(s * l, c * l, 0.1 + 3.4 * j * (1 - j) + 0.35 * j), d = T.at(s * l, c * l); E.man(a, Q, T.vec(s, c, d), d, { fly: 1, arm: [2.4, 2.4], armK: 1, bite: 0.8, z: smooth(0, 0.05, u) }, 'вырывается из жерла'); E.puff(Q, 0.9, 1, 7, a.q % 40); E.glow(T.pos(0, 0, 0.3), 3, 0.5 * (1 - j), 0.3); } else if (u < 0.6) T.stand(E, a, s * (r0 + 0.2), c * (r0 + 0.2), s, c, { arm: [lerp(0.6, 2.6, win(u, 0.25, 0.5, 0.06)), lerp(0.6, 2.2, win(u, 0.25, 0.5, 0.06))], armK: 1, bite: win(u, 0.25, 0.5, 0.06), yaw: sin(t * 2) * 0.6 }, 'пробует голос', 0.3); else soar(E, a, tt => { const q = clamp((cyc(tt, 11, i / n)[0] - 0.6) / 0.4, 0, 1); return T.air(s * (r0 + 0.2 + q * q * 9), c * (r0 + 0.2 + q * q * 9), 0.32 + q * q * 13); }, t, { act: 'улетает служить', st: { z: 1 - smooth(0.93, 1, u) } }); }, 20); }); }
+    // Новорождённых бесов выбрасывает из жерла на нижний конец уступа. Они бегут по виткам наверх, у прохода пробуют голос и улетают
+    hatch(T, n) {
+      const LONG = 46, V0 = 1.3, W = [0.14, -0.14, 0].map(e => trail([...Array.from({ length: 161 }, (_, i) => { const u = 2.44 * (1 - i / 160) + 0.02, g = u * TAU, l = 3.97 - u + e; return [-sin(g) * l, cos(g) * l]; }), [-0.1 - e, 4.7], [-e * 2, 5.8]])), top = W[0].len / V0 + 0.5 + 1.6;
+      const L = crew(T, n, [IMP], 'рождается в огне'); T.scene(0, 0, 9, (E, t) => L.forEach((a, i) => {
+        const [u, m] = cyc(t, LONG, i / n), s = u * LONG, w = W[((i + m) % 3 + 3) % 3];
+        if (s < 1.6) { const j = s / 1.6, [x, z, g] = w.at(0), l = lerp(0.15, 1, j), Q = T.pos(x * l, z * l, lerp(-4.7, -3.68, j) + 5.2 * j * (1 - j)), d = V.norm(Q); E.man(a, Q, T.vec(sin(g), cos(g), d), d, { fly: 1, arm: [2.4, 2.4], armK: 1, bite: 0.8, z: smooth(0, 0.08, j) }, 'вырывается из жерла'); E.puff(Q, 0.9, 1, 7, a.q % 40); E.glow(T.pos(0, 0, -3.9), 3.4, 0.6 * (1 - j), 0.3); return; }
+        if (s < top) { const [x, z, g] = w.at(trip(s - 1.6, w.len, V0)), P = T.stand(E, a, x, z, sin(g), cos(g), { arm: [0.9, 0.5], bite: 0.25 }, 'карабкается к небу'); if (s < 16) E.puff(V.mad(P, V.norm(P), 0.2), 0.5 * (1 - s / 16), 1, 5, a.q % 40); return; }
+        const [x, z] = w.pt(1e9), k = s - top; if (k < 4) { const y = win(k, 0.8, 3.4, 0.5); T.stand(E, a, x, z, 0, 1, { arm: [lerp(0.6, 2.6, y), lerp(0.6, 2.2, y)], armK: 1, bite: y, yaw: sin(t * 2) * 0.6 * (1 - y), pitch: -0.35 * y }, 'пробует голос'); }
+        else soar(E, a, tt => { const q = Math.max(0, cyc(tt, LONG, i / n)[0] * LONG - top - 4) / 5; return T.air(x + 1.4 * q * sin(m * 2.4), z + 11 * q * q, 0.02 + 3 * q + 9 * q * q); }, t, { act: 'улетает служить', st: { z: 1 - smooth(4, 5.4, k - 4) } });
+      }), 20);
+    }
   };
   O.HellScene = G4;
 
@@ -180,7 +188,7 @@
     },
     *pit(T) {
       T.arc(6.6, -PI, PI, 1.5); T.way(0, 6, 0, 12.4, 1.8); T.put('hpit', 0, 0, 0, 1, { force: true }); T.mark(CRACK, 0, 0, 0, 1, 12, 12, 0.36); T.mark(CRACK, 0, 0, 0.6, 0.8, 9, 9, 0.48); ringed(T, ['hclaw', 'hspike', 'hclaw', 'hember'], 14, 9.2, 0.38); ringed(T, ['hstake', 'hhut', 'hspike'], 10, 11.7, 0.3); fires(T, 5, 7.7, 0.63); T.scatter('hvent', 4, 7.6, 12, { free: true, s: 0.8 }); yield;
-      T.scene(0, 0, 6, (E, t) => { const P = T.pos(0, 0, 0.1), up = V.norm(P); for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + t * 0.2; E.puff(V.mad(P, T.vec(sin(a), cos(a), up), 1.6), 3, 1, 10, i * 9); } E.puff(P, 4.5, 4, 12, 3); E.glow(V.mad(P, up, 0.8), 4.4, 0.55 + 0.1 * sin(t * 3), 0.1); }, 40); G4.hatch(T, 5, 5.2); G4.march(T, crew(T, 4, [HORN, KNIGHT], 'стережёт дыру'), ringPath(6.7, 0, TAU), 0.45, 'стережёт дыру', { gap: 5 }); G4.pray(T, crew(T, 4, [PRIEST], 'считает новорождённых'), 0, 0, 5.75, PI - 0.6, 1.2);
+      T.scene(0, 0, 6, (E, t) => { const P = T.pos(0, 0, -4), up = V.norm(P); for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + t * 0.2; E.puff(V.mad(P, T.vec(sin(a), cos(a), up), 0.8), 2.2, 1, 9, i * 9); } E.puff(P, 3.6, 4, 14, 3); E.glow(V.mad(P, up, 0.9), 4.2, 0.5 + 0.1 * sin(t * 3), 0.1); }, 40); G4.hatch(T, 6); G4.march(T, crew(T, 4, [HORN, KNIGHT], 'стережёт дыру'), ringPath(6.7, 0, TAU), 0.45, 'стережёт дыру', { gap: 5 }); G4.pray(T, crew(T, 4, [PRIEST], 'считает новорождённых'), 0, 0, 5.75, PI - 0.6, 1.2);
     },
     *mine(T) {
       T.yard(0, 0, 4.4); T.way(0, 4, 0, 12.4, 1.6); const M = []; for (let i = 0; i < 6; i++) { const a = 0.75 + i * 0.96, l = 6.6 + (i % 2) * 2.4; const b = T.put('hmound', sin(a) * l, cos(a) * l, -sin(a), -cos(a), { force: true, s: 1.05 }); if (b) M.push(b); } T.scatter('hsulf', 14, 5, 12, { s: 0.85 }); for (let i = 0; i < 6; i++) { const a = i * 2.4 + 1, l = 1.2 + i * 0.75; T.mark(SULFUR, sin(a) * l, cos(a) * l, sin(a), cos(a), 1.5 + 0.25 * (i % 3), 1.2); } ringed(T, ['hhut', 'hstake', 'hclaw'], 9, 11.4, 0.42); T.put('hcart', 1.9, -0.5, 1, 0.3, { force: true }); fires(T, 4, 4.9, 0.4); T.scatter('hvent', 4, 5, 12, { free: true, s: 0.8 }); yield;
@@ -188,7 +196,7 @@
     },
     *palace(T) {
       T.yard(0, 5.6, 4.6); T.way(0, 9.6, 0, 13.4, 1.9); T.put('hpalace', 0, -3, 0, 1, { force: true }); T.put('hthrone', 0, 3.6, 0, 1, { force: true }); T.mark(SCALE, 0, 5, 0, 1, 8.6); for (const s of [1, -1]) { T.put('hdome', s * 8.2, 1.4, -s, 1, { force: true, s: 1.1 }); T.put('hobel', s * 3.6, 9, -s, 0, { force: true }); T.put('hpyre', s * 1.9, 3.8, 0, 1, { force: true, soft: true }); T.put('hbanner', s * 5.2, 5, -s, 1, { force: true, soft: true }); T.put('hclaw', s * 7.7, -4.2, -s, 0.4, { force: true }); } ringed(T, ['htree', 'hspike', 'hstake', 'htree'], 14, 12.6, 0.3); fires(T, 4, 9.7, 0.9); yield;
-      { const [a] = crew(T, 1, [ARCH], 'восседает на троне'); T.scene(0, 3.6, 2, (E, t) => T.stand(E, a, 0, 3.86, 0, 1, { sit: 0.62, arm: [0.75, 0.9], armK: 1, yaw: 0.4 * sin(t * 0.3) }, a.act, 0.66)); } G4.pray(T, crew(T, 5, [PRIEST], 'кланяется трону'), 0, 3.6, 3.4, -0.75, 1.5); for (const s of [1, -1]) { G4.guard(T, KNIGHT, s * 2.8, 5, -s, 0.3, 'стережёт трон'); G4.guard(T, KNIGHT, s * 2, 12.5, 0, 1, 'стережёт дорогу'); } G4.flock(T, 5, 0, -4.6, 7, 13, 0.3); G4.march(T, crew(T, 3, [GOG, HORN, IMP], 'бродит у дворца'), ringPath(11.05, -2.4, 2.4), 0.45, 'бродит у дворца', { off: 0.4 });
+      { const [a] = crew(T, 1, [ARCH], 'восседает на троне'); T.scene(0, 3.6, 2, (E, t) => T.seat(E, a, 0, 4.04, 0, 1, 0, { arm: [0.8, 0.9], armK: 1, yaw: 0.4 * sin(t * 0.3) }, a.act)); } G4.pray(T, crew(T, 5, [PRIEST], 'кланяется трону'), 0, 3.6, 3.4, -0.75, 1.5); for (const s of [1, -1]) { G4.guard(T, KNIGHT, s * 2.8, 5, -s, 0.3, 'стережёт трон'); G4.guard(T, KNIGHT, s * 2, 12.5, 0, 1, 'стережёт дорогу'); } G4.flock(T, 5, 0, -4.6, 7, 13, 0.3); G4.march(T, crew(T, 3, [GOG, HORN, IMP], 'бродит у дворца'), ringPath(11.05, -2.4, 2.4), 0.45, 'бродит у дворца', { off: 0.4 });
     },
     *range(T) { // у каждого метателя своя дорожка: рубеж с углями, полоса копоти, в конце мишень, за ней стена. Всё на одной прямой
       T.rect(0, 0, 0, 1, 14, 13, q => { if (T.occ[q] === Civ.FREE) T.occ[q] = Civ.KEEP; }); T.arc(5.6, -1.05, 1.05, 1.6); T.way(0, 5.4, 0, 12.4, 1.8); const X = [-4.8, -1.6, 1.6, 4.8], Z0 = 3.6, Z1 = -5.4;
@@ -212,7 +220,7 @@
   }
   // Отряд в пустоши: то же место, только без домов и стен
   class Band { constructor(o, i, dir, rad) { this.civ = o; this.k = K4; this.c = dir; this.R = o.env.R; this.Z = V.anyTangent(dir); this.X = V.cross(this.Z, dir); this.seed = hash(o.n.seed, 7000 + i); this.r = new Rng(this.seed); this.T = rad; this.ids = 0; this.play = []; this.seen = true; this.base = o.env.ground(dir); } }
-  for (const k of ['floor', 'pos', 'air', 'folk', 'scene', 'stand', 'walk', 'lane']) Band.prototype[k] = O.Site.prototype[k]; for (const k of ['at', 'loc', 'vec']) Band.prototype[k] = Civ.Settlement.prototype[k];
+  for (const k of ['floor', 'sole', 'pos', 'air', 'folk', 'scene', 'stand', 'walk', 'lane']) Band.prototype[k] = O.Site.prototype[k]; for (const k of ['at', 'loc', 'vec']) Band.prototype[k] = Civ.Settlement.prototype[k];
   const HEAPS = [['hspike', 'hember', 'hspike'], ['htree', 'htree', 'hstake'], ['hstake', 'hpyre', 'hstake'], ['hcage', 'hpyre', 'hstake'], ['hvent', 'hsulf', 'hvent'], ['hclaw', 'hvent', 'hclaw'], ['hobel', 'hpyre', 'hember'], ['hmound', 'hsulf', 'hvent'], ['htree', 'hstake', 'htree'], ['hwheel', 'hstake', 'hpyre'], ['htree', 'hvent', 'htree'], ['hpyre', 'hbanner', 'hspike'], ['hhut', 'hstake', 'hpyre']];
   const ROAM = ['knights', 'imps', 'pack', 'souls', 'horned', 'fire', 'shots', 'camp', 'blink', 'flock', 'duel', 'rite'];
   function* wilds(o, b) {
@@ -248,7 +256,7 @@
       if (h0 < -4) { if (i % 2) W.add(c0, { d: c0, flare: r.range(1.6, 3.2), big: 3, id: ++c, ph: r.next() }); continue; }
       for (let j = 0; j < 3; j++) for (let t = 0; t < 4; t++) { const d = off(c0, r.next() * TAU, j ? r.range(1.8, 5.5) : r.range(0, 2)), h = H(d); let k = heap[j], s = r.range(0.8, 1.25); if (h < 0.3) { if (h > -0.15 || h < -4) continue; k = r.next() < 0.7 ? 'hspike' : 'hclaw'; s = r.range(1.25, 2) - h * 0.2; } const m = Rl.TOWERS[k], rad = Math.max(m.w, m.d) * s / 2; if (!free(d, rad) || !clear(d, rad) || h > 0 && !flat(d, Math.max(0.6, rad * 0.8), 0.45 + rad * 0.3)) continue; put(k, d, s, r.next() * TAU); break; }
     }
-    W.done(); o.wild = W; o.wildKinds = [...new Set(W.cells.flatMap(q => q.L.map(p => p.k)).filter(Boolean))];
+    W.done(); o.wild = W; o.trail = trail; o.wildKinds = [...new Set(W.cells.flatMap(q => q.L.map(p => p.k)).filter(Boolean))];
   }
   // стоит ли на этом месте предмет из пустоши: шире на more
   const wildAt = (o, d, more) => o.wild && o.wild.any(d, 0.03, q => q.solid && V.dist(q.d, d) * o.R < q.rad * 0.75 + more);

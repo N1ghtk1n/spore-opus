@@ -153,6 +153,8 @@
   }
   const planet = (prog, vals, o, blend, flags) => cur.add(prog, patch, vals, blend, flags, o.nodes || 6, [o.nodes ? nodeBuf.subarray(0, o.nodes * 4) : ROOTS]);
   const SOLID = 'tw'; // проверять глубину и писать её
+  // Ямы (L: [направление, радиус]) прорезаны в самой земле. Заплатки, которых они касаются, уходят в конец списка: их рисует своя программа. → сколько таких
+  const PITS = new Float32Array(16), dug = (L, n, Rp) => { PITS.fill(0); L.forEach(([d, r], i) => { if (i < 4) PITS.set([d[0], d[1], d[2], r / Rp], i * 4); }); let k = n; for (let i = 0; i < k;) { const j = i * 4, s = nodeBuf[j + 3], c = FACE(nodeBuf[j], (nodeBuf[j + 1] + s / 2) * 2 - 1, (nodeBuf[j + 2] + s / 2) * 2 - 1); if (!L.some(([d, r]) => V.dist(c, d) < s * 1.25 + r / Rp)) { i++; continue; } k--; for (let q = 0; q < 4; q++) { const t = nodeBuf[j + q]; nodeBuf[j + q] = nodeBuf[k * 4 + q]; nodeBuf[k * 4 + q] = t; } } return n - k; };
 
   // Ад: у восьми ближайших к камере мест лава не пробивается где попало — шейдеру нужны их середины и радиусы
   const CALM = new Float32Array(32), calm = (s, L, e, m, b) => { CALM.fill(0); if (!s.order || s.order.k !== 4) return CALM; const v = [e[0] - m[0], e[1] - m[1], e[2] - m[2]], Rw = U.worldR(b); (L || s.order.sites).map(t => [t.c || t.dir, t.kind === 'lake' ? 20 : t.T]).sort((a, b) => V.dot(b[0], v) - V.dot(a[0], v)).slice(0, 8).forEach(([d, T], i) => CALM.set([d[0], d[1], d[2], T * 0.95 / Rw], i * 4)); return CALM; };
@@ -163,7 +165,9 @@
     if (e.body.gas) { planet(P.gas, { ...base, uAmp: 0, uLevel: 0, uGA: s.gas[0], uGB: s.gas[1], uGC: s.gas[2], uSeed: s.seed }, o, 'off', SOLID); return; }
     if (!gfx.ready) { planet(P.sun, { ...base, uAmp: 0, uLevel: 0, uCol: V.mul(s.rockB, 0.5) }, o, 'off', SOLID); return; }
     const c = climate(e.body, e.live, s);
-    planet(gfx.tint ? P.sagaland : P.terrain, { ...base, ...(gfx.tint ? { uLand: gfx.tint.tex } : null), ...c, uAmp: AMP, uLevel: -10, uHeight: gfx.height.tex, uNormal: gfx.normal.tex, uRockA: s.rockA, uRockB: s.rockB, uSand: s.sand, uAcc: s.acc, uStrata: s.strata, uDune: s.dune, uScar: e.body.order === 5 ? 1 : 0, uVegA: s.vegA, uVegB: s.vegB, uFlower: s.flower, uWaterCol: s.water }, o, 'off', SOLID);
+    const land = { ...base, ...(gfx.tint ? { uLand: gfx.tint.tex } : null), ...c, uAmp: AMP, uLevel: -10, uHeight: gfx.height.tex, uNormal: gfx.normal.tex, uRockA: s.rockA, uRockB: s.rockB, uSand: s.sand, uAcc: s.acc, uStrata: s.strata, uDune: s.dune, uScar: e.body.order === 5 ? 1 : 0, uVegA: s.vegA, uVegB: s.vegB, uFlower: s.flower, uWaterCol: s.water }, h = o.pits && o.pits.length && o.nodes && !gfx.tint ? dug(o.pits, o.nodes, model[3]) : 0;
+    if (h) cur.add(P.terrapit, patch, { ...land, uPit: PITS }, 'off', SOLID, h, [nodeBuf.subarray((o.nodes - h) * 4, o.nodes * 4)]);
+    if (!h || h < o.nodes) planet(gfx.tint ? P.sagaland : P.terrain, land, h ? { nodes: o.nodes - h } : o, 'off', SOLID);
   }
   function drawPlanetSea(e, gfx, cam, model, sun, o) {
     if (e.body.gas || !gfx.ready) return;
@@ -195,6 +199,10 @@
 
   let two = false, dust, cloudT;
   const DRY = [0, 0, 0, 0], K = G.glob;
+  // Кто стоит на земле рядом с камерой: восемь ближайших тел, вокруг них трава и кусты расступаются на следующем кадре
+  const FEET = G.glob.uFoot = new Float32Array(32), RING = G.glob.uTread = new Float32Array(4), stood = []; // uTread — шар вокруг всех восьми: травинке за ним проверять нечего
+  const tread = (p, r) => { stood.push([0, p, r]); };
+  function part(cam) { for (const q of stood) q[0] = V.dist(q[1], cam.eye); stood.sort((a, b) => a[0] - b[0]); FEET.fill(0); let n = 0, c = [0, 0, 0], w = -1; for (; n < 8 && n < stood.length && stood[n][0] < 16; n++) { const [, p, r] = stood[n]; FEET.set([p[0], p[1], p[2], r], n * 4); c = V.add(c, p); } if (n) c = V.mul(c, 1 / n); for (let i = 0; i < n; i++) w = Math.max(w, V.dist(c, stood[i][1]) + stood[i][2] + 1.2); RING.set([c[0], c[1], c[2], w]); stood.length = 0; }
   function begin() { air = [0, 0, 0, 0]; K.uWat = K.uLamp = K.uGrade = DRY; cur = main; two = false; main.begin(); }
   // дальше всё рисуется поверх космоса с чистой глубиной: так небо планеты ложится и на солнце, и на луны
   function split() { two = true; cur = front; front.begin(main); }
@@ -233,6 +241,11 @@
   // Столб света от земли вверх
   function pillar(cam, pos, up, len, rad, col) {
     cur.add(P.ray, G.quad, { uVP: cam.vp, uO: pos, uUpD: up, uCam: cam.eye, uLen: len, uRad: rad, uCol: col }, 'add', 't');
+  }
+  // Насколько видно тело рядом с камерой: 1 — целиком, 0 — камера уже в нём. Проходящий мимо тает, а не закрывает собой весь экран
+  function close(cam, pos, up, fwd, sk, s) {
+    const [a, b] = sk.box, h = b[1] * s, tall = h > (b[2] - a[2]) * s, r = Math.max(b[0] * s, tall ? (b[2] - a[2]) * s * 0.4 : h * 0.4), A = tall ? pos : V.mad(V.mad(pos, up, h * 0.6), fwd, a[2] * s), B = tall ? V.mad(pos, up, h) : V.mad(V.mad(pos, up, h * 0.6), fwd, b[2] * s), l = V.sub(B, A), k = clamp(V.dot(V.sub(cam.eye, A), l) / Math.max(1e-6, V.dot(l, l)), 0, 1);
+    return smooth(r + 0.02, r * 1.6 + 0.22, V.dist(cam.eye, V.mad(A, l, k)));
   }
   function creature(cam, mesh, bones, mat, up, sun, sky3, atm, flat, dye, tone, veil, blink) { // blink — насколько закрыты глаза; чуть-чуть веко видно всегда
     cur.add(P.skin, mesh, { uVP: cam.vp, uM: mat, uB: bones, uUpV: up, uSun: sun, uSky: sky3, uCam: cam.eye, uAtm: atm, uGlow: 0, uFlat: flat ? 1 : 0, uShade: 0, uAir: air, uTintBad: [0, 0, 0], uDye: dye, uTone: tone, uVeil: veil || 0, uBlink: Math.max(0.2, blink || 0) }, 'off', SOLID);
@@ -308,6 +321,7 @@
   // Те же числа использует проверка столкновений (Planet.trunks).
   const FLORA = [{ type: 0, n: 4600, scale: 2.1, lo: -1, hi: 0.1 }, { type: 0, n: 4600, scale: 1.9, lo: -0.02, hi: 1 }, { type: 0, n: 2200, scale: 2.5, lo: 0.04, hi: 1, life: 2 },
     { type: 1, n: 4600, scale: 0.62, lo: -1, hi: 0.12 }, { type: 1, n: 4600, scale: 0.7, lo: -0.05, hi: 1 }, { type: 3, n: 9000, scale: 0.42, lo: -0.04, hi: 1 }, { type: 3, n: 9000, scale: 0.4, lo: -1, hi: 0.04 }, { type: 2, n: 1500, scale: 1, lo: -1, hi: 1 }];
+  const hulk = (f, h) => f.type === 2 ? (0.65 + 0.75 * h[1]) * (h[0] * h[0] * 1.6 + 0.25) * f.scale * 1.15 : f.type ? 0 : (0.65 + 0.75 * h[1]) * f.scale * 0.12; // радиус твёрдого: валуна, ствола
   const flora = srf => srf.order && srf.order.k === 6 ? KS.Greenwood.KINDS : FLORA; // у Лукоречья свои леса (js/greenwood.js)
   // Роща планеты. Место каждого растения — функция номера; за кадр рисуются только видимые, дальние — упрощённой моделью.
   class Grove {
@@ -320,7 +334,7 @@
       const list = flora(srf); for (let k = 0; k < list.length; k++) { const f = list[k], plant = low => f.make ? KS.Greenwood.mesh(f.make, low) : KS.Mesh.plant(seed, k, srf, low);
         const gm = b => G.mesh(b.attrs(), null, { inst: [['aDir', 3, N], ['aRnd', 3, N]] }), rnd = new Float32Array(f.n * 3), rock = f.type === 2;
         const dir = new Float32Array(f.n * 3), q7 = 7 / Math.sqrt(f.n);
-        let cnt = 0, tried = 0; for (let i = 0; i < f.n; i++) { if (f.where ? i % 3000 === 2999 : this.bare && i % 400 === 399) yield; /* у дорог и домов проверка места долгая */ const y = 1 - (i + 0.5) * 2 / f.n, a = (Math.imul(i, 2654435769 | 0) >>> 0) * 6.2831853 / 4294967296, q = Math.sqrt(Math.max(0, 1 - y * y)), h = KS.hv(i, (seed & 0xffff) + k * 911), d = V.norm([Math.cos(a) * q + (h[0] - 0.5) * q7, y + (h[1] - 0.5) * q7, Math.sin(a) * q + (h[2] - 0.5) * q7]); if (f.where) { if (!f.where(d, h)) continue; if (++tried % 300 === 0) yield; } if (this.bare && this.bare(d, rock ? (0.65 + 0.75 * h[1]) * (h[0] * h[0] * 1.6 + 0.25) * f.scale * 1.15 : 0)) continue; rnd.set(h, cnt * 3); dir.set(d, cnt++ * 3); }
+        let cnt = 0, tried = 0; for (let i = 0; i < f.n; i++) { if (f.where ? i % 3000 === 2999 : this.bare && i % 400 === 399) yield; /* у дорог и домов проверка места долгая */ const y = 1 - (i + 0.5) * 2 / f.n, a = (Math.imul(i, 2654435769 | 0) >>> 0) * 6.2831853 / 4294967296, q = Math.sqrt(Math.max(0, 1 - y * y)), h = KS.hv(i, (seed & 0xffff) + k * 911), d = V.norm([Math.cos(a) * q + (h[0] - 0.5) * q7, y + (h[1] - 0.5) * q7, Math.sin(a) * q + (h[2] - 0.5) * q7]); if (f.where) { if (!f.where(d, h)) continue; if (++tried % 300 === 0) yield; } if (this.bare && this.bare(d, rock ? hulk(f, h) : 0, hulk(f, h))) continue; rnd.set(h, cnt * 3); dir.set(d, cnt++ * 3); }
         yield; const N = Math.max(1, cnt), buf = () => new Float32Array(N * 3), full = rock ? KS.Mesh.boulder(seed, srf) : plant(); yield; const low = f.type < 2 ? plant(true) : null; yield;
         const g = { ...f, n: cnt, slot: k, dir: dir.slice(0, N * 3), rnd: rnd.slice(0, N * 3), pos: dir.slice(0, N * 3), bd: buf(), br: buf(), fd: buf(), fr: buf(), sd: buf(), sr: buf(), near: gm(full), far: low ? gm(low) : null, shade: f.type % 2 ? null : gm(KS.Mesh.shade()) };
         this.lift(g); this.k.push(g); yield;
@@ -362,6 +376,6 @@
     const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n); for (let y = 0; y < n; y++) im.data.set(px.subarray((n - 1 - y) * n * 4, (n - y) * n * 4), y * n * 4); x.putImageData(im, 0, 0); return c;
   }
 
-  const R = KS.R = { add, lit, dive, grade, motes, deep, shafts, AMP, WAVE, FLORA, flora, creature, blob, erupt, horizon, pillar, cover, thumb, sampleWet, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove,
+  const R = KS.R = { add, lit, dive, grade, motes, deep, shafts, AMP, WAVE, FLORA, flora, creature, close, blob, tread, part, erupt, horizon, pillar, cover, thumb, sampleWet, hulk, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove,
     drawPlanetOpaque, drawPlanetSea, drawPlanetAir, starPos: null };
 })();

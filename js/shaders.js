@@ -171,10 +171,17 @@ vec4 veil(vec4 o,vec3 p,vec3 cam,vec3 sun,vec3 sky,float atm){ if(uWat.w>.5) ret
 #ifdef SAGA
 uniform samplerCube uLand;
 #endif
+#ifdef PIT
+uniform vec4 uPit[4]; // ямы: куда и какого радиуса
+#endif
 varying vec3 vDir,vWorld; varying float vH;
 uniform samplerCube uHeight,uNormal; uniform vec3 uRockA,uRockB,uSand,uVegA,uVegB,uFlower,uWaterCol; uniform vec3 uAcc; uniform vec4 uShip,uCalm[8]; uniform float uDetail,uR,uStrata,uDune,uScar;
 void main(){
-  vec3 d=normalize(vDir), q3=uDetail>0.?vWorld-uModel.xyz:d*uR; vec4 H=textureCube(uHeight,d), N=textureCube(uNormal,d);
+  vec3 d=normalize(vDir), q3=uDetail>0.?vWorld-uModel.xyz:d*uR;
+#ifdef PIT
+  for(int i=0;i<4;i++) if(distance(d,uPit[i].xyz)<uPit[i].w) discard;
+#endif
+  vec4 H=textureCube(uHeight,d), N=textureCube(uNormal,d);
   vec3 n=normalize(N.xyz*2.-1.); float a=H.r-uSea, m=H.g, v=H.b, fine=0., s0=1.-dot(n,d), dn=0.;
   if(uDetail>0.){
     float dist=distance(vWorld,uCam), k=1.-smoothstep(60.,220.,dist), k2=1.-smoothstep(8.,45.,dist), k3=1.-smoothstep(2.,13.,dist);
@@ -233,6 +240,7 @@ void main(){
   gl_FragColor=veil(outc(col,1.),vWorld,uCam,uSun,uSky,uAtm);
 }`;
   S.terrain = [PATCH, TERRA]; S.sagaland = [PATCH, '#define SAGA\n' + TERRA]; // у Лукоречья цвет травы берётся с карты стран
+  S.terrapit = [PATCH, '#define PIT\n' + TERRA]; // заплатки, где земля прорыта насквозь. Отдельно, потому что вырез замедляет всё, что им рисуют
 
   S.sea = [PATCH, COMMON + CLIMATE + NZ + VEIL + `
 varying vec3 vDir,vWorld; varying float vH; uniform samplerCube uHeight; uniform vec3 uWaterCol,uSand; uniform vec4 uShip; uniform float uDetail,uR,uWave,uAmp;
@@ -361,6 +369,11 @@ void place(vec3 d,float rot,float sc,float lift,vec3 p,vec3 n,float base){
   vec3 a=normalize(cross(d,abs(d.y)<.9?vec3(0,1,0):vec3(1,0,0))), b=cross(d,a); float c=cos(rot),s=sin(rot);
   mat3 m=mat3(a*c+b*s,d,b*c-a*s); vP=d*(base+lift)+m*p*sc; vN=m*n; vUp=d; gl_Position=uVP*vec4(vP,1); }
 `;
+  // Трава и ветки расступаются вокруг тел: uFoot — ближайшие тела (место и радиус); h — высота вершины над корнем, lay — насколько она ещё и ложится
+  const PART = `uniform vec4 uFoot[8]; uniform vec4 uTread;
+void part(float h,float lay){ if(distance(vP,uTread.xyz)>uTread.w) return; vec3 o=vec3(0); for(int i=0;i<8;i++){ vec4 f=uFoot[i]; if(f.w<=0.) break; vec3 v=vP-f.xyz; float y=dot(v,vUp); v-=vUp*y; float l=length(v); if(l<f.w&&y>-.3&&y<1.1) o+=(v/max(l,.01)-vUp*lay)*(f.w-l); }
+  vP+=o*smoothstep(0.,.09,h); gl_Position=uVP*vec4(vP,1); }
+`;
   S.props = [COMMON + `attribute vec3 aP; attribute vec3 aN; attribute vec4 aC;
 attribute vec4 iD; attribute vec4 iT; attribute vec4 iS;
 uniform float uSeaH;` + PLACE + `
@@ -369,7 +382,7 @@ void main(){ float h=max(textureCubeLod(uHeight,iD.xyz,0.).r,uSeaH); vC=aC.rgb*i
 
   // Лес не хранится: место дерева — функция его номера (R.Grove), сюда приходят только видимые
   S.flora = [COMMON + `attribute vec3 aP; attribute vec3 aN; attribute vec4 aC; attribute vec3 aDir,aRnd;
-uniform samplerCube uNormal; uniform float uSea,uLife,uTemp,uWet; uniform int uKind; uniform vec3 uCamP; uniform float uScale,uShade; uniform vec3 uZone; uniform float uFar;` + PLACE + `
+uniform samplerCube uNormal; uniform float uSea,uLife,uTemp,uWet; uniform int uKind; uniform vec3 uCamP; uniform float uScale,uShade; uniform vec3 uZone; uniform float uFar;` + PLACE + PART + `
 void main(){ vec3 d=aDir,r=aRnd;
   gl_Position=vec4(2,2,2,1); vN=vC=vUp=vP=vec3(0); vE=0.;
   if(dot(normalize(uCamP),d)<uR/length(uCamP)-.32) return;
@@ -380,7 +393,7 @@ void main(){ vec3 d=aDir,r=aRnd;
   float sc=mix(.65,1.4,r.y)*uScale; if(uKind==2) sc*=r.x*r.x*1.6+.25; if(uFar>0.) sc*=1.-smoothstep(uFar*.72,uFar,distance(d*uR*(1.+H.r*uAmp),uCamP));
   if(uShade>.5){ vec3 a1=normalize(cross(nn,vec3(.3,.8,.5))),b1=cross(nn,a1); vP=d*(uR*(1.+H.r*uAmp)+det(d*uR)+.05)+(a1*aP.x+b1*aP.z)*sc*1.05; vE=aC.a; vUp=d; gl_Position=uVP*vec4(vP,1); return; } vC=aC.rgb*(.8+.4*r.z); vE=aC.a;
   vec3 p=aP; if(uKind!=2) p.xz+=vec2(sin(uTime*1.1+r.x*40.),cos(uTime*.9+r.y*40.))*.012*p.y*p.y;
-  place(d,r.z*6.283,sc,-.06,p,aN,uR*(1.+H.r*uAmp)+det(d*uR)); }`, LITFS];
+  place(d,r.z*6.283,sc,-.06,p,aN,uR*(1.+H.r*uAmp)+det(d*uR)); if(uKind==1||uKind==3) part(p.y*sc,uKind==3?.5:0.); }`, LITFS];
 
   // Существа: каждая вершина тянется за четырьмя ближайшими костями
   S.skin = [`attribute vec3 aP; attribute vec3 aN; attribute vec4 aC; attribute vec4 aB; attribute vec4 aW;
@@ -760,7 +773,7 @@ void main(){ vQ=vec2(mod(aV,2.),floor(aV*.5))*2.-1.; gl_Position=vec4(2,2,2,1); 
 uniform samplerCube uLand;
 #endif
 attribute vec3 aP; attribute vec3 aN; attribute vec4 aC; attribute vec4 aCell,aRnd; // клетка и случайные числа, посчитанные из её номера
-uniform samplerCube uNormal; uniform float uSea,uLife,uTemp,uWet,uCells,uMax,uScale; uniform int uFaceI,uStone; uniform vec3 uCamP,uVegA,uVegB,uFlower,uRockA,uRockB;` + PLACE + `
+uniform samplerCube uNormal; uniform float uSea,uLife,uTemp,uWet,uCells,uMax,uScale; uniform int uFaceI,uStone; uniform vec3 uCamP,uVegA,uVegB,uFlower,uRockA,uRockB;` + PLACE + PART + `
 void main(){ vec3 r=vec3(aCell.zw,aRnd.x), r2=aRnd.yzw,vA=uVegA,vB=uVegB; float bald=0.;
   gl_Position=vec4(2,2,2,1); vN=vC=vUp=vP=vec3(0); vE=0.; vec3 d=faceDir(uFaceI,(aCell.xy+r.xy)/uCells*2.-1.);
   vec4 H=textureCubeLod(uHeight,d,0.); float base=uR*(1.+H.r*uAmp)+det(d*uR), far=distance(d*base,uCamP)/uMax; if(far>1.) return;
@@ -772,7 +785,7 @@ void main(){ vec3 r=vec3(aCell.zw,aRnd.x), r2=aRnd.yzw,vA=uVegA,vB=uVegB; float 
   float snow=1.-smoothstep(.16,.25,uTemp-max(a,0.)*.42-pow(abs(d.y),2.5)*.3); float sc=uScale*mix(.6,1.4,r2.x)*(1.-smoothstep(.65,1.,far));
   if(uStone==1){ if(r.z>.16||veg>.7&&r2.z>.2) return; vC=mix(uRockB,uRockA,r2.y)*aC.rgb; sc*=.4+r2.z*r2.z*1.6; }
   else { if(veg*(1.-snow)<r.z+.06||H.a>.2) return; vC=mix(vB,vA,smoothstep(.3,.75,H.b+r2.y*.25))*aC.rgb; if(r2.z>.955){ vC=mix(vC,uFlower,aC.a); sc*=1.25; } }
-  vec3 p=aP; if(uStone==0) p.xz+=vec2(sin(uTime*1.7+dot(d,vec3(90.,40.,70.))*2.),cos(uTime*1.3+r.x*6.))*.16*p.y*p.y; place(d,r2.y*6.283,sc,-.015,p,uStone==1?aN:normalize(aN+vec3(0,1.6,0)),base); }`;
+  vec3 p=aP; if(uStone==0) p.xz+=vec2(sin(uTime*1.7+dot(d,vec3(90.,40.,70.))*2.),cos(uTime*1.3+r.x*6.))*.16*p.y*p.y; place(d,r2.y*6.283,sc,-.015,p,uStone==1?aN:normalize(aN+vec3(0,1.6,0)),base); if(uStone==0) part(p.y*sc,.6); }`;
   S.cover = [COVER, LITFS]; S.sagacover = ['#define SAGA\n' + COVER, LITFS];
 
   // Извержения: частицы без состояния. Возраст каждой — функция времени, сила — та же ventPower, что в JS.

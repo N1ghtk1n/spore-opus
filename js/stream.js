@@ -36,7 +36,7 @@
     drop(k) { if (k.hi) { k.hi.free(); k.lo.free(); } }
     // по одному виду за кадр, чтобы вход на планету не дёргался
     // Один шажок долгой работы: рощи, потом кожа зверей
-    step() { return this.civ && this.civ.step() || this.grove && this.grove.step() || this.meshStep() || this.folk && this.folk.step() || !!this.sea_ && (this.birds && this.birds.step() || this.fish && this.fish.step() || this.reef && this.reef.step()) || !!this.civ && this.civ.late(); }
+    step() { return this.civ && this.civ.step() || this.hardStep() || this.grove && this.grove.step() || this.meshStep() || this.folk && this.folk.step() || !!this.sea_ && (this.birds && this.birds.step() || this.fish && this.fish.step() || this.reef && this.reef.step()) || !!this.civ && this.civ.late(); }
     meshStep() {
       const k = this.kinds.find(q => !q.hi); if (!k) return false; if (!k.job) { k.job = C.meshSteps(k.s.g, 0.055); k.m = null; }
       const r = k.job.next(); if (!r.done) return true; if (!k.m) { k.m = r.value; k.job = C.meshSteps(k.s.g, 0.13); return true; }
@@ -51,14 +51,28 @@
         const y0 = d[1] - lim - k7, y1 = d[1] + lim + k7, i0 = clamp(Math.floor((1 - y1) * n / 2), 0, n), i1 = clamp(Math.ceil((1 - y0) * n / 2), 0, n);
         for (let id = i0; id < i1; id++) {
           const y = 1 - (id + 0.5) * 2 / n, a = (Math.imul(id, 2654435769 | 0) >>> 0) * 6.2831853 / 4294967296, q = Math.sqrt(Math.max(0, 1 - y * y)), x = Math.cos(a) * q, z = Math.sin(a) * q;
-          if (Math.abs(x - d[0]) > lim + k7 || Math.abs(z - d[2]) > lim + k7) continue; const h = hv(id, seed + slot * 911), p = V.norm([x + (h[0] - 0.5) * k7, y + (h[1] - 0.5) * k7, z + (h[2] - 0.5) * k7]); if (V.dist(p, d) > lim || fl.where && !fl.where(p, h) || this.civ && this.civ.bare(p)) continue;
+          if (Math.abs(x - d[0]) > lim + k7 || Math.abs(z - d[2]) > lim + k7) continue; const h = hv(id, seed + slot * 911), p = V.norm([x + (h[0] - 0.5) * k7, y + (h[1] - 0.5) * k7, z + (h[2] - 0.5) * k7]); if (V.dist(p, d) > lim || fl.where && !fl.where(p, h) || this.civ && this.civ.bare(p, kind === 2 ? R.hulk(fl, h) : 0, R.hulk(fl, h))) continue; // тот же вопрос, что у рощи: чего не нарисовано, то и не держит
           const alt = R.sampleHeight(this.map, p) - c.uSea; if (c.uWet > 0.5 && alt < 0.03 || kind < 2 && alt > 0.6) continue;
           if (kind < 2) { const z = KS.gn(p[0] * 5 + slot * 3.7, p[1] * 5 + slot * 3.7, p[2] * 5 + slot * 3.7); if (z < fl.lo || z > fl.hi) continue; if (s.life / 3 * 1.25 - 0.12 - (1 - KS.smooth(0.1, 0.75, R.sampleWet(this.map, p))) * 0.75 < 0.03 + h[0] * 0.25) continue; if (c.uTemp - Math.max(alt, 0) * 0.42 - Math.pow(Math.abs(p[1]), 2.5) * 0.3 < 0.2) continue; }
-          let sc = KS.lerp(0.65, 1.4, h[1]) * fl.scale; if (kind === 2) sc *= h[0] * h[0] * 1.6 + 0.25; out.push({ dir: p, r: kind === 2 ? sc * 0.8 : sc * 0.12 });
+          let sc = KS.lerp(0.65, 1.4, h[1]) * fl.scale; if (kind === 2) sc *= h[0] * h[0] * 1.6 + 0.25; out.push({ dir: p, r: kind === 2 ? sc * 0.8 : sc * 0.12, sc, rot: h[2] * 6.283, rock: kind === 2 });
         }
       });
       return out;
     }
+    // Твёрдый мир планеты (js/solid.js): всё, что стоит у поселений, и ещё валуны, стволы, обелиски, кристаллы, оранжерея.
+    // Предметы посажены той же формулой, что в шейдере (place), поэтому твёрдое совпадает с нарисованным
+    harden() {
+      const W = this.solid = new KS.Solid.World({ R: this.R, ground: d => this.ground(d), sea: () => this.sea_, map: () => this.map }), T = this.civ && this.civ.solid, R0 = this.R, SIZE = { crystal: 0.45, spire: 0.6, ember: 1.15 };
+      if (T) { W.src.push((d, r, out, walk, fly) => { for (const f of T.src) if (!fly || !f.low) f(d, r, out, walk); }); W.road = T.road; } /* список поселений живой: перила и фонари дорог добавятся позже */ W.book.m.set('bole', new KS.Solid.Pole(11));
+      const sit = (d, rot, s, lift) => { const a = V.norm(V.cross(d, Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), b = V.cross(d, a), c = Math.cos(rot), q = Math.sin(rot); return [V.mul(d, Math.max(this.ground(d), lift ? 0 : this.sea_ || 0) + (lift || 0)), V.mad(V.mul(b, c), a, -q), d, s, false, V.mad(V.mul(a, c), b, q)]; };
+      const near = []; // рощи рядом: пересчитываются, только когда отошли далеко
+      const wood = (d, r) => { const life = Math.round(this.e.live.life * 4); let q = near.find(q => q.map === this.map && q.life === life && V.dist(q.c, d) * R0 + r + 2.8 < q.r); if (!q) { const w = Math.max(16, r + 7); near.unshift(q = { c: d, r: w, map: this.map, life, l: this.trunks(d, w) }); near.length = Math.min(near.length, 3); } return q.l; };
+      const trees = (d, r, out, walk) => { for (const t of wood(d, r)) { if (walk && !t.rock || V.dist(t.dir, d) * R0 > (t.rock ? t.sc * 1.3 : t.r) + r) continue; const q = t.rock ? W.thing(t, 'rock', () => sit(t.dir, t.rot, t.sc, -0.06)) : W.thing(t, 'bole', () => [V.mul(t.dir, this.ground(t.dir)), V.anyTangent(t.dir), t.dir, t.r]); if (q) out.push(q); } }; trees.low = true; W.src.push(trees);
+      W.src.push((d, r, out) => { for (const it of this.items) { const s = SIZE[it.kind]; if (!s || V.dist(it.dir, d) * R0 > 1.6 * s * it.scale + r || this.alive && !this.alive(it)) continue; const t = W.thing(it, it.kind, () => sit(it.dir, it.rot, s * it.scale)); if (t) out.push(t); } if (this.e.live.post && V.dist(this.siteDir, d) * R0 < 7 + r) { const t = W.thing(W, 'post', () => sit(this.siteDir, 0.6, 1.1)); if (t) out.push(t); } });
+      this.forms = this.shapes();
+    }
+    *shapes() { const M = KS.Mesh, K = this.solid.book, b = this.e.body; for (const [k, make] of [['rock', () => M.boulder(b.seed, this.e.lo.srf)], ['crystal', M.crystal], ['spire', M.spire], ['ember', M.ember], ['post', () => M.post([1, 1, 1])]]) { yield; yield* K.add(k, make().p, {}); } K.done = true; }
+    hardStep() { if (!this.forms) return false; if (this.forms.next().done) this.forms = null; return true; }
   }
 
   class Stream {
@@ -100,14 +114,14 @@
       p.hi = new R.PlanetGfx(b, HIGH);
       p.map = e.lo.readHeights(); p.sea_ = p.sea();
       p.items = U.items(b); p.vents = U.vents(b);
-      if (srf.nation) { p.civ = new KS.Civ.Civ(srf.nation, srf, { R: p.R, ground: d => p.ground(d), height: d => p.height(d), sea: () => p.sea_, trunks: (d, r) => p.trunks(d, r), keep: p.items.map(q => q.dir) }); p.folk = new KS.Folk(p.civ, p); }
-      else if (srf.order) { p.civ = new KS.Orders.Order(b, srf, { R: p.R, ground: d => p.ground(d), height: d => p.height(d), sea: () => p.sea_, keep: p.items.map(q => q.dir) }); p.folk = new KS.OrderView(p.civ, p); } // мир одного из четырёх светочей
+      if (srf.nation) { p.civ = new KS.Civ.Civ(srf.nation, srf, { R: p.R, ground: d => p.ground(d), height: d => p.height(d), sea: () => p.sea_, map: () => p.map, trunks: (d, r) => p.trunks(d, r), keep: p.items.map(q => q.dir) }); p.folk = new KS.Folk(p.civ, p); }
+      else if (srf.order) { p.civ = new KS.Orders.Order(b, srf, { R: p.R, ground: d => p.ground(d), height: d => p.height(d), sea: () => p.sea_, map: () => p.map, keep: p.items.map(q => q.dir) }); p.folk = new KS.OrderView(p.civ, p); } // мир одного из четырёх светочей
       const cr = U.CRYSTALS[b.crystal].col, P = R.Props, Mh = KS.Mesh;
-      p.sights = new KS.Sights(b, srf, { R: p.R, height: d => p.height(d) }); p.items.push(...p.sights.items); const cnt = k => p.sights.items.filter(q => q.kind === k).length;
+      p.sights = new KS.Sights(b, srf, { R: p.R, height: d => p.height(d) }); p.items.push(...p.sights.items); p.alive = this.alive; p.harden(); const cnt = k => p.sights.items.filter(q => q.kind === k).length;
       p.props = { crystal: new P(Mh.crystal(), Math.max(1, b.deposits)), pod: new P(Mh.pod(), 6), post: new P(Mh.post(cr), 1) };
       if (cnt('spire')) p.props.spire = new P(Mh.spire(), cnt('spire')); if (cnt('ember') || p.sights.shard) p.props.ember = new P(Mh.ember(), Math.max(1, cnt('ember')));
       if (b.grain >= 0) p.props.grain = new P(Mh.grain(), 1);
-      p.grove = new R.Grove(b.seed, srf, p.R, p.civ && ((d, r) => p.civ.bare(d, r))); p.grove.seat(p.map);
+      p.grove = new R.Grove(b.seed, srf, p.R, p.civ && ((d, r, hard) => p.civ.bare(d, r, hard))); p.grove.seat(p.map);
       return p;
     }
     get gfx() { const p = this.planet; return p.hi && p.hi.ready ? p.hi : p.e.lo; }

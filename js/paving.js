@@ -6,7 +6,7 @@
    Файл ничего не рисует: отдаёт сетки, их красит шейдер lane. */
 (root => {
   'use strict';
-  const KS = root.KS, { V, clamp, lerp, smooth } = KS, { SPAN } = KS.Paths;
+  const KS = root.KS, { V, clamp, lerp, smooth } = KS, { SPAN, BROAD } = KS.Paths;
   // Для каждой планеты: шаг рисунка вдоль (в пролёте моста их целое число), ширина порога, полуширина полотна на мосту и на причале, за сколько до моста меняется материал
   const STEP = [1.25, 2.5, 5 / 14, 1.25, 0.625, 2.5, 1.25], SILL = [0.36, 0.3, 0, 0, 0.5, 0, 0], DECK = [1, 1, 1.05, 0.96, 1.07, 1.31, 1.02], PIER = [1.17, 1.18, 1.2, 1.22, 1.15, 1.31, 1.18], EASE = [1.2, 1.2, 4, 1.6, 1.2, 1.2, 2.4];
   const RAIL = [1.1, 1.12, 1.3, 1.05, 1.13, 1.4, 1.12]; // где стоят перила
@@ -48,7 +48,7 @@
       const town = g => g && k === 5 && CITY[g.t.kind] ? g : null, c0 = town(s.g0), c1 = town(s.g1), up = g => g.t.kind === 'road' && Math.abs(Math.sin(g.a)) > 0.5, reach = g => { const T = g.t.T - 1.2, to = up(g) ? RAMP : CITY[g.t.kind], n = Math.ceil((T - to) / 0.8), L = Array.from({ length: n }, (_, i) => lerp(T, to, (i + 1) / n)); if (up(g)) L.push(TOP + 0.05, TOP - 0.05); return L.sort((a, b) => b - a).map(r => g.t.at(Math.sin(g.a) * r, Math.cos(g.a) * r)); };
       if (c0) In.unshift(...reach(c0).reverse()); if (c1) Out.push(...reach(c1)); q.city = [c0 && !up(c0), c1 && !up(c1)];
       const flank = g => (d, v0) => { const [x, z] = g.t.loc(d), r = Math.abs(x * Math.sin(g.a) + z * Math.cos(g.a)); if (!up(g)) return [0, 0, lerp(STREET, W, smooth(g.t.T - 0.5, g.t.T + 3, r))]; const w = lerp(1.27, W, smooth(FOOT, 16.5, r)); if (r > FOOT + 0.02) return [0, 0, w]; const h = (c, y) => Math.hypot(gd(g.t.at(Math.sign(x) * c, 0)) + y, r - c), a = r > TOP - 0.1 ? h(10.6, lerp(0.07, 2.56, clamp((FOOT - r) / 6.2, 0, 1))) : 0, b = r < TOP + 0.1 ? h(5.4, 2.555) : 0; return [Math.max(a, b), 1, w]; }, f0 = c0 ? flank(c0) : t0 ? d => wharf(t0, d) : null, f1 = c1 ? flank(c1) : t1 ? d => wharf(t1, d) : null, span = d => { for (const [c, f] of [[c0, f0], [c1, f1]]) if (c && V.dist(d, c.t.c) * R < c.t.T + 3) return f(d); return null; };
-      let v = 0; const land = (d, dv, f) => { v += dv; const [H, a, w] = f ? f(d) : [0, 0, W]; q.add(d, v, H, a, w); }; In.forEach((d, i) => land(d, i ? V.dist(d, In[i - 1]) * R : 0, f0)); const l0 = In.length ? v + V.dist(In[In.length - 1], s.p[0]) * R : 0;
+      let v = 0; const l0 = In.reduce((l, d, i) => l + V.dist(d, In[i + 1] || s.p[0]) * R, 0), land = (d, dv, f) => { v += dv; const [H, a, w] = f ? f(d) : [0, 0, W]; q.add(d, v, Math.max(H, net.slope(s, v - l0)), a, w); }; In.forEach((d, i) => land(d, i ? V.dist(d, In[i - 1]) * R : 0, f0));
       // там, где начинается въезд эстакады, полотно переламывается: здесь нужен свой ряд
       const P0 = s.p.slice(), S0 = Array.from(s.s); for (const g of [c0, c1]) if (g && up(g)) { const e = d => { const [x] = g.t.loc(d); return Math.abs(x) - FOOT; }; for (let j = 1; j < P0.length; j++) if (V.dist(P0[j], g.t.c) * R < g.t.T + 3 && e(P0[j - 1]) * e(P0[j]) < 0) { const u = e(P0[j - 1]) / (e(P0[j - 1]) - e(P0[j])); P0.splice(j, 0, V.norm(V.lerp(P0[j - 1], P0[j], u))); S0.splice(j, 0, lerp(S0[j - 1], S0[j], u)); break; } }
       let i = 0; const n = P0.length, dry = to => { for (; i < n && S0[i] < to; i++) { const o = span(P0[i]); q.add(P0[i], l0 + S0[i], Math.max(net.slope(s, S0[i]), o ? o[0] : 0), Math.max(onDeck(S0[i]), o ? o[1] : 0), o ? Math.min(o[2], hw(S0[i])) : hw(S0[i])); } };
@@ -93,7 +93,7 @@
     const { m, b } = j, M = new Mesh(), W = j.b.mix(b.w, j.u(j.to)) + 2 * j.r + 0.25, nx = Math.ceil(W / 0.34) * 2 + 1, U0 = j.r < 0.1 ? 0 : -1, ny = Math.max(3, Math.ceil((j.to - U0) / 0.4) + 1), near = m.on.filter(o => o !== j && Math.abs(o.vm - j.vm) < 10);
     for (let i = 0; i < ny; i++) { const u = lerp(U0, j.to + 0.06, i / (ny - 1)), v0 = j.u(u); for (let q = 0; q < nx; q++) {
       const p = b.at(v0, lerp(-W, W, q / (nx - 1))), [x, v] = m.local(p, j.vm, 24), wm = m.mix(m.w, v), own = toBranch(j, p, x); let cut = x * j.sd - wm + 0.05; for (const o of near) if (o.sd === j.sd) cut = Math.min(cut, toBranch(o, p, x) - own + 0.02);
-      const Hm = m.mix(m.H, v), hb = b.mix(b.H, v0), h = Math.max(Hm ? Hm - Math.max(0, Math.abs(x) - wm) * 0.5 : 0, hb); M.put(p, x, m.Y(v), 1, wm, -edge(m, p, x, v), Math.min(0, u - j.to), Math.max(m.mix(m.k, v), b.mix(b.k, v0)), cut, h);
+      const Hm = m.mix(m.H, v), hb = b.mix(b.H, v0), h = Math.max(Hm ? Hm - Math.max(0, Math.abs(x) - lerp(wm, BROAD[k], m.mix(m.k, v))) * 0.5 : 0, hb); M.put(p, x, m.Y(v), 1, wm, -edge(m, p, x, v), Math.min(0, u - j.to), Math.max(m.mix(m.k, v), b.mix(b.k, v0)), cut, h);
     } }
     const E = M.E; M.weave(0, ny, nx, (a, b, c, d) => [a, b, c, d].every(q => E[q * 4 + 3] < -0.1) || [a, b, c, d].every(q => E[q * 4] < -0.35)); return M;
   }
@@ -103,7 +103,7 @@
     const [a, b] = q.sill, V0 = [], end = q.L - b; for (let i = 0; i < q.v.length; i++) if (q.v[i] > a + 0.12 && q.v[i] < end - 0.12) V0.push([q.v[i], i]); V0.unshift([a, -1]); V0.push([end, -1]); if (SILL[k] && end - a > 2) V0.push([a + SILL[k], -1], [end - SILL[k], -1]); if (q.butt) for (const v of [0.18, 0.4, q.L - 0.4, q.L - 0.18]) V0.push([v, -1]); V0.sort((x, y) => x[0] - y[0]); if (end - a < 0.3) return;
     for (let i0 = 0; i0 < V0.length - 1; i0 += 44) {
       const M = new Mesh(), n = Math.min(V0.length, i0 + 45) - i0, side = []; for (let i = i0; i < i0 + n; i++) {
-        const [v, id] = V0[i], w = q.mix(q.w, v), y = q.Y(v), H = q.mix(q.H, v), kd = q.mix(q.k, v), m = id >= 0 ? q.m[id] : 1, open = q.on.some(j => Math.abs(j.vm - v) < 9), t = Math.min(q.ends[0] ? v - a : CLEAR, q.ends[1] ? end - v : CLEAR), z = q.butt ? 1 : (q.ends[0] ? 1 : smooth(0, 1.2, v)) * (q.ends[1] ? 1 : smooth(0, 1.2, q.L - v));
+        const [v, id] = V0[i], w = q.mix(q.w, v), y = q.Y(v), H = q.mix(q.H, v), kd = q.mix(q.k, v), m = id >= 0 ? q.m[id] : 1, open = q.on.some(j => Math.abs(j.vm - v) < 9), t = Math.min(q.ends[0] ? v - a : CLEAR, q.ends[1] ? end - v : CLEAR), z = q.butt ? 1 : Math.max(smooth(0.9, 1, kd), (q.ends[0] ? 1 : smooth(0, 1.2, v)) * (q.ends[1] ? 1 : smooth(0, 1.2, q.L - v))); // у открытого конца рисунок тает, но не на настиле
         for (const u of U) { const p = q.at(v, u * w * m); let e = w * (1 - Math.abs(u)); if (open) e = Math.max(e, -edge(q, p, u * w, v)); if (q.butt) e = Math.min(e, v, q.L - v); M.put(p, u * w, y, z, w, e, t, kd, CLEAR, H); }
         if (H && kd < 0.999) side.push([v, w * m, H, y, id]);
       }

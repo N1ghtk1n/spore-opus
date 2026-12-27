@@ -125,13 +125,13 @@
     aside(T, a, dt) { for (const q of this.wheels(T, a)) { const x = a.x - q.x, z = a.z - q.z, u = x * q.fx + z * q.fz, v = x * q.fz - z * q.fx, U = q.l + 0.12 - Math.abs(u), W = q.w + 0.12 - Math.abs(v); if (U <= 0 || W <= 0) continue; const st = Math.min(Math.min(U, W), dt * (1.5 + q.v)), s = Math.sign((U < W ? u : v) || 1) * st; if (U < W) { a.x += q.fx * s; a.z += q.fz * s; } else { a.x += q.fz * s; a.z -= q.fx * s; } } },
     drive(dt, eye) {
       const R = this.R, L = this.cars.filter(c => V.dist(c.d, eye) * R < 190), F = this.fauna, folk = []; for (const T of this.towns) if (T.awake) for (const a of T.agents) if (!a.hide && !a.ride && T.get(a.x, a.z) === ROAD) folk.push(a.dir);
-      const inBox = (p, q, w) => { const x = (p[0] - q.d[0]) * R, y = (p[1] - q.d[1]) * R, z = (p[2] - q.d[2]) * R, u = x * q.f[0] + y * q.f[1] + z * q.f[2]; return Math.abs(u) < q.l / 2 + 0.1 && x * x + y * y + z * z - u * u < (q.w / 2 + w) ** 2; };
+      const inBox = (p, q, w, f) => { const x = (p[0] - q.d[0]) * R, y = (p[1] - q.d[1]) * R, z = (p[2] - q.d[2]) * R, u = x * q.f[0] + y * q.f[1] + z * q.f[2], e = f ? Math.max(0.1, w * Math.sqrt(Math.max(0, 1 - V.dot(q.f, f) ** 2))) : 0.1; return Math.abs(u) < q.l / 2 + e && x * x + y * y + z * z - u * u < (q.w / 2 + w) ** 2; }; // f — куда едем: того, кто свернул и стоит поперёк, можно задеть и за край
       for (const c of L) {
         const wd = Math.max(...c.S.o.map(q => q.w)) / 2 + 0.05, pts = [], others = L.filter(b => b !== c && Math.abs(b.d[0] - c.d[0]) * R < 9 && V.dist(b.d, c.d) * R < 9); let want = c.top * (c.e.link ? c.beast ? 1.1 : 1.5 : 1);
         const far = Math.min(5, 0.9 + c.v * 1.7); for (let u = 0.12; u < far; u += 0.3) pts.push([u, at(c, c.s + u)]);
         // не врезаться: в попутных, в прохожих и в зверей на дороге
         const stop = (test, k) => { for (const [u, p] of pts) if (test(p)) { want = Math.min(want, Math.max(0, (u - 0.4) * k)); return; } }, f = c.box[0].f;
-        for (const b of others) if (V.dot(b.f, f) > -0.5) stop(p => b.box.some(q => inBox(p, q, wd)), 1.4); const pass = (d, r) => { if (Math.abs(d[0] - c.box[0].d[0]) * R < 5.5) stop(p => V.dist(p, d) * R < r + wd, 1.1); }; for (const d of folk) pass(d, 0.14); if (F && c.e.link) for (const a of F.animals) if (a.hp > 0) pass(a.dir, 0.35);
+        for (const b of others) if (V.dot(b.f, f) > -0.5) stop(p => b.box.some(q => inBox(p, q, wd, f)), 1.4); const pass = (d, r) => { if (Math.abs(d[0] - c.box[0].d[0]) * R < 5.5) stop(p => V.dist(p, d) * R < r + wd, 1.1); }; for (const d of folk) pass(d, 0.14); if (F && c.e.link) for (const a of F.animals) if (a.hp > 0) pass(a.dir, 0.35);
         // в поворот — медленнее
         const bend = V.dot(V.norm(V.sub(at(c, c.s + 0.5), at(c, c.s))), V.norm(V.sub(at(c, c.s + 1.1), at(c, c.s + 0.6)))); if (bend < 0.985) want = Math.min(want, c.beast ? 0.7 : 1.15);
         // перекрёсток занимают, только если путь через него свободен, а за ним хватит места на всю машину

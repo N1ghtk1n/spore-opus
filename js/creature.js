@@ -288,9 +288,10 @@
   function trunk(sk, st) {
     const n = sk.n, S = sk.S, ro = sk.root, t = st.t || 0, gait = st.gait || 0, run = st.run || 0, dead = st.dead || 0, gy = st.ground || (() => 0), legs = sk.legs.length, amp = !legs || !gait ? 0 : st.step ? Math.hypot(st.step[0], st.step[1]) / 2 : sk.reach * lerp(0.75, 1.05, run) * gait / 2;
     const low = amp && dead < 0.5 ? squat(sk, amp, run) : 0, bob = (legs ? Math.abs(Math.sin((st.phase || 0) * 6.2832)) * ((0.02 + 0.05 * run) * gait * sk.reach + low * 0.6) : 0) - low + Math.sin(t * 2.1) * 0.008 * (1 - dead);
-    let slope = 0; if (!dead) { const zf = S[Math.min(n - 1, sk.neck)][2] || 0.3, zb = S[Math.max(0, ro - 2)][2], d = Math.max(0.25, zf - zb); slope = clamp(Math.atan2(gy(0, zb) - gy(0, zf), d), -0.6, 0.6) * (legs === 1 ? 0.25 : 0.85); }
-    const crouch = (st.graze || 0) * 0.1 + (st.sit || 0) * 1.25; // sit: на земле, на лавке или верхом
-    const base = gy(0, S[ro][2]) * (1 - dead) + (dead ? lerp(0, sk.r[ro] * 1.05 - S[ro][1], dead) : 0) + bob * (1 - dead) - crouch * sk.reach * 0.4;
+    const seat = legs === 1 ? st.seat || 0 : 0; let slope = 0; if (!dead && seat < 1) { const zf = S[Math.min(n - 1, sk.neck)][2] || 0.3, zb = S[Math.max(0, ro - 2)][2], d = Math.max(0.25, zf - zb); slope = clamp(Math.atan2(gy(0, zb) - gy(0, zf), d), -0.6, 0.6) * (legs === 1 ? 0.25 : 0.85) * (1 - seat); }
+    const crouch = (st.graze || 0) * 0.1 + (st.sit || (legs === 1 ? 0 : st.seat) || 0) * 1.25; // sit: присел, на земле или верхом
+    let base = gy(0, S[ro][2]) * (1 - dead) + (dead ? lerp(0, sk.r[ro] * 1.05 - S[ro][1], dead) : 0) + bob * (1 - dead) - crouch * sk.reach * 0.4;
+    if (seat) { const l = sk.legs[0]; base = lerp(base, Math.sin(t * 2.1) * 0.006 - Math.min(S[ro][1] - sk.r[ro] * 0.95, l.j[0][1] - l.r[0] * 0.85), seat); } // seat: сидит на лавке. Точка тела лежит на сиденье, пол для ступней — ниже
     return [M3.mul(M3.rz(dead * 1.5), M3.rx(slope + run * gait * 0.08 + crouch * 0.6)), [0, S[ro][1] + base, S[ro][2]], slope, (st.graze || 0) * grazeAngle(sk)];
   }
   // рука от плеча: качается в такт шагу или поднята, куда велит сцена. arm — насколько подняты правая и левая рука
@@ -306,8 +307,10 @@
     if (!l) return V.add(P, M3.v(Q, V.sub(S[n - 1], S[n - 2]))); const J0 = q ? l.j.map(p => [-p[0], p[1], p[2]]) : l.j, J = limbUp(J0, q || 0, V.add(P, M3.v(Q, V.sub(J0[0], S[sg]))), Q, [V.dist(J0[0], J0[1]), V.dist(J0[1], J0[2]), V.dist(J0[2], J0[3])], st);
     return V.mad(J[3], V.norm(V.sub(J[3], J[2])), l.r[3] * 1.65);
   }
+  // на сколько ступни сидящего впереди таза: встаёт он ровно на них, и ноги не едут
+  const perch = sk => { const l = sk.legs.length === 1 && sk.legs[0].j; return l ? l[0][2] + V.dist(l[0], l[1]) * 0.9 + V.dist(l[2], l[3]) * 0.35 - l[3][2] - sk.lean : 0; };
   function pose(sk, st, o) {
-    const n = sk.n, S = sk.S, ro = sk.root, t = st.t || 0, gait = st.gait || 0, run = st.run || 0, dead = st.dead || 0, ph = st.phase || 0, gy = st.ground || (() => 0), legs = sk.legs.length;
+    const n = sk.n, S = sk.S, ro = sk.root, t = st.t || 0, gait = st.gait || 0, run = st.run || 0, dead = st.dead || 0, ph = st.phase || 0, gy = st.ground || (() => 0), legs = sk.legs.length, seat = legs === 1 ? st.seat || 0 : 0;
     const [R0, P0, slope, gz] = trunk(sk, st), R = new Array(n - 1), P = new Array(n), duty = stance(run), sx = st.step ? st.step[0] : 0, sz = st.step ? st.step[1] : sk.reach * lerp(0.75, 1.05, run) * gait;
     P[ro] = P0;
     const wv = legs ? 0.05 + 0.1 * gait : 0.12 + 0.42 * gait, wf = legs ? 1 : 1.6; let Q = R0; const nk = n - 1 - sk.neck;
@@ -323,7 +326,10 @@
         if (l.k === 'leg' && dead < 0.5) {
           const p = ((ph + (q ? 0.5 : 0) + pair * (0.5 + 0.1 * (1 - run))) % 1 + 1) % 1; let z, up = 0;
           if (p < duty) z = 0.5 - p / duty; else { const u = (p - duty) / (1 - duty); z = smooth(0, 1, u) - 0.5; up = Math.sin(u * Math.PI) * l.j[0][1] * lerp(0.13, 0.28, run) * Math.min(1, gait * 1.5); toe = Math.sin(u * Math.PI) * 0.5 * gait; }
-          const x = J0[3][0] + sx * z, fz = J0[3][2] + sk.lean + sz * z; ik(J, L, [x, gy(x, fz) + h + up, fz]);
+          let x = J0[3][0] + sx * z, fz = J0[3][2] + sk.lean + sz * z, y = seat < 1 ? gy(x, fz) + h + up : 0;
+          if (seat) { const f1 = hip[2] + L[0] * 0.9 + L[2] * 0.35, y1 = Math.max(gy(x, f1) + h, hip[1] - (L[1] + L[2]) * 0.96), K1 = [x, hip[1] + L[0] * 0.12, hip[2] + L[0]]; y = lerp(y, y1, seat); fz = lerp(fz, f1, seat); J[1] = V.lerp(J[1], K1, seat); J[2] = V.lerp(J[2], V.lerp(K1, [x, y1, f1], 0.62), seat); }
+          if (st.astride) { const o = hip[0] < 0 ? -1 : 1, dx = clamp(st.astride - Math.abs(hip[0]), 0, L[0] * 0.8), dy = L[0] * 0.42, K2 = [hip[0] + o * dx, hip[1] - dy, hip[2] + Math.sqrt(Math.max(0.01, L[0] * L[0] - dx * dx - dy * dy))]; J[1] = K2; x = o * Math.max(st.astride, Math.abs(hip[0])); y = K2[1] - (L[1] + L[2]) * 0.9; fz = K2[2] - L[1] * 0.12; J[2] = V.lerp(K2, [x, y, fz], 0.62); } /* верхом: бёдра в стороны, голени вдоль боков */ /* бёдра на сиденье, колени вперёд, ступни на полу, а у коротконогих висят */
+          ik(J, L, [x, y, fz]);
         } else if (l.k === 'arm' && dead < 0.5) {
           const A = limbUp(J0, q, hip, Rb, L, st); for (let i = 1; i < 4; i++) J[i] = A[i];
         }
@@ -442,5 +448,5 @@
   // Компактная запись генома: числа округлены до миллиметра
   const pack = g => JSON.stringify(g, (k, v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
 
-  KS.C = { make, eyeAt, RULE, PARTS, TIPS, PRESETS, PILOT, FOLK, folk, clone, relax, mass, problem, skeleton, field, anchorPos, anchorFrom, mesh, meshSteps, lids, isLid, pose, palm, stride, trot, tread, blink, IDENT, fix, resize, variant, stats, diet, pack, place, newOut, frameAt, footH, colors, surfFrame };
+  KS.C = { make, eyeAt, RULE, PARTS, TIPS, PRESETS, PILOT, FOLK, folk, clone, relax, mass, problem, skeleton, field, anchorPos, anchorFrom, mesh, meshSteps, lids, isLid, pose, palm, perch, stride, trot, tread, blink, IDENT, fix, resize, variant, stats, diet, pack, place, newOut, frameAt, footH, colors, surfFrame };
 })(typeof window !== 'undefined' ? window : globalThis);
