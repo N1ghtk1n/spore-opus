@@ -70,6 +70,7 @@
     wdish: [[SLAB, 0, 0, 3, 3, 1]], wctrl: [[SLAB, 0, 0, 2, 2, 1]], whangar: [[SLAB, 0, 0, 3.6, 4, 1], [RUBBLE, 0.4, -1.8, 2.4, 1.8]], wtree: [[DRIFT, 0, 0, 1.1]], wpod: [[LICHEN, 0, 0, 1.5]], wwater: [[RUBBLE, 0, 0, 2, 2.2]], wboard: [[DRIFT, 0, 0.6, 2, 1.2]], wtent: [[DRIFT, 0, 0, 1.6, 1.7]] };
 
   // ================= сцены
+  const PILE = {}; // берёт глыбу из кучи: где она, считает сцена
   const crew = (T, n, kinds, act) => T.folk(n, kinds, act), ringPath = (l, a, b, x, z, wob) => Array.from({ length: 49 }, (_, i) => { const g = lerp(a, b, i / 48), q = l * (1 + (wob || 0) * sin(g * 3)); return [(x || 0) + sin(g) * q, (z || 0) + cos(g) * q]; }), long = pts => pts.len = pts.reduce((s, p, i) => s + (i ? Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0), spanOf = pts => pts.reduce((m, p) => Math.max(m, Math.hypot(p[0], p[1])), 0);
   const glide = (E, a, Q, t, act, st) => { const P = Q(t); if (!E.see(P, 105)) return; fly(E, a, P, vel(Q, t), 0.12, act, st); };
   const G5 = {
@@ -89,10 +90,10 @@
     },
     // переросток выламывает из кучи глыбу, поворачивается и разбивает её о стену
     hurl(T, x, z, wx, wz) {
-      const [a] = crew(T, 1, [BRUTE], ''), l = Math.hypot(wx - x, wz - z), fx = (wx - x) / l, fz = (wz - z) / l, px = x + fx * 1.9, pz = z + fz * 1.9, a1 = Math.atan2(fx, fz), D = 17;
+      const [a] = crew(T, 1, [BRUTE], ''), l = Math.hypot(wx - x, wz - z), fx = (wx - x) / l, fz = (wz - z) / l, px = x + fx * 1.68, pz = z + fz * 1.68, a1 = Math.atan2(fx, fz), D = 17;
       T.scene((x + wx) / 2, (z + wz) / 2, l / 2 + 2, (E, t) => {
-        const [u, n] = cyc(t, D, a.ph), turn = smooth(0.2, 0.32, u) * (1 - smooth(0.84, 0.97, u)), g = a1 + PI * (1 - turn), grab = win(u, 0.02, 0.2, 0.06), lift = smooth(0.17, 0.32, u) * (1 - smooth(0.42, 0.47, u)), thr = win(u, 0.42, 0.58, 0.05), rage = win(u, 0.6, 0.8, 0.05), ang = 0.35 + 0.75 * grab + 2.35 * lift + 0.9 * thr + 1.7 * rage;
-        const P = T.stand(E, a, px, pz, sin(g), cos(g), { arm: [ang, 0.35 + 0.75 * grab + 2.2 * lift + 1.7 * rage], armK: 1, pitch: 0.55 * grab - 0.25 * lift + 0.3 * thr - 0.4 * rage, bite: rage * (0.7 + 0.3 * sin(t * 13)) }, u < 0.2 ? 'выламывает глыбу' : u < 0.58 ? 'швыряет глыбу в стену' : rage > 0.2 ? 'ревёт' : 'топчется у стены'), up = V.norm(P), f = T.vec(sin(g), cos(g), up), h0 = V.mad(V.mad(hand(a), up, 0.22 * lift), f, 0.12), go = (u - 0.45) / 0.075;
+        const [u, n] = cyc(t, D, a.ph), turn = smooth(0.2, 0.32, u) * (1 - smooth(0.84, 0.97, u)), g = a1 + PI * (1 - turn), grab = win(u, 0.02, 0.2, 0.06), lift = smooth(0.17, 0.32, u) * (1 - smooth(0.42, 0.47, u)), thr = win(u, 0.42, 0.58, 0.05), rage = win(u, 0.6, 0.8, 0.05), act = u < 0.17 ? ['take', clamp(u / 0.17, 0, 1) * 0.48, 1, PILE] : u < 0.58 ? ['raise', null, 1 - smooth(0.52, 0.58, u), { h: lerp(-0.6, 0.85, smooth(0.17, 0.3, u)) - 1.1 * smooth(0.42, 0.47, u) }] : rage > 0.2 ? 'roar' : null;
+        const P = T.stand(E, a, px, pz, sin(g), cos(g), { do: act && act[3] === PILE ? (q, loc) => ['take', act[1], 1, { at: loc(T.pos(x + fx * 1.02, z + fz * 1.02, 0.62)), wide: 0.42 }] : act, pitch: 0.15 * grab + 0.2 * thr }, u < 0.2 ? 'выламывает глыбу' : u < 0.58 ? 'швыряет глыбу в стену' : rage > 0.2 ? 'ревёт' : 'топчется у стены'), up = V.norm(P), f = T.vec(sin(g), cos(g), up), h0 = V.mad(V.mad(V.lerp(hand(a), hand(a, 1), 0.5), up, 0.16 * lift), f, 0.1 * (1 - lift)), go = (u - 0.45) / 0.075;
         if (u > 0.1 && go < 0) E.prop('wchunk', V.lerp(T.pos(x + fx * 0.95, z + fz * 0.95, 0.3), h0, smooth(0.1, 0.2, u)), 1, f, up); const B = T.pos(wx, wz, 0.75); if (go >= 0 && go < 1) { const A = V.mad(P, up, 1.35), p = V.mad(V.lerp(A, B, go), up, 1.6 * go * (1 - go)), w = go * 5; E.prop('wchunk', p, 1, V.add(V.mul(f, cos(w)), V.mul(up, sin(w))), V.sub(V.mul(up, cos(w)), V.mul(f, sin(w)))); }
         if (go >= 1 && u < 0.72) { const k = (u - 0.525) / 0.195, bk = V.mul(f, -1); if (k < 0.7) E.puff(V.mad(B, up, -0.3), 1.8 * (1 - k * 0.6), 6, 12, n % 40); for (let i = 0; i < 6; i++) { const s = k * D * 0.195, vx = (hash01(n + i, 3) - 0.5) * 1.6, h = 0.9 * s * hash01(n + i, 5) * 2 - 1.7 * s * s; if (0.75 + h > 0.03) E.prop('wchunk', V.add(V.mad(B, up, h), V.add(V.mul(bk, s * (0.4 + hash01(n + i, 7))), V.mul(V.cross(up, f), vx * s))), 0.32, V.norm(V.add(f, V.mul(up, sin(s * 9 + i)))), up); } }
       });
@@ -100,7 +101,7 @@
     // пустые качели на ветру. push — их раскачивает переросток
     swing(T, b, push) {
       const [a] = push ? crew(T, 1, [BRUTE], 'качает пустые качели') : []; T.scene(b.x, b.z, 2.4, (E, t) => { const W = 1.96; for (const s of [1, -1]) { const on = push && s > 0, g = (on ? 0.62 : 0.13 + 0.05 * sin(t * 0.31)) * sin(t * W + (s > 0 ? 0 : 1.1)), p = T.rel(b, 0.46 * s, 0), P = T.pos(p[0], p[1], 1.08 * b.s), up = V.norm(P), f = T.vec(b.fx, b.fz, up); E.prop('wseat', P, b.s, V.add(V.mul(f, cos(g)), V.mul(up, sin(g))), V.sub(V.mul(up, cos(g)), V.mul(f, sin(g)))); }
-        if (push) { const k = sin(t * W + 2.6) * 0.5 + 0.5, p = T.rel(b, 0.46, -1.5); T.stand(E, a, p[0], p[1], b.fx, b.fz, { arm: [0.95 + 0.4 * k, 0.5], armK: 1, pitch: 0.25 + 0.1 * k, yaw: 0.1 * sin(t * 0.4) }, a.act); } });
+        if (push) { const k = sin(t * W + 2.6) * 0.5 + 0.5, p = T.rel(b, 0.46, -1.5); T.stand(E, a, p[0], p[1], b.fx, b.fz, { do: ['both', null, 1, { h: -0.2, z: 0.5 + 0.4 * k, wide: 0.2 }], pitch: 0.1, yaw: 0.1 * sin(t * 0.4) }, a.act); } });
     },
     // пёс ждёт хозяев у порога
     wait(T, x, z, fx, fz) { const [a] = crew(T, 1, [DOG], 'ждёт хозяев у порога'); T.scene(x, z, 1.5, (E, t) => { const [u] = cyc(t, 23, a.ph), h = win(u, 0.4, 0.62, 0.05), up = win(u, 0.7, 0.86, 0.04); T.stand(E, a, x, z, fx, fz, { sit: 0.72 * (1 - up), pitch: -0.75 * h, bite: 0.6 * h, yaw: 0.6 * sin(t * 0.35) * (1 - h) }, h > 0.3 ? 'воет' : a.act); }); },

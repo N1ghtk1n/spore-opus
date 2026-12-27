@@ -573,15 +573,15 @@
       if (V.dot(a.dir, eye) < hz) continue; // за горизонтом
       const vx = Math.abs(V.dot(to, cam.right)), vy = Math.abs(V.dot(to, cam.up)), vz = Math.max(0, V.dot(to, cam.fwd)); if (vy > vz * tn + 2 || vx > vz * tn * R.view.asp + 2) continue; // за краем экрана
       const up = d < 40 ? V.norm(V.lerp(a.dir, p.normal(a.dir), 0.45)) : a.dir, fw = V.tangent(a.fwd, up), rt = V.cross(up, fw), near = d < 13;
-      const o = C.pose(k.sk, { phase: a.phase, gait: a.gait, run: a.run, step: a.step, yaw: a.yaw, pitch: a.pitch, graze: a.graze, bite: a.bite, dead: a.dead, t: g.t + a.q % 97, ground: near ? (x, z) => { const q = V.add(pos, V.add(V.mul(rt, x * s), V.mul(fw, z * s))), l = V.len(q), n = V.mul(q, 1 / l); return (p.ground(n) - V.dot(q, n)) / s; } : undefined }, bones);
-      R.creature(cam, d < 26 ? k.hi : k.lo, o, R.shipMatrix({ up, fwd: fw, pos, size: s }), a.dir, L0(), sky3, atm, false, undefined, undefined, d < 6 ? 1 - R.close(cam, pos, up, fw, k.sk, s) : 0, a.dead > 0.5 ? 1 : Math.max(C.blink(a.q, g.t), a.state === 'rest' ? 0.75 : 0)); shades.push([pos, up, fw, k, s, d]); p.seen.push(a); if (d < 14) { const w = Math.max(0.12, k.sk.box[1][0] * s * 0.9) + 0.06, b = KS.Bodies.box(k.sk), l = b.l * s / UM; /* длинный зверь раздвигает кусты всем телом, а не серединой */ if (l > w * 0.8) for (const e of [1, -1]) R.tread(V.mad(pos, fw, (b.c * s / UM) + e * l * 0.8), w); else R.tread(pos, w); }
+      const o = C.pose(k.sk, { w: a, phase: a.phase, gait: a.gait, run: a.run, step: a.step, yaw: a.yaw, pitch: a.pitch, graze: a.graze, bite: a.bite, dead: a.dead, t: g.t + a.q % 97, ground: near ? (x, z) => { const q = V.add(pos, V.add(V.mul(rt, x * s), V.mul(fw, z * s))), l = V.len(q), n = V.mul(q, 1 / l); return (p.ground(n) - V.dot(q, n)) / s; } : undefined }, bones);
+      R.creature(cam, d < 26 ? k.hi : k.lo, o, R.shipMatrix({ up, fwd: fw, pos, size: s }), a.dir, L0(), sky3, atm, false, undefined, undefined, d < 6 ? 1 - R.close(cam, pos, up, fw, k.sk, s) : 0, KS.Moves.mask(a.dead > 0.02 ? null : MOOD[a.state] && a.run > 0.3 ? MOOD[a.state] : null, a.dead > 0.5 ? 1 : Math.max(C.blink(a.q, g.t), a.state === 'rest' ? 0.75 : 0))); shades.push([pos, up, fw, k, s, d]); p.seen.push(a); if (d < 14) { const w = Math.max(0.12, k.sk.box[1][0] * s * 0.9) + 0.06, b = KS.Bodies.box(k.sk), l = b.l * s / UM; /* длинный зверь раздвигает кусты всем телом, а не серединой */ if (l > w * 0.8) for (const e of [1, -1]) R.tread(V.mad(pos, fw, (b.c * s / UM) + e * l * 0.8), w); else R.tread(pos, w); }
     }
     for (const [pos, up, fw, k, s, d] of shades) if (d < 70) R.blob(cam, V.mad(pos, up, 0.035), up, fw, Math.max(0.35, k.sk.box[1][0] * 1.1) * s, k.s.st.length * 0.55 * s, 0.42 * (1 - smooth(45, 70, d)));
   }
-  const L0 = () => g.pl.sun;
+  const L0 = () => g.pl.sun, MOOD = { flee: ['fear', 1], chase: ['anger', 1], fight: ['anger', 1] }; /* лицо зверя: спасается или нападает */
   // упряжные и верховые звери: те же сетки, что у диких
   function drawBeast(p, sky3, atm, s, a) {
-    const k = p.kinds.find(q => q.s === s); if (!k || !k.hi) return null; const fw = V.tangent(a.fwd, a.dir); R.creature(cam, a.far < 26 ? k.hi : k.lo, C.pose(k.sk, { phase: a.phase, gait: a.gait, run: a.run, t: g.t + a.q % 97 }, bones), R.shipMatrix({ up: a.dir, fwd: fw, pos: a.pos, size: a.size }), a.dir, L0(), sky3, atm); return k.sk;
+    const k = p.kinds.find(q => q.s === s); if (!k || !k.hi) return null; const fw = V.tangent(a.fwd, a.dir); R.creature(cam, a.far < 26 ? k.hi : k.lo, C.pose(k.sk, { w: a, phase: a.phase, gait: a.gait, run: a.run, t: g.t + a.q % 97 }, bones), R.shipMatrix({ up: a.dir, fwd: fw, pos: a.pos, size: a.size }), a.dir, L0(), sky3, atm); return k.sk;
   }
 
   function framePlanet(dt) {
@@ -680,9 +680,9 @@
     const hAbove = V.len(pos) - gnd(p, sd); if (!b.gas && hAbove < 2.2) R.tread(V.mul(sd, gnd(p, sd)), 1.2 * (1 - hAbove / 2.4)); /* под дюзами трава стелется */ if (!b.gas && hAbove < 14) R.blob(cam, V.mad(V.mul(sd, gnd(p, sd)), sd, 0.05), sd, nose, 1.15, 1.25, 0.4 * (1 - hAbove / 14));
     const S = glide(pos, up, nose, [0, 0, 0], dt); drawShip(S[0], S[2], S[1], Math.max(SHIP, shipSize(S[0]) * smooth(30, 90, V.dist(S[0], eye))), L.sun, sky3, s.atm, false, on ? hAbove + 0.5 : 0, sd);
     if (foot) {
-      const fp = V.mul(foot.dir, foot.r + (foot.up || 0)), rt = V.cross(foot.dir, foot.fwd), swim = foot.swim; const st = { phase: foot.phase, gait: foot.gait, run: foot.run, step: foot.step, yaw: Math.sin(g.t * 0.6) * 0.15 * (1 - foot.gait), t: g.t, ground: foot.onG ? (x, z) => { const q = V.add(fp, V.add(V.mul(rt, x * UM), V.mul(foot.fwd, z * UM))), l = V.len(q), n = V.mul(q, 1 / l); return (p.solid.floor(n, foot.r, true, true) - V.dot(q, n)) / UM; } : undefined };
+      const fp = V.mul(foot.dir, foot.r + (foot.up || 0)), rt = V.cross(foot.dir, foot.fwd), swim = foot.swim; const st = { w: foot, phase: foot.phase, gait: foot.gait, run: foot.run, step: foot.step, yaw: Math.sin(g.t * 0.6) * 0.15 * (1 - foot.gait), t: g.t, ground: foot.onG ? (x, z) => { const q = V.add(fp, V.add(V.mul(rt, x * UM), V.mul(foot.fwd, z * UM))), l = V.len(q), n = V.mul(q, 1 / l); return (p.solid.floor(n, foot.r, true, true) - V.dot(q, n)) / UM; } : undefined };
       if (!swim) R.blob(cam, V.mad(V.mul(foot.dir, foot.low || p.ground(foot.dir)), foot.dir, 0.03), foot.low > p.ground(foot.dir) + 0.02 ? foot.dir : p.normal(foot.dir), foot.fwd, 0.17, 0.2, 0.5);
-      R.tread(fp, 0.24); R.creature(cam, pilot.mesh, C.pose(pilot.sk, st, pilot.bones), R.shipMatrix({ up: foot.dir, fwd: foot.fwd, pos: fp, size: UM }), foot.dir, L.sun, sky3, s.atm, false, undefined, undefined, 1 - R.close(cam, fp, foot.dir, foot.fwd, pilot.sk, UM), C.blink(7, g.t));
+      R.tread(fp, 0.24); R.creature(cam, pilot.mesh, C.pose(pilot.sk, st, pilot.bones), R.shipMatrix({ up: foot.dir, fwd: foot.fwd, pos: fp, size: UM }), foot.dir, L.sun, sky3, s.atm, false, undefined, undefined, 1 - R.close(cam, fp, foot.dir, foot.fwd, pilot.sk, UM), KS.Moves.mask(null, C.blink(7, g.t)));
       if (L.flash > 0) R.glow(cam, V.mad(fp, foot.dir, pilot.tall), 2 + (1 - L.flash) * 14, V.mul([1, 0.95, 0.75], L.flash), 1, false);
     }
     // риф и рыбы видны и сверху, сквозь воду: до моря помечаются точки, где их не заслоняет берег, а после моря они рисуются

@@ -189,7 +189,7 @@
     R.ship(cam, { mesh: ped, pos: [0, 0, 0], up: [0, 1, 0], fwd: [0, 0, 1], size: 1 }, LIGHT, SKY3, 1, true);
     if (beast()) {
       const sk = model.sk, st = C.stats(E.d); let o = C.IDENT;
-      if (E.walk) { const run = (Math.sin(t * 0.5) > 0.2) ? 1 : 0; E.run = lerp(E.run || 0, run, dt * 2); E.phase = (E.phase || 0) + dt * lerp(0.8, 1.7, E.run); o = C.pose(sk, { phase: E.phase, gait: 1, run: E.run, t, yaw: Math.sin(t * 0.7) * 0.3, bite: Math.max(0, Math.sin(t * 1.3) - 0.8) * 4 }, bones); }
+      if (E.walk) { const run = (Math.sin(t * 0.5) > 0.2) ? 1 : 0; E.run = lerp(E.run || 0, run, dt * 2); E.phase = (E.phase || 0) + dt * lerp(0.8, 1.7, E.run); o = C.pose(sk, { w: E.body || (E.body = {}), phase: E.phase, gait: 1, run: E.run, t, yaw: Math.sin(t * 0.7) * 0.3, bite: Math.max(0, Math.sin(t * 1.3) - 0.8) * 4 }, bones); }
       R.blob(cam, [0, 0.012, 0], [0, 1, 0], [0, 0, 1], Math.max(0.3, sk.box[1][0] * 1.2), st.length * 0.62, 0.5);
       R.creature(cam, gpu, o, M.basis([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0], 1), [0, 1, 0], LIGHT, SKY3, 1, true);
     } else {

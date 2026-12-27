@@ -397,13 +397,14 @@ void main(){ vec3 d=aDir,r=aRnd;
 
   // Существа: каждая вершина тянется за четырьмя ближайшими костями
   S.skin = [`attribute vec3 aP; attribute vec3 aN; attribute vec4 aC; attribute vec4 aB; attribute vec4 aW;
-uniform mat4 uVP,uM; uniform vec4 uB[${KS.C.RULE.bones * 3}]; uniform vec3 uUpV,uDye; uniform float uTone,uBlink; varying vec3 vN,vC,vUp,vP; varying float vE;
-void main(){ float lid=step(4.,aC.a); vec4 p=vec4(aP+aN*lid*smoothstep(0.,.22,uBlink*1.24-(9.-aC.a)),1); vec3 q=vec3(0),n=vec3(0); /* веко выходит из глаза сверху вниз */
+uniform mat4 uVP,uM; uniform vec4 uB[${KS.C.RULE.bones * 3}]; uniform vec3 uUpV,uDye; uniform float uTone; uniform vec4 uFace; uniform vec3 uLook; varying vec3 vN,vC,vUp,vP; varying float vE;
+void main(){ float g=aC.a,lid=step(4.,g)*step(g,12.); vec4 p=vec4(aP+aN*lid*smoothstep(0.,.22,uFace.w*1.24-(9.-g)),1); vec3 q=vec3(0),n=vec3(0); /* веко выходит из глаза сверху вниз */
+  if(g>12.){ if(g<39.) p.xyz+=(normalize(aN+uLook)-aN)*(g-16.)/40.; /* зрачок катится по глазу */ else if(g<99.) p.y+=(g-40.)*.01*uFace.z; else { float h=floor(g-100.),k=(g-100.-h)/.98; p.y+=h*.001*(uFace.x+uFace.y*(1.-2.*k)); } } /* угол рта; бровь: подъём и наклон к переносице */
   { int b=int(aB.x+.5)*3; q+=aW.x*vec3(dot(uB[b],p),dot(uB[b+1],p),dot(uB[b+2],p)); n+=aW.x*vec3(dot(uB[b].xyz,aN),dot(uB[b+1].xyz,aN),dot(uB[b+2].xyz,aN)); }
   { int b=int(aB.y+.5)*3; q+=aW.y*vec3(dot(uB[b],p),dot(uB[b+1],p),dot(uB[b+2],p)); n+=aW.y*vec3(dot(uB[b].xyz,aN),dot(uB[b+1].xyz,aN),dot(uB[b+2].xyz,aN)); }
   { int b=int(aB.z+.5)*3; q+=aW.z*vec3(dot(uB[b],p),dot(uB[b+1],p),dot(uB[b+2],p)); n+=aW.z*vec3(dot(uB[b].xyz,aN),dot(uB[b+1].xyz,aN),dot(uB[b+2].xyz,aN)); }
   { int b=int(aB.w+.5)*3; q+=aW.w*vec3(dot(uB[b],p),dot(uB[b+1],p),dot(uB[b+2],p)); n+=aW.w*vec3(dot(uB[b].xyz,aN),dot(uB[b+1].xyz,aN),dot(uB[b+2].xyz,aN)); }
-  vec4 w=uM*vec4(q,1); vP=w.xyz; vN=mat3(uM[0].xyz,uM[1].xyz,uM[2].xyz)*n; vC=aC.a<-.5?aC.rgb*uDye:aC.rgb*(uTone>0.?uTone:1.); vE=max(aC.a,0.)*(1.-lid); vUp=uUpV; gl_Position=uVP*w; }`,
+  vec4 w=uM*vec4(q,1); vP=w.xyz; vN=mat3(uM[0].xyz,uM[1].xyz,uM[2].xyz)*n; vC=aC.a<-.5?aC.rgb*uDye:aC.rgb*(uTone>0.?uTone:1.); vE=g<4.?max(g,0.):0.; vUp=uUpV; gl_Position=uVP*w; }`,
     LITFS.replace('void main(){', 'uniform float uVeil; void main(){ if(uVeil>0.&&fract(52.98292*fract(dot(gl_FragCoord.xy,vec2(.0671106,.0058372))))<uVeil) discard;')]; // вдали житель тает точками, а не уменьшается
 
   // --- поселения. Копии одной модели: iP — место и размер, iF — вперёд, iU — вверх и доля горящих окон, iT — краска.

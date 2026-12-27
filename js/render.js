@@ -247,8 +247,10 @@
     const [a, b] = sk.box, h = b[1] * s, tall = h > (b[2] - a[2]) * s, r = Math.max(b[0] * s, tall ? (b[2] - a[2]) * s * 0.4 : h * 0.4), A = tall ? pos : V.mad(V.mad(pos, up, h * 0.6), fwd, a[2] * s), B = tall ? V.mad(pos, up, h) : V.mad(V.mad(pos, up, h * 0.6), fwd, b[2] * s), l = V.sub(B, A), k = clamp(V.dot(V.sub(cam.eye, A), l) / Math.max(1e-6, V.dot(l, l)), 0, 1);
     return smooth(r + 0.02, r * 1.6 + 0.22, V.dist(cam.eye, V.mad(A, l, k)));
   }
-  function creature(cam, mesh, bones, mat, up, sun, sky3, atm, flat, dye, tone, veil, blink) { // blink — насколько закрыты глаза; чуть-чуть веко видно всегда
-    cur.add(P.skin, mesh, { uVP: cam.vp, uM: mat, uB: bones, uUpV: up, uSun: sun, uSky: sky3, uCam: cam.eye, uAtm: atm, uGlow: 0, uFlat: flat ? 1 : 0, uShade: 0, uAir: air, uTintBad: [0, 0, 0], uDye: dye, uTone: tone, uVeil: veil || 0, uBlink: Math.max(0.2, blink || 0) }, 'off', SOLID);
+  const PLAIN = [0, 0, 0];
+  function creature(cam, mesh, bones, mat, up, sun, sky3, atm, flat, dye, tone, veil, face) { // face — лицо от KS.Moves.mask или просто насколько закрыты глаза; чуть-чуть веко видно всегда
+    const F = face && face.look ? [face.up, face.tilt, face.smile, face.blink] : [0, 0, 0.12, Math.max(0.2, face || 0)];
+    cur.add(P.skin, mesh, { uVP: cam.vp, uM: mat, uB: bones, uUpV: up, uSun: sun, uSky: sky3, uCam: cam.eye, uAtm: atm, uGlow: 0, uFlat: flat ? 1 : 0, uShade: 0, uAir: air, uTintBad: [0, 0, 0], uDye: dye, uTone: tone, uVeil: veil || 0, uFace: F, uLook: face && face.look || PLAIN }, 'off', SOLID);
   }
   function blob(cam, pos, n, f, sx, sz, al) { cur.add(P.blob, G.quad, { uVP: cam.vp, uC: pos, uN: n, uF: f, uS: [sx, sz], uAl: al }, 'alpha', 't'); }
   // look: {sun, sky, atm, tint, hot} — свет планеты и цвет пепла; lid — дно сплошных туч в радиусах планеты, выше него дыма нет; size — от 0 до 1, для вихрей и молний ещё и яркость

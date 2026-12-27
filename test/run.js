@@ -1,7 +1,7 @@
 // node test/run.js — все проверки без браузера; группы независимы и идут параллельно
-// node test/run.js universe|bodies|fauna|editor|nations|orders|models0..models2|hell|war|saga|roads|life0..life3|solid|crowd0..crowd3|meet — одна группа (life — сутки жизни поселения, по эпохам; solid, crowd и meet — пороги прибора test/clash.js; meet — встречи, очереди, заторы)
+// node test/run.js universe|bodies|fauna|editor|nations|orders|models0..models2|hell|war|saga|roads|moves|life0..life3|solid|crowd0..crowd3|meet — одна группа (life — сутки жизни поселения, по эпохам; solid, crowd и meet — пороги прибора test/clash.js; meet — встречи, очереди, заторы)
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
-const GROUPS = ['universe', 'bodies', 'fauna', 'editor', 'nations', 'orders', 'models0', 'models1', 'models2', 'hell', 'war', 'saga', 'roads', 'life0', 'life1', 'life2', 'life3', 'solid', 'crowd0', 'crowd1', 'crowd2', 'crowd3', 'meet'], only = process.argv[2];
+const GROUPS = ['universe', 'bodies', 'fauna', 'editor', 'nations', 'orders', 'models0', 'models1', 'models2', 'hell', 'war', 'saga', 'roads', 'moves', 'life0', 'life1', 'life2', 'life3', 'solid', 'crowd0', 'crowd1', 'crowd2', 'crowd3', 'meet'], only = process.argv[2];
 if (!only) {
   const { spawn } = require('child_process');
   const cores = Math.max(2, require('os').cpus().length - 1), wait = GROUPS.slice().reverse(), codes = []; // не больше, чем ядер: иначе все ждут друг друга
@@ -13,7 +13,7 @@ let group = 'universe';
 const CLOCK = { now: () => performance.now() }; // часы игры: тест может подменить их, чтобы не зависеть от загрузки машины
 const load = () => {
   const ctx = vm.createContext({ Math, btoa, atob, console, performance: CLOCK });
-  for (const f of ['core', 'atlas', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'wild', 'ships', 'fauna', 'town', 'solid', 'civ', 'traffic', 'places', 'routes', 'sights', 'relics', 'inferno', 'spans', 'westland', 'paths', 'paving', 'bodies', 'orders', 'hell', 'ruins', 'wasteland', 'peoples', 'saga', 'greenwood', 'roads']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
+  for (const f of ['core', 'atlas', 'universe', 'delta', 'meshes', 'flora', 'ocean', 'birds', 'creature', 'moves', 'wild', 'ships', 'fauna', 'town', 'solid', 'civ', 'traffic', 'places', 'routes', 'sights', 'relics', 'inferno', 'spans', 'westland', 'paths', 'paving', 'bodies', 'orders', 'hell', 'ruins', 'wasteland', 'peoples', 'saga', 'greenwood', 'roads']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
   return ctx.KS;
 };
 const KS = load(), KS2 = load(), { U, D, V } = KS;
@@ -235,6 +235,24 @@ test('дикие стада есть по всей суше, а в памяти 
   console.log(`      вокруг точки: травоядных ${(prey / n).toFixed(1)}, хищников ${(pred / n).toFixed(1)}, пустых мест ${empty} из ${n}, в памяти до ${most}`);
 });
 
+// --- движения: общий словарь, руки на точках хвата, ноги под поворотом (js/moves.js)
+group = 'moves';
+{ const Mv = KS.Moves, KIN = [...KS.C.PRESETS, KS.C.PILOT, ...KS.C.FOLK].map(g => [g.name || 'пилот', g]); KS.Orders.CAST.forEach((L, k) => L.forEach(w => KIN.push([k + ' ' + w.name, w.g()])));
+  const NEED = 'take put carry give push strike dodge recoil fall rise sit lie eat drink dig chop forge row talk laugh shout dance greet scare sleep wash'.split(' '), frames = (n, k) => { const E = Mv.M[n], N = Math.max(24, Math.round(E[0] * k)); return [N, E[2] ? N : N * 2]; };
+  test('словарь движений: все виды выполняют всё, кисть приходит в точку хвата, рука не дёргается', () => {
+    for (const n of NEED) assert(Mv.M[n], 'в словаре нет движения ' + n); const o = new Float32Array(48 * 12); let miss = [0], jerk = [0], held = 0; assert(KIN.length >= 27);
+    for (const [name, g] of KIN) { const sk = KS.C.skeleton(g), D = Mv.dims(sk); for (const n in Mv.M) { const [N, all] = frames(n, 30); let was = null; for (let i = 0; i <= all; i++) { const st = { t: 3 + i / 30 }; Mv.play(sk, st, n, i / N, 1); if (i % 4 === 0) { KS.C.pose(sk, st, o); for (let j = 0; j < (sk.n - 1) * 12; j++) assert(Math.abs(o[j]) < 99, name + ' ломается: ' + n); }
+      if (!sk.arm) continue; const p = [KS.C.palm(sk, st, 0), KS.C.palm(sk, st, 1)]; for (let q = 0; q < 2; q++) { const e = st.grab && st.grab[q]; if (e && e.w > 0.99) { held++; const d = V.dist(p[q], KS.C.goal(sk, st, q)) * 0.3; if (d > miss[0]) miss = [d, name + ', ' + n]; } if (was) { const d = V.dist(p[q], was[q]) / D.A; if (d > jerk[0]) jerk = [d, name + ', ' + n]; } } was = p; } } }
+    console.log('      видов ' + KIN.length + ', движений ' + Object.keys(Mv.M).length + '; кисть от точки хвата не дальше ' + miss[0].toFixed(4) + ' (' + miss[1] + '), за кадр проходит не больше ' + jerk[0].toFixed(2) + ' длины руки (' + jerk[1] + ')'); assert(held > 10000); assert(miss[0] < 0.02, miss.join(' ')); assert(jerk[0] < 0.75, 'рывок: ' + jerk.join(' '));
+  });
+  test('поворот на месте — это шаги, а расчёт сотни поз укладывается в отведённое', () => {
+    for (const [name, g] of KIN) { const sk = KS.C.skeleton(g); if (!sk.legs.length) continue; const w = {}; for (let i = 0; i < 6; i++) KS.C.trot(w, sk, 0, 0, 1 / 30, 0); assert(w.gait < 0.02, name + ' топчется стоя'); let p0 = 0; for (let i = 0; i < 9; i++) { if (i === 3) p0 = w.phase; KS.C.trot(w, sk, 0, 0, 1 / 30, 2); } assert(w.gait > 0.1 && w.phase !== p0, name + ' поворачивается, не переступая'); KS.C.trot(w, sk, NaN, NaN, 0, NaN); assert(isFinite(w.gait + w.phase + w.spr.z + w.step[0]), name + ': кадр без времени ломает шаг'); }
+    const L = KIN.map(k => KS.C.skeleton(k[1])), o = new Float32Array(48 * 12), run = N => { const t = process.cpuUsage(); /* время процессора, а не часов: машина бывает занята */ for (let i = 0; i < N; i++) KS.C.pose(L[i % L.length], { phase: i * 0.013 % 1, gait: 1, run: 0.2, t: i * 0.01, step: [0, 0.6, 0] }, o); return process.cpuUsage(t).user / N; }; run(6000); const us = Math.min(run(4000), run(4000), run(4000)); console.log('      ' + us.toFixed(1) + ' мкс на позу'); assert(us < 90, 'поза считается ' + us + ' мкс');
+  });
+  test('сцены зовут движения по имени, углов рук в них не осталось', () => {
+    for (const f of ['orders', 'hell', 'saga', 'wasteland', 'roads', 'town', 'civ', 'folk', 'game']) { const s = fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), m = s.match(/[^\w.]arm: ?\[[^\]]*|\barmK\b/g) || []; assert.deepEqual(m, [], f + '.js: ' + m[0]); for (const q of s.matchAll(/\bdo: '(\w+)'/g)) assert(Mv.M[q[1]] || f === 'roads' && /^(turn|pull|wait)$/.test(q[1]) /* шаги грузчика, не движения */, f + '.js зовёт движение ' + q[1] + ', а его нет в словаре'); }
+  });
+}
 group = 'editor';
 {
   const { C, Ship } = KS, near = (a, b, e) => V.dist(a, b) < e;
@@ -339,7 +357,7 @@ group = 'editor';
     const { civ, fauna, height, n, R, wood } = world(s, b), T = civ.towns[0], a0 = Math.atan2(T.c[2], T.c[0]) - 1.5, acts = new Set(), roads = new Map(), seen = { wild: 0, wood: 0, wall: 0, all: 0, met: 0, run: 0, jeep: [0, 0], night: [0, 0], day: [0, 0] }; assert.equal(n.era, e); let t = 1000, stop = 0; const spot = new Map(); let jam = [0, ''];
     for (let f = 0; f < 6.2832 / 0.018 * 30; f++) {
       t += 1 / 30; fauna.update(1 / 30, t, null); civ.update(1 / 30, t, sunAt(1000, a0, t), T.c, 20); if (f % 15) continue; for (const a of T.agents) { const s = spot.get(a), go = !a.hide && !a.ride && !a.talk && (a.path || a.trip && a.trip.state === 'home'); if (!s || !go || Math.hypot(s[0] - a.x, s[1] - a.z) > 0.25) spot.set(a, [a.x, a.z, 0]); else if ((s[2] += 0.5) > jam[0]) jam = [s[2], a.name + ' ' + a.act + ' ' + a.x.toFixed(1) + ',' + a.z.toFixed(1)]; } const h = T.day, q = h < 0.2 || h > 0.96 ? seen.night : h > 0.35 && h < 0.7 ? seen.day : null;
-      for (const a of T.agents) { assert(isFinite(a.x + a.z + a.h + a.phase + a.sit + a.arm[0]), a.name + ' сломался'); assert(civ.label(a).length > 4 || a.hide, a.act); seen.all++; acts.add(a.act); if (q) { q[1]++; if (a.act === 'sleep') q[0]++; } if (a.hide) continue; assert(height(a.dir) > -0.1, a.name + ' в воде'); if (a.path && T.get(a.x, a.z) === Civ.WALL) seen.wall++; if (Math.hypot(a.x, a.z) > T.T + 3) { seen.wild++; if (!a.ride && wood.some(k => !k.off && V.dist(k.dir, a.dir) * R < k.r)) seen.wood++; } }
+      for (const a of T.agents) { assert(isFinite(a.x + a.z + a.h + a.phase + a.sit + a.want + a.near), a.name + ' сломался'); assert(civ.label(a).length > 4 || a.hide, a.act); seen.all++; acts.add(a.act); if (q) { q[1]++; if (a.act === 'sleep') q[0]++; } if (a.hide) continue; assert(height(a.dir) > -0.1, a.name + ' в воде'); if (a.path && T.get(a.x, a.z) === Civ.WALL) seen.wall++; if (Math.hypot(a.x, a.z) > T.T + 3) { seen.wild++; if (!a.ride && wood.some(k => !k.off && V.dist(k.dir, a.dir) * R < k.r)) seen.wood++; } }
       { const box = q => ({ d: [...T.loc(q.d), 0], f: V.norm([V.dot(q.f, T.X), V.dot(q.f, T.Z), 0]), w: q.w - 0.08, l: q.l - 0.08 }), near = civ.cars.filter(c => V.dist(c.d, T.c) * R < T.half + 6).map(c => [c, c.box.map(box)]), what = c => c.k + ' на ' + T.loc(c.d).map(v => v.toFixed(1)) + ' в ' + t.toFixed(0);
         near.forEach(([c, b], i) => { for (const q of b) { for (const o of KS.Traffic.solid(T)) assert(!KS.Traffic.hit(q, o), what(c) + ' задевает постройку'); for (const a of T.agents) if (!a.hide && !a.ride) { seen.met++; if (KS.Traffic.hit(q, { d: [a.x, a.z, 0], f: [1, 0, 0], w: 0.1, l: 0.1 })) seen.run++; } } for (const [d, k] of near.slice(i + 1)) assert(!b.some(q => k.some(o => KS.Traffic.hit(q, o))), what(c) + ' сквозь ' + what(d)); });
         const j = T.trips.map(q => q.car).find(Boolean); if (j && j.v > 0.1) { seen.jeep[1]++; if (KS.Traffic.solid(T).some(o => KS.Traffic.hit({ d: [j.x, j.z, 0], f: [Math.sin(j.h), Math.cos(j.h), 0], w: 0.6, l: 1.2 }, o))) seen.jeep[0]++; } }
@@ -561,12 +579,12 @@ test('сквозь постройки не пройти, стен из возд�
   for (const w of ['v0', 'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 've0', 've1', 've2', 've3']) for (const [name, q] of Object.entries(meter(w))) { console.log('      ' + name + ': насквозь ' + q.насквозь.toFixed(1) + '%, из воздуха ' + q.воздух.toFixed(1) + '%'); assert(q.насквозь < 1, name + ': пройдёшь насквозь ' + q.насквозь); assert(q.воздух < 3, name + ': стена из воздуха ' + q.воздух); assert.deepEqual(q.площадки, [], name); }
 });
 [['6'], ['4', 'e3'], ['0', '1', '2', 'e2'], ['3', '5', 'e0', 'e1', 'w']].forEach((L, i) => { group = 'crowd' + i; test('жители и звери не входят в стены и друг в друга, ступни не скользят: ' + L.join(', '), () => {
-  for (const w of L) for (const [name, q] of Object.entries(meter(w))) { console.log('      ' + name + ': ' + Object.entries(q).map(([k, v]) => k + ' ' + (Number.isInteger(v) ? v : v.toFixed(2))).join(', ')); assert(q.тел > 500, name + ': никого нет'); for (const [k, lim] of [['втеле', 0.6], ['вдоме', 0.5], ['встволе', 0.6], ['безшага', 1.5], ['боком', 9], ['скачков', 0.5], ['стопа', 1.5]]) assert(q[k] < lim, name + ', ' + k + ': ' + q[k]); }
+  for (const w of L) for (const [name, q] of Object.entries(meter(w))) { console.log('      ' + name + ': ' + Object.entries(q).map(([k, v]) => k + ' ' + (Number.isInteger(v) ? v : v.toFixed(2))).join(', ')); assert(q.тел > 500, name + ': никого нет'); for (const [k, lim] of [['втеле', 0.6], ['вдоме', 0.5], ['встволе', 0.6], ['безшага', 1.5], ['боком', 9], ['кружит', 3], ...(/^[0-6]$/.test(w) ? [['мимо', 1]] : []), ['скачков', 0.5], ['стопа', 1.5]]) assert(q[k] < lim, name + ', ' + k + ': ' + q[k]); }
 }); });
 // --- тела: расходятся, уступают, толкаются, стоят в очереди (js/bodies.js)
 group = 'meet';
 test('встречи: на мосту, в воротах, в роще и в толпе никто никого не проходит насквозь и не застревает', () => {
-  const M = meter('m'); assert.equal(Object.keys(M).length, 7); for (const [name, q] of Object.entries(M)) { console.log('      ' + name + ': ' + Object.entries(q).map(([k, v]) => k + ' ' + (Number.isInteger(v) ? v : v.toFixed(2))).join(', ')); assert(q.тел > 1000, name); for (const [k, lim] of [['втеле', 0.3], ['руки', 1], ['встволе', 0.3], ['вдоме', 0.3], ['скачков', 0.5], ['стоял', 9], ['безшага', 1], ['стопа', 1.5]]) assert(q[k] < lim, name + ', ' + k + ': ' + q[k]); }
+  const M = meter('m'); assert.equal(Object.keys(M).length, 7); for (const [name, q] of Object.entries(M)) { console.log('      ' + name + ': ' + Object.entries(q).map(([k, v]) => k + ' ' + (Number.isInteger(v) ? v : v.toFixed(2))).join(', ')); assert(q.тел > 1000, name); for (const [k, lim] of [['втеле', 0.3], ['руки', 1], ['встволе', 0.3], ['вдоме', 0.3], ['скачков', 0.5], ['стоял', 9], ['безшага', 1], ['кружит', 3], ['стопа', 1.5]]) assert(q[k] < lim, name + ', ' + k + ': ' + q[k]); }
   assert(M['Бегуны в толпе'].задели > 3, 'с разбега никого не задели');
 });
 { const era = e => { const [star, i] = [[1111, 1], [3214, 1], [402, 1], [1221, 0]][e], b = U.system(star).bodies[i], srf = U.surface(b), R = U.worldR(b), civ = new KS.Civ.Civ(srf.nation, srf, { R, height: () => 1.3, sea: () => R, ground: () => R + 1.3, trunks: () => [] }); while (civ.step() || civ.late()); return civ; };

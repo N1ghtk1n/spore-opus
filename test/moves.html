@@ -1,0 +1,71 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Словарь движений</title><style>
+html,body{margin:0;height:100%;background:#0b1512;color:#dfeee6;font:13px system-ui}canvas{position:fixed;inset:0;width:100%;height:100%}#bar{position:fixed;z-index:2;left:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}select,button{font:inherit;background:#16302a;color:inherit;border:1px solid #2d5a4d;border-radius:6px;padding:4px 8px}#names span{position:fixed;transform:translate(-50%,0);font-size:11px;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap}</style></head><body>
+<!-- Проверочная страница: каждый вид выполняет весь словарь js/moves.js. Открывать через сервер: /test/moves.html. Точки — куда рука должна прийти, они обязаны прятаться в ладони -->
+<canvas id="c"></canvas><div id="names"></div><div id="bar"><select id="who"></select><select id="what"></select><button id="pause">Пауза</button><label><input type="checkbox" id="dots" checked> точки хвата</label><span id="cost"></span></div>
+<script src="../vendor/three.r160.min.js"></script>
+<script src="../js/core.js"></script>
+<script src="../js/atlas.js"></script>
+<script src="../js/universe.js"></script>
+<script src="../js/delta.js"></script>
+<script src="../js/gl.js"></script>
+<script src="../js/meshes.js"></script>
+<script src="../js/flora.js"></script>
+<script src="../js/ocean.js"></script>
+<script src="../js/birds.js"></script>
+<script src="../js/creature.js"></script>
+<script src="../js/moves.js"></script>
+<script src="../js/wild.js"></script>
+<script src="../js/ships.js"></script>
+<script src="../js/fauna.js"></script>
+<script src="../js/town.js"></script>
+<script src="../js/solid.js"></script>
+<script src="../js/civ.js"></script>
+<script src="../js/traffic.js"></script>
+<script src="../js/places.js"></script>
+<script src="../js/routes.js"></script>
+<script src="../js/sights.js"></script>
+<script src="../js/relics.js"></script>
+<script src="../js/inferno.js"></script>
+<script src="../js/spans.js"></script>
+<script src="../js/westland.js"></script>
+<script src="../js/paths.js"></script>
+<script src="../js/paving.js"></script>
+<script src="../js/bodies.js"></script>
+<script src="../js/orders.js"></script>
+<script src="../js/hell.js"></script>
+<script src="../js/ruins.js"></script>
+<script src="../js/wasteland.js"></script>
+<script src="../js/peoples.js"></script>
+<script src="../js/saga.js"></script>
+<script src="../js/greenwood.js"></script>
+<script src="../js/roads.js"></script>
+<script src="../js/shaders.js"></script>
+<script src="../js/fx.js"></script>
+<script src="../js/render.js"></script>
+<script src="../js/folk.js"></script>
+<script src="../js/orderview.js"></script>
+<script>
+(() => {
+  const { C, G, R, V, M, Moves, Town, Orders } = KS, $ = id => document.getElementById(id), names = Object.keys(Moves.M), L = [];
+  const add = (title, g, wear) => L.push({ title, g, wear, m: null });
+  for (const g of C.PRESETS) add('Зверь: ' + g.name, g); add('Пилот', C.PILOT); C.FOLK.forEach((g, i) => add('Народ: ' + (g.name || i), g));
+  [[1111, 1], [3214, 1], [402, 1], [1221, 0]].forEach(([s, b], e) => { const srf = KS.U.surface(KS.U.system(s).bodies[b]), n = srf.nation; for (let k = 0; k < 4; k++) add(['Племя', 'Средневековье', 'Промышленная эпоха', 'Современность'][e] + ', одежда ' + k, C.folk(n.seed, n.body), m => Town.dress(m, n, k, Town.palette(n))); });
+  const LAND = ['Веридан', 'Кхарат', 'Гематр', 'Нихель', 'Ад', 'Безмолвие', 'Лукоречье']; if (Orders) Orders.CAST.forEach((c, k) => c.forEach((w, i) => add(LAND[k] + ': ' + w.name, w.g(), m => Orders.outfit(m, w.g(), k, w))));
+  const model = q => { if (q.m) return q.m; const it = C.meshSteps(q.g, 0.045); let r; do r = it.next(); while (!r.done); let d = r.value; const sk = d.sk; if (q.wear) { try { d = q.wear(d); } catch (e) { console.error(q.title, e); } } if (d === r.value && C.lids) C.lids(d); return q.m = { sk, mesh: G.mesh(d.attrs, d.idx) }; };
+  R.init($('c')); const Q = new URLSearchParams(location.search); L.forEach((q, i) => $('who').add(new Option(q.title, i))); $('what').add(new Option('весь словарь', '')); for (const n of names) $('what').add(new Option(n, n)); $('who').value = Q.get('who') || 0; $('what').value = Q.get('what') || '';
+  let t = 20, last = 0, stop = false; $('pause').onclick = () => { stop = !stop; }; const cam0 = { yaw: +(Q.get('yaw') || 0.5), dist: 1 }; addEventListener('wheel', e => { cam0.dist = Math.min(3, Math.max(0.15, cam0.dist * Math.exp(e.deltaY * 0.001))); }); addEventListener('pointermove', e => { if (e.buttons && e.target.id === 'c') cam0.yaw -= e.movementX * 0.006; });
+  const bones = names.map(() => new Float32Array(C.RULE.bones * 12)), LIGHT = V.norm([0.4, 0.7, 0.6]), SKY = [0.45, 0.5, 0.48], KIDS = $('names');
+  // одна фигура: вид q делает name на месте at
+  function figure(cam, q, name, at, i) { const { sk, mesh } = model(q), E = Moves.M[name], a = q.a || (q.a = {}), w = a[name] || (a[name] = { yaw: 0, want: 0 }), st = { t, sit: 0, pitch: 0, bite: 0, w }, c = E[2] ? (t / E[0] / 1.4 % 1) * 1.4 : t / E[0]; st.do = [name, Math.min(c, E[2] ? 1 : 1e9), 1]; Moves.live(sk, w, st, null, t, null, null); const o = C.pose(sk, st, bones[i]);
+    R.blob(cam, V.add(at, [0, 0.01, 0]), [0, 1, 0], [0, 0, 1], 0.4, 0.5, 0.45); R.creature(cam, mesh, o, M.basis([1, 0, 0], [0, 1, 0], [0, 0, 1], at, 1), [0, 1, 0], LIGHT, SKY, 1, true, [0.7, 0.6, 0.35], 1, 0, Moves.mask(st.face, C.blink(i * 77 + 5, t), w.eyes, st.shut)); if ($('dots').checked && sk.arm && st.grab) for (let h = 0; h < 2; h++) if (st.grab[h] && st.grab[h].w > 0.6) R.glow(cam, V.add(at, C.goal(sk, st, h)), 0.05, h ? [0.2, 0.9, 1] : [1, 0.6, 0.2], 0); }
+  function draw(now) {
+    requestAnimationFrame(draw); const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!stop) t += dt; if (window.at !== undefined) t = window.at; R.resize($("c")); const R_TAN = R.view.h * 0.5 / R.view.px; const one = window.ONLY || $('what').value, q = L[+$('who').value], W = innerWidth / innerHeight, list = one ? one.split(',') : names, nx = one && list.length < 2 ? 1 : Math.ceil(Math.sqrt(list.length * W * 1.05)), nz = Math.ceil(list.length / nx), h = Math.max(1.7, model(q).sk.box[1][1] + 0.5), dx = Math.max(1.7, model(q).sk.box[1][2] - model(q).sk.box[0][2] + 0.9);
+    // камера сбоку-спереди; ряды стоят один над другим, чтобы никто никого не закрывал
+    const H = nz * h, dist = (Math.max(H, nx * dx / W) * 1.02 / 2 / R_TAN) * cam0.dist, y = H / 2 - 0.05, dir = [0, 0, 1], eye = [0, y, dist], cam = R.camera(eye, [0, y, 0], [0, 1, 0], 0.05, 400); const t0 = performance.now(); R.begin(); while (KIDS.children.length < list.length) KIDS.append(document.createElement('span')); while (KIDS.children.length > list.length) KIDS.lastChild.remove();
+    window.view = cam; list.forEach((n, i) => { const x = (i % nx - (nx - 1) / 2) * dx, yy = H - h * (Math.floor(i / nx) + 1), at = [x, yy, 0]; const rot = cam0.yaw; turn(cam, q, n, at, i, rot); const e = KIDS.children[i], s = (innerHeight / 2) / (dist * R_TAN); e.textContent = n; e.style.left = innerWidth / 2 + x * s + 'px'; e.style.top = innerHeight / 2 - (yy - y) * s - 2 + 'px'; }); $('cost').textContent = list.length + ' поз: ' + (performance.now() - t0).toFixed(1) + ' мс'; R.end();
+  }
+  // вид поворачивается вместе со своей ладошкой точек: проще повернуть матрицу
+  const basis = M.basis; function turn(cam, q, n, at, i, a) { const X = [Math.cos(a), 0, -Math.sin(a)], Z = [Math.sin(a), 0, Math.cos(a)]; M.basis = (x, y, z, p, s) => basis(X, [0, 1, 0], Z, p, s); const add = V.add; const glow = R.glow; R.glow = (c, p, ...r) => { const d = V.sub(p, at); glow(c, add(at, [d[0] * X[0] + d[2] * Z[0], d[1], d[0] * X[2] + d[2] * Z[2]]), ...r); }; figure(cam, q, n, at, i); M.basis = basis; R.glow = glow; }
+  window.LIST = L; window.ONLY = Q.get('only') || ''; requestAnimationFrame(draw);
+})();
+</script></body></html>
