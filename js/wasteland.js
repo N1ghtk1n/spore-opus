@@ -1,5 +1,5 @@
 // Безмолвие: мир после ядерной войны. Двадцать два мёртвых места, пустоши между ними и мутанты — больше здесь никого нет.
-// Без DOM и WebGL, сцены — функции времени, как у орденов (js/orders.js); рисует их тот же E (js/orderview.js). Модели — в js/ruins.js, земля и стены — S.blight и S.ruin
+// Без DOM и WebGL, сцены — функции времени, как у орденов (js/orders.js); рисует их тот же E (js/orderview.js). Модели — в library/bezmolvie.js, земля и стены — S.blight и S.ruin
 (function (root) {
   'use strict';
   const KS = root.KS, { V, C, U, Civ, Rng, hash, hash01, clamp, lerp, smooth } = KS, Tw = KS.Town, Rl = KS.Relics, O = KS.Orders, { Field, Band } = KS.Hell, { body, cyc, win, fly, hand, vel } = O.kit, { bone } = Rl.kit, TAU = 6.28318531, PI = Math.PI, sin = Math.sin, cos = Math.cos, K5 = 5;

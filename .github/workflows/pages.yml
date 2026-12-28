@@ -30,7 +30,7 @@ jobs:
       - name: Собрать только файлы игры
         run: |
           mkdir _site
-          cp -r index.html css js vendor _site/
+          cp -r index.html css js library vendor _site/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

@@ -1,9 +1,9 @@
 /* Порты особых планет работают. Судно встало — выдвигают сходни, кран снимает с палубы ящик и ставит на причал, носильщики несут его на склад или к повозке, повозка уходит по дороге.
    Навстречу едет груз на вывоз. У каждого ящика в любой миг ровно одно место (at), поэтому сколько сняли, столько и увезли: см. count().
-   Кран, груз и повозки видны издалека, люди — только рядом. Модели — js/gear.js, причал и суда — js/roads.js. */
+   Кран, груз и повозки видны издалека, люди — только рядом. Модели — library/, причал и суда — js/roads.js. */
 (root => {
   'use strict';
-  const KS = root.KS, { V, Rng, hash, clamp, lerp, smooth } = KS, O = KS.Orders, { hold } = O, { SIDE, LOAD, DECK, PIER, moored, cast: men } = KS.Roads, { hand } = O.kit, PRE = 'gyrkhwm', RIG = [...PRE].map(c => KS.Gear.RIG[c]), PI = Math.PI, TAU = PI * 2, { sin, cos } = Math;
+  const KS = root.KS, { V, Rng, hash, clamp, lerp, smooth } = KS, O = KS.Orders, { hold } = O, { SIDE, LOAD, DECK, PIER, moored, cast: men } = KS.Roads, { hand } = O.kit, PRE = 'gyrkhwm', RIG = [...PRE].map(c => KS.Relics.RIG[c]), PI = Math.PI, TAU = PI * 2, { sin, cos } = Math;
   const HI = 2.15, DWELL = 72, BACK = 2.35, wrap = a => Math.atan2(sin(a), cos(a)), half = a => { a = wrap(a); return a > PI / 2 ? a - PI : a < -PI / 2 ? a + PI : a; }; // HI — на какой высоте над водой крюк идёт с грузом; BACK — насколько повозка позади тех, кто её тянет
   const FLAT = { 0: 1, 1: 1, 6: 1 }, HANDS = [[1, 5], [4, 3], [5, 0], [0, 3], [8, 0], 0, null], PULL = [[1, 4], [5, 5], [0, 5], [0, 0], [8, 8], 0, [5, 5]]; // чей груз ставят в два яруса; кто работает в порту; кто тянет повозку
   const SAY = [['сани из света', 'саням'], ['повозку', 'повозке'], ['волокушу', 'волокуше'], ['чёрную телегу', 'телеге'], ['железную телегу', 'телеге'], 0, ['телегу', 'телеге']];

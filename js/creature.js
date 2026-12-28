@@ -518,5 +518,5 @@
   // Компактная запись генома: числа округлены до миллиметра
   const pack = g => JSON.stringify(g, (k, v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
 
-  KS.C = { make, eyeAt, RULE, PARTS, TIPS, PRESETS, PILOT, FOLK, folk, clone, relax, mass, problem, skeleton, field, anchorPos, anchorFrom, mesh, meshSteps, lids, isLid, pose, palm, goal, spot, body, shoulder, perch, stride, trot, tread, blink, IDENT, fix, resize, variant, stats, diet, pack, place, newOut, frameAt, footH, colors, surfFrame };
+  KS.C = { make, eyeAt, RULE, PARTS, TIPS, SOFT, face: { lid, pupil, lip, BLACK, BONE, TOOTH }, PRESETS, PILOT, FOLK, folk, clone, relax, mass, problem, skeleton, field, anchorPos, anchorFrom, mesh, meshSteps, lids, isLid, pose, palm, goal, spot, body, shoulder, perch, stride, trot, tread, blink, IDENT, fix, resize, variant, stats, diet, pack, place, newOut, frameAt, footH, colors, surfFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

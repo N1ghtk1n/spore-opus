@@ -2,7 +2,7 @@
 module.exports = KS => {
 "use strict"; const { V } = KS, B = KS.Town.B, R = KS.Relics; let depth = 0, log = null;
 for (const P of [R.Solid.prototype, B.prototype, KS.Builder.prototype]) for (const k of Object.getOwnPropertyNames(P)) { if (['constructor', 'cut', 'attrs'].includes(k)) continue; const f = P[k]; P[k] = function (...a) { if (!log) return f.apply(this, a); const s = this.p.length; depth++; const r = f.apply(this, a); depth--; if (!depth) log.push([s, this.p.length, k]); return r; }; }
-function parts(set,name,k){const b=new R.Solid();b.light=set===R.LIGHT;log=[];depth=0;const L=log;(typeof set[name]!=='function'?set[name].make(b,R.INK[k],new KS.Rng(KS.hash(1, name.length * 31 + name.charCodeAt(name.length - 1)))):set[name](b));log=null;
+function parts(set,name,k){const bp=set[name].bp,b=KS.Kit.maker(bp.mode);b.light=set===R.LIGHT;log=[];depth=0;const L=log;KS.Kit.make(b,bp);log=null;
  const out=[];let e=0;const add=(s,t,f)=>{if(t<=s)return;const T=[];for(let i=s;i<t;i+=9)T.push([[b.p[i],b.p[i+1],b.p[i+2]],[b.p[i+3],b.p[i+4],b.p[i+5]],[b.p[i+6],b.p[i+7],b.p[i+8]]]);const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const t of T)for(const p of t)for(let q=0;q<3;q++){lo[q]=Math.min(lo[q],p[q]);hi[q]=Math.max(hi[q],p[q]);}out.push({f,T,lo,hi,g:b.c[s/3*4+3],i:out.length});};
  for(const [s,t,f] of L){add(e,s,'hide');add(s,t,f);e=t;}add(e,b.p.length,'hide');return out;}
 const sub=V.sub,dot=V.dot,cr=V.cross;

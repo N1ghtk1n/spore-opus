@@ -19,7 +19,7 @@
     bones = new Float32Array(C.RULE.bones * 12); shift = null; dirty = 2; document.body.classList.add('editing'); $('editor').hidden = false; $('editor').dataset.mode = mode; build(); panel(); palette(); KS.A.level('system');
   }
   function close(keep) {
-    if (!E.active) return; if (keep) { if (beast()) { E.d.name = ($('edName') ? $('edName').value : E.d.name).trim().slice(0, 24) || 'Безымянный'; } onSave(copy(E.d), E.act || 'save'); }
+    if (!E.active || E.guest) return; if (keep) { if (beast()) { E.d.name = ($('edName') ? $('edName').value : E.d.name).trim().slice(0, 24) || 'Безымянный'; } onSave(copy(E.d), E.act || 'save'); }
     E.active = false; E.drag = null; E.act = null; if (gpu) { gpu.free(); gpu = null; } if (ghost) { ghost.free(); ghost = null; } model = null; $('editor').hidden = true; document.body.classList.remove('editing'); KS.A.level(X.g.level);
   }
 
@@ -100,6 +100,7 @@
 
   // --- нажатие, движение, отпускание
   function down(x, y, btn) {
+    if (E.guest) { E.guest.down(x, y, btn); return; }
     E.mouse = { x, y }; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); if (btn === 2 || E.walk) { E.drag = { k: 'orbit' }; return; }
     const before = JSON.stringify(E.d), gz = pickGizmo(x, y); if (gz) { E.drag = { ...gz, before }; return; }
     const h = pickHandle(x, y), hit = cast(x, y), onPart = hit && hit.part >= 0;
@@ -155,6 +156,7 @@
     shift = null; dirty = 2; panel();
   }
   function wheel(dy, x, y) {
+    if (E.guest) { E.guest.wheel(dy, x, y); return; }
     const h = E.drag ? null : pickHandle(x, y), k = Math.exp(-clamp(dy, -80, 80) * 0.0022), s = JSON.stringify(E.d);
     const grew = f => { if (change(f)) { if (!E.wheelAt || performance.now() - E.wheelAt > 600) remember(s); E.wheelAt = performance.now(); shift = null; panel(true); } };
     if (h && h.k === 'node') return grew(g => { g.spine[h.i][2] *= k; C.relax(g.spine, h.i); });
@@ -164,6 +166,7 @@
     E.cam.to = clamp(E.cam.to * Math.exp(clamp(dy, -120, 120) * 0.0014), 1.6, 11);
   }
   function key(e) {
+    if (E.guest) { E.guest.key(e); return; }
     if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') { e.preventDefault(); undo(); return; } if (e.target.tagName === 'INPUT') return;
     if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); remove(); } else if (e.code === 'KeyX') { E.sym = !E.sym; panel(); } else if (e.code === 'Escape') { if (E.drag) { const D = E.drag; E.drag = null; if (D.before) E.d = JSON.parse(D.before); if (ghost) { ghost.free(); ghost = null; } dirty = 2; } else close(false); }
   }
@@ -180,6 +183,7 @@
   // --- кадр
   const LIGHT = V.norm([0.55, 0.8, 0.5]), SKY3 = [0.42, 0.48, 0.46];
   function frame(dt) {
+    if (E.guest) { E.guest.frame(dt); return; }
     t += dt; if (dirty) { if (E.drag || dirty > 1 || !E.wheelAt || performance.now() - E.wheelAt > 30) build(); }
     const c = E.cam; c.dist *= Math.pow(c.to / c.dist, 1 - Math.exp(-dt * 7)); const mid = beast() ? (model.sk.box[0][1] + model.sk.box[1][1]) * 0.5 : 0.35 - model.bottom; c.y = lerp(c.y === undefined ? mid : c.y, mid, 1 - Math.exp(-dt * 6));
     // узкое окно: панели сверху и снизу, поэтому камера дальше, а модель чуть ниже центра
@@ -199,6 +203,7 @@
     if (ghost && E.drag) R.ship(cam, { mesh: ghost, pos: [0, lift(), 0], up: [0, 1, 0], fwd: [0, 0, 1], size: 1, bad: !E.drag.at }, LIGHT, SKY3, 1, true);
   }
   function overlay(c2, text) {
+    if (E.guest) { E.guest.overlay(c2, text); return; }
     if (!cam || !model) return; const dot = (p, r, fill, line) => { c2.beginPath(); c2.arc(p[0], p[1], r, 0, 7); if (fill) { c2.fillStyle = fill; c2.fill(); } if (line) { c2.strokeStyle = line; c2.lineWidth = 2; c2.stroke(); } };
     const same = (a, b) => a && b && a.k === b.k && a.i === b.i && a.l === b.l && a.j === b.j && a.s === b.s, act = E.drag || E.hover;
     if (beast() && !E.walk && !(E.drag && E.drag.k === 'carry')) {
@@ -221,9 +226,9 @@
     if (isLimb) { const T = C.TIPS[kind], r = 0.06; if (T.k === 'leg') { C.place(out, (b, c, q, h) => { b.tube([[0, 0.5, -0.02], [0, 0.26, 0.05], [0, 0.0, 0]], [0.085, 0.065, 0.055], { col: c[0], seg: 10 }); T.make(b, c, q, h); }, [cols, r, 0.08], M3.id(), [0, 0, 0], [1, 1, 1], 1, 0, -1); } else C.place(out, (b, c, q) => { b.tube([[0, -0.4, 0], [0, -0.18, -0.04], [0, 0, 0]], [0.08, 0.06, 0.055], { col: c[0], seg: 10 }); T.make(b, c, q); }, [cols, r], M3.id(), [0, 0, 0], [1, 1, 1], 1, 0, -1); }
     else C.place(out, defOf(kind).make, [cols], M3.id(), [0, 0, 0], [1, 1, 1], 1, 0, -1);
     const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (let i = 0; i < out.p.length; i++) { a[i % 3] = Math.min(a[i % 3], out.p[i]); b[i % 3] = Math.max(b[i % 3], out.p[i]); }
-    return thumbs[id] = R.thumb([[0, 3, new Float32Array(out.p)], [1, 3, new Float32Array(out.n)], [2, 4, new Float32Array(out.c)]], V.lerp(a, b, 0.5), V.dist(a, b) * 0.5, beast() && defOf(kind) && defOf(kind).cat === 'eye' ? [0.35, 1, 0.45] : [0.9, 0.55, 0.8]).toDataURL();
+    return thumbs[id] = R.thumb([[0, 3, new Float32Array(out.p)], [1, 3, new Float32Array(out.n)], [2, 4, new Float32Array(out.c.map((v, i) => (i & 3) === 3 && v >= 8 ? 0 : v))]], V.lerp(a, b, 0.5), V.dist(a, b) * 0.5, beast() && defOf(kind) && defOf(kind).cat === 'eye' ? [0.35, 1, 0.45] : [0.9, 0.55, 0.8]).toDataURL();
   }
-  const TABS = [['Ноги и руки', () => Object.keys(C.TIPS), 1], ['Глаза', () => Object.keys(C.PARTS).filter(k => C.PARTS[k].cat === 'eye')], ['Рты', () => Object.keys(C.PARTS).filter(k => C.PARTS[k].cat === 'mouth')], ['Украшения', () => Object.keys(C.PARTS).filter(k => C.PARTS[k].cat === 'deco')]];
+  const TABS = [['Ноги и руки', () => Object.keys(C.TIPS), 1], ['Глаза', () => Object.keys(C.PARTS).filter(k => C.PARTS[k].cat === 'eye')], ['Рты', () => Object.keys(C.PARTS).filter(k => C.PARTS[k].cat === 'mouth')], ...['Уши', 'Рога', 'Крылья', 'Хвосты', 'Панцири', 'Украшения'].map(t => [t, () => Object.keys(C.PARTS).filter(k => C.PARTS[k].cat === 'deco' && (C.PARTS[k].tab || 'Украшения') === t)])];
   function palette() {
     const T = beast() ? TABS[E.tab] : ['Детали', () => Object.keys(Ship.PARTS)], limb = !!T[2];
     $('edPal').innerHTML = (beast() ? `<nav>${TABS.map((q, i) => `<button data-tab="${i}" class="${i === E.tab ? 'on' : ''}">${q[0]}</button>`).join('')}</nav>` : '<h3>Детали корабля</h3>') + `<div class="grid">${T[1]().map(k => { const d = limb ? C.TIPS[k] : defOf(k); return `<div class="tile" data-k="${k}" data-l="${limb ? 1 : ''}"><img alt="" draggable="false" src="${thumb(k, limb)}"><span>${d.name}${d.diet ? `<small>${d.diet === 'pred' ? 'хищник' : 'травоядное'}</small>` : ''}</span></div>`; }).join('')}</div><p>Перетащи деталь на ${beast() ? 'тело' : 'корпус'}. Чтобы убрать, верни её сюда или нажми Delete.</p>`;
@@ -257,9 +262,9 @@
     side.addEventListener('pointerdown', e => { if (e.target.type === 'range') remember(); });
     side.addEventListener('input', e => { const q = e.target.dataset, v = +e.target.value; if (q.hsl !== undefined) { change(g => { g.col[E.ci][+q.hsl] = v; }); const i = side.querySelectorAll('.colors i')[E.ci]; if (i) i.style.background = KS.css((beast() ? C : Ship).colors(E.d)[E.ci]); } else if (q.hs !== undefined) change(g => { g.s[+q.hs] = v; }); else if (e.target.id === 'edName') E.d.name = e.target.value.replace(/[&<>"]/g, '').trim() || 'Безымянный'; });
     side.addEventListener('change', e => { if (e.target.type === 'range') { dirty = 2; panel(); } });
-    addEventListener('pointermove', e => { if (E.active && (E.drag || e.target === canvas())) move(e.clientX, e.clientY); });
-    addEventListener('pointerup', e => { if (E.active && E.drag) up(e.clientX, e.clientY); });
-    addEventListener('pointercancel', () => { if (E.active && E.drag) { const D = E.drag; E.drag = null; if (D.before) E.d = JSON.parse(D.before); dirty = 2; } });
+    addEventListener('pointermove', e => { if (E.active && !E.guest && (E.drag || e.target === canvas())) move(e.clientX, e.clientY); });
+    addEventListener('pointerup', e => { if (E.active && !E.guest && E.drag) up(e.clientX, e.clientY); });
+    addEventListener('pointercancel', () => { if (E.active && !E.guest && E.drag) { const D = E.drag; E.drag = null; if (D.before) E.d = JSON.parse(D.before); dirty = 2; } });
   }
   Object.assign(E, { open, close, frame, overlay, down, wheel, key, init, handles, scr, model: () => model, cast, gizmo });
   KS.E = E;

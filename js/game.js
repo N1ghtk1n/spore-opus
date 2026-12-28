@@ -309,10 +309,10 @@
 
   // --- редакторы
   const canRelease = () => g.level === 'planet' && !cur().body.gas && cur().live.life > 0;
-  function openShip() { if (KS.E.active) return; g.keys = {}; KS.E.open('ship', g.ship, d => { g.ship = d; buildShip(); if (g.pl && g.pl.mode === 'foot' && !g.pl.call) moor(); save(); toast('Корабль пересобран', 'good'); }); }
-  function openBeast() {
+  function openShip(d0) { if (KS.E.active) return; g.keys = {}; KS.E.open('ship', d0 && d0.parts ? d0 : g.ship, d => { g.ship = d; buildShip(); if (g.pl && g.pl.mode === 'foot' && !g.pl.call) moor(); save(); toast('Корабль пересобран', 'good'); }); }
+  function openBeast(d0) {
     if (KS.E.active) return; g.keys = {};
-    KS.E.open('beast', g.mine[g.mine.length - 1] || C.PRESETS[0], (d, act) => {
+    KS.E.open('beast', d0 && d0.spine ? d0 : g.mine[g.mine.length - 1] || C.PRESETS[0], (d, act) => {
       if (act === 'pilot') { g.pilot = d; buildPilot(); toast(`Теперь ты — ${d.name}`, 'good'); }
       else {
         const i = g.mine.findIndex(q => q.name === d.name); if (i >= 0) g.mine.splice(i, 1); g.mine.push(d); if (g.mine.length > 12) g.mine.shift();
@@ -778,7 +778,7 @@
       if (k === 'Escape') up(); else if (k === 'Enter' && e.target.tagName !== 'BUTTON') { if (g.sel >= 0) launch(); else if (g.level !== 'planet') down(); }
       else if (g.level === 'galaxy' && /^(Key[WASDQE]|Arrow)/.test(k)) toast('Между звёздами летают только от звезды к звезде: нажми на звезду, затем ещё раз');
       else if (k === 'KeyR') keyR(); else if (k === 'KeyF') keyF(); else if (k === 'KeyG') keyG(); else if (k === 'KeyX') flash(); else if (k === 'KeyV') keyV(); else if (k === 'KeyT') keyT();
-      else if (k === 'KeyB') openShip(); else if (k === 'KeyN') openBeast(); else if (k === 'KeyM') UI.toggleMem(); else if (k === 'KeyU') UI.openShop(); else if (k === 'KeyH') UI.help();
+      else if (k === 'KeyB') openShip(); else if (k === 'KeyN') openBeast(); else if (k === 'KeyL') KS.W.open(); else if (k === 'KeyM') UI.toggleMem(); else if (k === 'KeyU') UI.openShop(); else if (k === 'KeyH') UI.help();
       else if (k === 'KeyE' && onFoot()) useNear(); else if (k === 'Space' && onFoot()) g.pl.foot.jump = true;
       else if (k === 'Space' && g.level === 'planet' && !g.pl.target && !(stream.planet.beam && stream.planet.beam.label()) && g.nearSite && cur().live.post) harvest();
       else if (/^Digit[1-6]$/.test(k)) tool(+k[5] - 1);
@@ -813,7 +813,12 @@
       if (tn.i < STEPS.length - 1) set(tn.i + 1); else if (mid > tn.first * 0.93) { set(0); tn.hold = 60; }
     } else if (tn.i) { tn.up = false; if ((tn.calm += 2) >= tn.wait) { set(tn.i - 1); tn.up = true; } } else { tn.up = false; if ((tn.calm += 2) > 60) tn.wait = 12; }
   }
-  let last = 0, saveT = 0;
+  let last = 0, saveT = 0, lookT = 0;
+  // что сейчас на глазах, то и попало в библиотеку: постройки, машины, местные звери
+  function notice() {
+    const p = stream.planet, e = cur(); if (g.level !== 'planet' || !p || !e || !g.pl || g.blend || g.pl.h > 45) return; const keys = [], name = e.body.name, F = p.folk; if (F && F.b) for (const k in F.b) if (F.b[k].hit) { F.b[k].hit = false; if (!k.includes('my:')) keys.push(k); } if (p.civ && p.civ.k !== undefined && keys.length) keys.push('cast:' + p.civ.k); if (keys.length) KS.Library.meet(keys, name);
+    if (p.fauna) { const S = new Set(); for (const a of p.fauna.animals) if (!S.has(a.s) && V.dist(a.dir, g.pl.dir) * p.R < 24) { S.add(a.s); KS.Library.spot(a.s.g, name); } }
+  }
   function frame(now) {
     const real = clamp((now - last) / 1000 || 0.016, 0, 0.5), dt = Math.min(real, 0.05); last = now;
     tune(real); R.resize(canvas); g.t += real; regen(real);
@@ -822,7 +827,7 @@
       stream.tick(); stepOut(dt); g.show = Math.min(1, g.show + dt * 2.2);
       if (g.level === 'galaxy') frameGalaxy(dt); else if (g.level === 'system') frameSystem(dt); else framePlanet(dt);
     }
-    if (g.fx && !KS.E.active) g.fx(); g.fx = null; KS.A.engine(KS.E.active ? 0 : g.thrust, !!g.under, dt); R.end(); UI.frame(dt); if ((saveT += real) > 6) { saveT = 0; save(); }
+    if (g.fx && !KS.E.active) g.fx(); g.fx = null; KS.A.engine(KS.E.active ? 0 : g.thrust, !!g.under, dt); R.end(); UI.frame(dt); if ((lookT += real) > 1.5) { lookT = 0; if (!KS.E.active) notice(); } if ((saveT += real) > 6) { saveT = 0; save(); }
   }
   // сразу к нужной планете: только для замеров (test/perf.js)
   function visit(star, body) { if (stream.sys) stream.collapseSystem(g.t); g.star = star; g.body = body; g.gp = starP(star); stream.expandSystem(star, g.t); cam = null; g.blend = g.glide = g.jump = g.travel = null; enterPlanet(); }
@@ -841,7 +846,7 @@
     try { R.init(canvas); } catch (e) { UI.fatal(e.message); return; }
     canvas.addEventListener('webglcontextlost', () => { g.noSave || save(); UI.fatal('Видеокарта сбросила контекст. Обнови страницу: прогресс сохранён.'); });
     store = new D.Store(); g.star = U.home(); const had = load(); buildShip(); buildPilot(); g.gp = starP(g.star);
-    stream = new KS.Stream(store, g.designs); stream.alive = alive; stream.expandSystem(g.star, g.t); R.resize(canvas); g.press = recall(); UI.init(); KS.E.init(); input();
+    stream = new KS.Stream(store, g.designs); stream.alive = alive; stream.expandSystem(g.star, g.t); R.resize(canvas); g.press = recall(); UI.init(); KS.E.init(); KS.Library.load(); input();
     if (g.body >= stream.bodies.length) g.body = 0;
     if (cur()) enterPlanet(); else { stream.collapseSystem(g.t); go('galaxy'); }
     // Адрес вида #звезда:тело открывает планету для просмотра, #звезда — всю систему. Сохранение игрока при этом не меняется

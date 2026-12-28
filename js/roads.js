@@ -1,5 +1,5 @@
 /* Жизнь на дорогах особых планет: порты, суда между ними и обозы. Кто где — функция времени, поэтому считать нужно только тех, кто рядом.
-   Сами дороги, мосты и кольца движения — в js/paths.js, модели — в js/spans.js. */
+   Сами дороги, мосты и кольца движения — в js/paths.js, модели — в library/. */
 (root => {
   'use strict';
   const KS = root.KS, { V, Rng, hash, hash01, clamp, lerp, smooth } = KS, O = KS.Orders, { PLAN, CAST } = O, { cyc, win, curve, hand, lash, lashArm, trail, trip, veer } = O.kit, { hold } = O, { Net } = KS.Paths, PRE = 'gyrkhwm', UM = 0.3, TAU = 6.28318531, PI = Math.PI, sin = Math.sin, cos = Math.cos;
@@ -43,7 +43,7 @@
   for (const k of [0, 1, 2, 3, 4, 6]) if (PLAN[k]) PLAN[k].haven = haven;
 
   // --- суда: по кольцу от порта к порту. У причала стоят, пока меняют груз; вёсла у него кладут вдоль борта
-  const OARS = [null, KS.Spans.OARS.y, null, null, KS.Spans.OARS.h];
+  const OARS = [null, KS.Relics.OARS.y, null, null, KS.Relics.OARS.h];
   Net.prototype.sail = function (E, t) {
     const k = this.k, n = PRE[k] + 'boat', M = KS.Relics.WORKS[n]; if (!M) return; this.fleet = this.fleet || this.lines.map((l, j) => Array.from({ length: l.n }, (_, i) => cast(k, hash(this.o.b.seed, 7700 + j * 20 + i), CREW[k].map(c => c[0])))); this.afloat = []; const bed = this.bed();
     this.lines.forEach((l, j) => { for (let i = 0; i < l.n; i++) {

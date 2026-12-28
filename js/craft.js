@@ -5,23 +5,6 @@
   'use strict';
   const KS = root.KS, { V, Rng, hash, hash01, clamp, lerp, smooth } = KS, D = KS.Duty, { WALL, ROAD, WALK, KEEP, FREE } = KS.Civ, Tw = KS.Town, { WOOD, WOOD2, STONE, DARK, IRON, STRAW, BRICK, WHITE } = Tw.INK, { sin, cos, hypot, atan2 } = Math, PI = Math.PI, TAU = PI * 2, m = (c, k) => V.mul(c, k), DECK = 5;
 
-  // --- вещи, которые носят и складывают
-  Object.assign(Tw.TOOL, {
-    pallet(b) { for (const x of [-0.21, 0, 0.21]) b.box(x, -0.04, 0, 0.05, 0.065, 0.36, WOOD); for (let i = 0; i < 5; i++) b.box(0, 0.025, -0.15 + i * 0.075, 0.5, 0.022, 0.058, WOOD2); },
-    desk(b, P) { for (const x of [-0.21, 0.21]) for (const z of [-0.13, 0.13]) b.box(x, -0.04, z, 0.035, 0.22, 0.035, WOOD); b.box(0, 0.17, 0, 0.52, 0.025, 0.36, WOOD2); b.box(0, 0.195, 0, 0.46, 0.006, 0.3, P && P.flag ? m(P.flag, 0.7) : WHITE); },
-    crate(b) { b.box(0, -0.24, 0.06, 0.4, 0.32, 0.32, WOOD2); for (const y of [-0.24, 0.02]) b.box(0, y, 0.06, 0.43, 0.06, 0.35, WOOD); },
-    coal(b, P, r) { b.lathe([[0.12, -0.26], [0.2, 0], [0.18, 0], [0, -0.04]], { at: [0, 0, 0.06], col: WOOD, seg: 9 }); for (let i = 0; i < 7; i++) { const a = i * 2.4, l = i ? 0.09 : 0; b.ball(0.062, { at: [sin(a) * l, 0.01, 0.06 + cos(a) * l], col: m(DARK, 0.8 + 0.8 * (i % 3) / 2), seg: 5, st: 3 }); } },
-    ore(b) { b.lathe([[0.12, -0.26], [0.2, 0], [0.18, 0], [0, -0.04]], { at: [0, 0, 0.06], col: WOOD, seg: 9 }); for (let i = 0; i < 7; i++) { const a = i * 2.4, l = i ? 0.09 : 0; b.ball(0.06, { at: [sin(a) * l, 0.01, 0.06 + cos(a) * l], col: [0.3, 0.13 + 0.03 * (i % 3), 0.07], seg: 5, st: 3 }); } },
-    wares(b) { b.box(0, -0.2, 0.05, 0.34, 0.05, 0.24, WOOD2); for (let i = 0; i < 4; i++) b.box(-0.12 + i * 0.08, -0.15, 0.05, 0.05, 0.05, 0.2, [0.36, 0.37, 0.4]); b.pole([-0.13, -0.08, -0.02], [0.13, -0.08, 0.12], 0.014, WOOD2); },
-    bread(b) { b.lathe([[0.13, -0.18], [0.21, -0.03], [0.19, -0.03], [0, -0.07]], { at: [0, 0, 0.05], col: WOOD2, seg: 9 }); for (const [x, z] of [[-0.07, 0], [0.07, 0.02], [0, 0.1], [0, -0.03]]) b.ball(0.075, { at: [x, 0, z + 0.03], scale: [1, 0.7, 1.25], col: [0.5, 0.27, 0.09], seg: 6, st: 4 }); },
-    brick(b) { for (let y = 0; y < 2; y++) for (let i = 0; i < 3; i++) b.box(-0.11 + i * 0.11, -0.2 + y * 0.09, 0.05, 0.1, 0.08, 0.26, m(BRICK, 0.85 + 0.15 * ((i + y) % 3))); },
-    plate(b) { b.lathe([[0, -0.03], [0.13, -0.02], [0.14, 0], [0, -0.012]], { at: [0, 0, 0.05], col: WHITE, seg: 10 }); b.ball(0.055, { at: [-0.03, 0.02, 0.05], scale: [1.2, 0.7, 1], col: [0.5, 0.26, 0.08], seg: 6, st: 4 }); b.ball(0.035, { at: [0.06, 0.012, 0.08], col: [0.1, 0.3, 0.06], seg: 5, st: 3 }); },
-    bowl(b) { b.lathe([[0.03, -0.06], [0.1, -0.01], [0.1, 0.02], [0.085, 0.01], [0, -0.005]], { at: [0, 0, 0.04], col: WOOD2, seg: 9 }); },
-    bottle(b) { b.lathe([[0, -0.1], [0.05, -0.1], [0.052, 0.03], [0.02, 0.09], [0.02, 0.15], [0, 0.15]], { col: [0.06, 0.2, 0.09], seg: 8 }); },
-    puddle(b) { b.lathe([[0.62, 0], [0, 0.004]], { col: [0.05, 0.075, 0.09], seg: 14 }); b.lathe([[0.3, 0], [0, 0.004]], { at: [0.5, 0, 0.3], col: [0.05, 0.075, 0.09], seg: 10 }); },
-    rope(b) { b.pole([0, 0, -0.5], [0, 0, 0.5], 0.03, STRAW); }, cord(b) { b.pole([0, 0, -0.5], [0, 0, 0.5], 0.035, STRAW); }, trolley(b) { b.box(0, -0.06, 0, 0.3, 0.16, 0.76, IRON); for (const x of [-0.1, 0.1]) for (const z of [-0.3, 0.3]) b.cyl(x, 0.06, z, 0.07, 0.05, DARK, 0, 8); }, can(b) { b.lathe([[0, -0.07], [0.045, -0.07], [0.045, 0.06], [0.035, 0.07], [0, 0.07]], { col: [0.55, 0.07, 0.05], seg: 8 }); }, hook(b) { b.box(0, 0.06, 0, 0.12, 0.1, 0.08, IRON); b.tube([[0, 0.06, 0], [0, -0.04, 0], [0.05, -0.09, 0], [0.08, -0.03, 0]], [0.02, 0.02, 0.02, 0.012], { col: IRON, seg: 5 }); },
-    plank(b) { b.box(0, -0.03, 0, 0.34, 0.03, 1, WOOD2); for (let i = 0; i < 5; i++) b.box(0, 0, -0.4 + i * 0.2, 0.32, 0.012, 0.03, WOOD); }
-  });
   // что это: модель, куда складывают (рядов, в глубину, шаги), винительный падеж, как несут
   const WHAT = {
     coal: { k: 'coal', g: [3, 2, 0.14, 0.14, 0.085], w: 'уголь' }, ore: { k: 'ore', g: [3, 2, 0.14, 0.14, 0.085], w: 'руду' }, grain: { k: 'sack', g: [3, 2, 0.12, 0.1, 0.075], w: 'зерно' }, flour: { k: 'sack', g: [3, 2, 0.12, 0.1, 0.075], w: 'муку' }, bread: { k: 'bread', g: [3, 1, 0.14, 0.14, 0.075], w: 'хлеб' },
@@ -159,7 +142,7 @@
   function load(k, i) { const L = k.load || (k.load = []); return L[i] || (L[i] = [0, 1].map(j => { const h = hash01(Math.floor(k.s0 = k.s0 === undefined ? k.s * 7 : k.s0) + (k.trip = k.trip || 0) * 31, i * 2 + j); return [BED.freight.what[Math.floor(h * 5)], h * 5 % 1 < 0.2 ? 0 : 3 + Math.floor(h * 50) % 3]; })); }
   function haul(box, B, dz, put, p, F, U, sc) { const [what, n] = box, q = WHAT[what], z = sc(q.k), X = V.cross(U, F), e = { what }; for (let i = 0; i < n; i++) { const [u, v, h] = Stock.prototype.seat.call(e, i); put('tool:' + q.k, V.mad(V.mad(V.mad(p, X, u), F, B.z + dz + v), U, B.y + h + z * (LOW[q.k] || 0.2)), z, F, U); } }
   // груз повозки c или вагона i поезда c: рисует js/folk.js
-  function cargo(c, i, put, p, F, U, sc) { if (i === null) { const B = BED[c.k]; if (B) haul(goods(c), B, 0, put, p, F, U, sc); } else if (c.cars[i][0] === 'freight') { const L = load(c, i); haul(L[0], BED.freight, -0.45, put, p, F, U, sc); haul(L[1], BED.freight, 0.45, put, p, F, U, sc); } }
+  function cargo(c, i, put, p, F, U, sc, my) { if (i === null) { const B = my ? BED[c.k] && my.bed && { ...BED[c.k], ...my.bed } : BED[c.k]; /* my — повозка игрока: у неё свой кузов, а под тентом груза не видно */ if (B) haul(goods(c), B, 0, put, p, F, U, sc); } else if (c.cars[i][0] === 'freight') { const L = load(c, i); haul(L[0], BED.freight, -0.45, put, p, F, U, sc); haul(L[1], BED.freight, 0.45, put, p, F, U, sc); } }
   const wants = s => s instanceof Hold || s.gone ? 0 : (s.role === 'in' || s.role === 'site' || s.role === 'yard' || s.role === 'sell') && s.n + s.due <= s.max * 0.5 ? 1 : 0;
   // --- повозка у мастерской: встала, с неё сняли — поехала дальше
   function carts(C, T) {
