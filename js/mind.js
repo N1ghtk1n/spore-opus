@@ -96,7 +96,7 @@
       if (this.frame === this.o.crowd.frame) return; const c0 = now(); this.frame = this.o.crowd.frame; const d = t - this.t; this.dt = d > 1e-4 && d < 0.34 ? d : 0; this.t = t; this.eye = E.eye; this.steps(); if (this.o.solid.heap) this.o.solid.heap.tick(t, E.eye, this.o.crowd); const L = this.seen; this.seen = this.now; this.now = L; L.length = 0;
       if (d > 3 || d < 0) { for (const s of [...this.souls]) if (!s.own) this.drop(s); this.news.length = 0; for (const Q of this.tales.values()) for (const q of Q) q.sleep(); this.asks.length = 0; this.next = t + this.r.range(4, 12); this.nextR = t + this.r.range(8, 20); }
       if (this.dt) { this.hear(t); this.wander(t); if (t > this.next) { this.next = t + this.r.range(20, 40); this.meet(t); } if (t > this.nextR) { this.nextR = t + this.r.range(18, 42) * (this.dusk() ? 0.4 : 1); this.relief(t); } }
-      for (const s of [...this.souls]) if (!s.own) { if (s.tr < this.frame - 2) this.drop(s); else this.run(s, t); } this.ms += now() - c0;
+      KS.Events.order(this, t, E); for (const s of [...this.souls]) if (!s.own) { if (s.tr < this.frame - 2) this.drop(s); else this.run(s, t); } this.ms += now() - c0;
     }
     day(T) { return this.o.sun && T.hour ? T.hour(this.o.sun) : 0.5; }
     dusk() { const T = this.site; if (!T) return false; const h = this.day(T); return h > 0.22 && h < 0.29 || h > 0.76 && h < 0.86; }
@@ -240,5 +240,5 @@
     lie(E, q, t) { if (q.body) { if (!q.body.still || q.x === undefined) this.track(q); E.prop(q.k, q.body.P, q.s, q.body.F, q.body.U); return; } const T = this.T, d = T.at(q.x, q.z), g = T.floor(d, q.x, q.z); let P = V.mul(d, g + 0.02 + q.up), F = T.vec(sin(q.h), cos(q.h), d), U = d; if (q.tilt) U = V.norm(V.add(V.mul(d, cos(q.tilt)), V.mul(V.cross(d, F), sin(q.tilt)))); E.prop(q.k, P, q.s, V.tangent(F, U), U); }
   }
 
-  KS.Mind = { find, Mind, Soul, Tale, choose, play, go, ready, RANK, NEWS, FOLK, HOME, wrap, turn };
+  KS.Mind = { nameOf, IDLE, find, Mind, Soul, Tale, choose, play, go, ready, RANK, NEWS, FOLK, HOME, wrap, turn };
 })(typeof window !== 'undefined' ? window : globalThis);

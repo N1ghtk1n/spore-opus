@@ -148,7 +148,7 @@
     const hot = smooth(0.8, 0.9, live.temp);
     return {
       uTemp: live.temp, uAtm: live.atm, uWet: wet, uSea: srf.sea - (1 - wet) * 0.5, uLife: live.lifeV === undefined ? live.life : live.lifeV,
-      uCover: k.cover, uDense: k.dense, uTint: k.tint, uAsh: k.ash, fall: k.fall, lo: k.lo, hi: k.hi, uSky: V.lerp(srf.sky, [0.27, 0.095, 0.05], hot * 0.85)
+      uCover: lerp(k.cover, Math.max(k.cover, 0.86), front1), uDense: lerp(k.dense, Math.max(k.dense, 1), front1), uTint: gloom1 ? V.lerp(k.tint, V.mul(murk1, 1.7), 0.75 * gloom1) : k.tint, uAsh: k.ash, fall: k.fall, lo: k.lo, hi: k.hi, uSky: V.lerp(V.lerp(srf.sky, [0.27, 0.095, 0.05], hot * 0.85), murk1, 0.85 * gloom1)
     };
   }
   const planet = (prog, vals, o, blend, flags) => cur.add(prog, patch, vals, blend, flags, o.nodes || 6, [o.nodes ? nodeBuf.subarray(0, o.nodes * 4) : ROOTS]);
@@ -209,6 +209,8 @@
   // дымка между камерой и предметами на планете; k — её сила
   function haze(Rp, seaR, k, top) { air = [Rp, (top || CHI) + AIR, seaR, k]; }
   // светофильтр на весь кадр: тон и сила
+  // непогода над камерой: тучи сходятся. 0 — обычное небо
+  let front1 = 0, gloom1 = 0, murk1 = [0.2, 0.24, 0.29]; const storm = (v, k, c) => { front1 = v; gloom1 = k || 0; if (c) murk1 = c; }; // тучи сходятся на v, небо и облака уходят в цвет c на k
   const grade = (tone, k) => { K.uGrade = [...tone, k]; };
   // камера под водой: туман, каустика и фара сразу у всех программ
   function dive(col, t, lamp, dir) { K.uWat = [...col, 1]; K.uWT = t % 900; K.uLamp = lamp || DRY; K.uLampD = dir || DRY; }
@@ -267,6 +269,8 @@
     const slot = Math.floor(t * 1.4 + v.phase), z = KS.hash01(v.seed, slot), f = (t * 1.4 + v.phase) % 1; // молнии: короткая двойная вспышка
     if (pow > 0.55 && z < 0.4 && f < 0.3) { const k = f < 0.09 || f > 0.14 ? 1 - f * 2.6 : 0.25, sh = base.uSh; base.uSh = [sh[0], KS.hash01(slot, v.seed), KS.hash01(slot, 7)]; burst(5, k, 14, 'add', bolt); glow(cam, up(tall * (0.35 + 0.3 * z)), tall * 0.5, V.mul([0.3, 0.34, 0.6], k * size), 0, true); }
   }
+  // молния от туч до земли: ломаная начинается под землёй, чтобы конец всегда стоял на ней
+  function strike(cam, pos, up, h, seed, k) { const T = h / 0.3; cur.add(P.erupt, sparks, { uVP: cam.vp, uO: V.mad(pos, up, -T * 0.42), uUpD: up, uRight: cam.right, uUp: cam.up, uCam: cam.eye, uSun: up, uSky: DRY, uAtm: 0, uAir: air, uTint: SMOKE, uHot: 1, uTall: T, uLid: 1e6, uTime: 0, uPhase: 0, uPeriod: 1, uSh: [1, 2, 3].map(i => KS.hash01(seed, i)), uKind: 5, uScale: k * 1.4 }, 'add', 't', 14, bolt); }
   const bolt = [new Float32Array(14 * 3).map((_, i) => i % 3 ? 0 : (i / 3 + 0.5) / 14), new Float32Array(14 * 3)];
   // Порог горизонта: направление d видно, если dot(d, глаз) не меньше. Цель сама стоит на возвышенности, поэтому видна из-за изгиба планеты раньше ровного места
   const horizon = (el, Rp) => Math.cos(Math.min(3, Math.acos(Math.min(1, Rp * 0.975 / el)) + 0.4)) * el;
@@ -385,6 +389,6 @@
     const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n); for (let y = 0; y < n; y++) im.data.set(px.subarray((n - 1 - y) * n * 4, (n - y) * n * 4), y * n * 4); x.putImageData(im, 0, 0); return c;
   }
 
-  const R = KS.R = { add, lit, dive, grade, motes, deep, shafts, AMP, WAVE, FLORA, flora, creature, close, blob, tread, part, erupt, horizon, pillar, cover, thumb, sampleWet, hulk, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove, sway, crown,
+  const R = KS.R = { add, lit, dive, grade, storm, bolt: strike, motes, deep, shafts, AMP, WAVE, FLORA, flora, creature, close, blob, tread, part, erupt, horizon, pillar, cover, thumb, sampleWet, hulk, faceUV, shipMatrix, view, init, resize, camera, PlanetGfx, Props, sampleHeight, selectNodes, climate, begin, split, end, haze, inner, outer, sky, glow, ship, orbit, belt, sun, galaxy, Grove, sway, crown,
     drawPlanetOpaque, drawPlanetSea, drawPlanetAir, starPos: null };
 })();

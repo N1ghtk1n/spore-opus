@@ -636,6 +636,8 @@
     if (p.fauna) { const E = cam ? cam.eye : L.dir; p.fauna.sun = L.sun; p.fauna.watch(cam && V.len(E) - p.R > 165 ? null : V.norm(E)); p.fauna.update(dt, g.t, L.mode === 'land' || wetCam ? null : { dir: me, foot: !!foot, run: foot && foot.run > 0.4, alt: foot ? 0 : L.h, flash: L.flashNow }); if (p.wild && p.wild.birds && cam && V.len(E) - p.R < 165) p.wild.birds.update(Math.min(dt, 0.1), g.t, V.norm(E), p.fauna, L.mode === 'land' || wetCam ? null : { dir: me, foot: !!foot, run: foot && foot.run > 0.4, alt: foot ? 0 : L.h }); for (const q of p.fauna.steps) { const k = 1 - V.dist(q.dir, me) * p.R / 30 - (foot ? 0 : L.h / 24); if (k > 0) { g.quake = Math.max(g.quake || 0, k * k * (foot ? 1 : 0.4)); KS.A.boom(0.1 * k * k); } } L.flashNow = false; if (g.level !== 'planet') return; }
     if (p.civ) { const ed2 = V.norm(eye); p.civ.hero = foot ? { P: V.mul(foot.dir, foot.r), F: foot.fwd, v: foot.v, r: 0.13, h: pilot.tall } : null; if (!p.civ.cry) { p.civ.cry = true; const cry = (k, dir, y, m, q) => { const d = V.dist(V.mul(dir, y || p.ground(dir)), cam.eye); if (d < 13) KS.A.grunt(k, Math.pow(1 - d / 13, 1.6), Math.max(0.1, m / 0.014), q); }; if (p.civ.crowd) p.civ.crowd.noise = (k, b) => cry(k, V.norm(b.P), V.len(b.P), b.m, b.id); else p.civ.noise = (k, a) => cry(k, a.dir, 0, a.bm, a.q); } p.civ.update(dt, g.t, L.sun, ed2, V.len(eye) - gnd(p, ed2)); if (p.civ.land && p.civ.land.rad) KS.A.geiger(p.civ.land.rad(p.civ, ed2, V.len(eye) - gnd(p, ed2)), dt); }
 
+    // события природы: js/events.js
+    if (p.events && p.map) { const N = p.events, ed3 = V.norm(eye), was = N.shake; N.step(dt, g.t, ed3, V.len(eye) - gnd(p, ed3)); if (N.shake > was) for (const q of N.rocks) if (q.at === g.t) g.quake = Math.max(g.quake || 0, 1.6 * Math.max(0, 1 - V.dist(V.mul(q.to, p.ground(q.to)), eye) / 90)); }
     // диковины мёртвых планет
     if (p.sights && p.map) for (const ev of p.sights.step(dt, g.t, p.e.live, L.mode === 'fly' && !g.out || foot ? { dir: me, h: foot ? 99 : L.h, fwd: cam ? cam.fwd : L.cf } : null)) {
       if (ev.kind === 'boom') { KS.A.boom(0.5); continue; }
@@ -668,8 +670,8 @@
       const ctx = { uTime: g.t % 3000, uR: Rp, uAmp: R.AMP, uSeaR: p.sea_, uHeight: gfx.height.tex }; R.motes(cam, 0, [0.55, 0.85, 0.9], 0.1 + 0.3 * day, 0.028, 15, ctx); if (s.life > 0) R.motes(cam, 0, gfx.srf.flower, 0.5 * (1.15 - day), 0.045, 27, ctx);
       foam.draw(cam, dt, p.sea_, g.t, 0.35 + 0.65 * day); g.nearSite = false; return;
     }
-    R.begin(); if (b.order === 5) R.grade(FALLOUT, 0.92 * (1 - smooth(1.12, 2.1, rc))); R.sky(camS, stream.sys, 1); drawSystem(camS, { k: 1, lines: 1 - kd, sun: lerp(0.3, 1, 1 - kd), near: 1 - smooth(1.95, 2.95, rc), skip: g.body });
-    if (kd > 0.01) R.glow(cam, hot, V.dist(hot, eye) * 0.35, V.mul(V.lerp(col1, [1, 1, 1], 0.3), kd), 1.4);
+    let veil = 1; /* солнце за тучами */ R.begin(); { const f = b.order === 5 ? 0.92 * (1 - smooth(1.12, 2.1, rc)) : 0, W = p.weather && gfx.ready ? p.weather.look(rc, c, sd, L.sun) : null; if (W) R.grade(f ? V.mul(FALLOUT, V.dot(W[0], [0.33, 0.33, 0.33])) : W[0], Math.max(f, W[1])); else if (f) R.grade(FALLOUT, f); if (W) veil = 1 - 0.94 * p.weather.k; } R.sky(camS, stream.sys, 1); drawSystem(camS, { k: 1, lines: 1 - kd, sun: lerp(0.3, 1, 1 - kd) * veil, near: 1 - smooth(1.95, 2.95, rc), skip: g.body });
+    if (kd > 0.01) R.glow(cam, hot, V.dist(hot, eye) * 0.35, V.mul(V.lerp(col1, [1, 1, 1], 0.3), kd * veil), 1.4);
     if (o.inside) R.split(); if (!b.gas) R.haze(Rp, 1 + c.uSea * R.AMP, kd, c.hi);
     R.drawPlanetOpaque(e, gfx, cam, model, L.sun, o); if (b.order !== undefined && gfx.ready) KS.OrderView.halo(cam, e, gfx, Rp, p.sea_, g.t, 1);
     if (p.props && gfx.ready && kd > 0.01) {
@@ -683,7 +685,7 @@
       s.postV = lerp(s.postV === undefined ? (s.post ? 1 : 0) : s.postV, s.post ? 1 : 0, 1 - Math.exp(-dt * 1.5)); pr.post.set(0, srf.siteDir, 0, [1, 1, 1], 1, s.postV * 1.1 * kd, 0.6, 0);
       for (const q in pr) pr[q].draw(cam, ctx);
       R.part(cam); R.sway(p.fauna ? p.fauna.swings : []); p.grove.draw(cam, ctx, kd); const eh0 = V.len(eye) - gnd(p, V.norm(eye)); if (eh0 < 24) R.cover(cam, V.norm(eye), ctx, srf, b.seed, p.civ && p.civ.ready && (p.civ.net || p.civ.near(V.norm(eye))[1] < p.civ.n.size + 40) ? d => p.civ.paved(d) || worn(p, d) : p.fauna && p.fauna.nests.length ? d => worn(p, d) : null, eh0, gfx.tint);
-      drawFauna(p, sky3, s.atm); if (p.wild) p.wild.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_, uRight: cam.right, uUp: cam.up }, { t: g.t, hz: R.horizon(V.len(eye), p.R), sky: life }); if (p.beam) p.beam.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_ }); if (p.folk) p.folk.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_ }, { t: g.t, dt, sun: L.sun, sky: sky3, atm: s.atm, pull: kd, beast: (q, a) => drawBeast(p, sky3, s.atm, q, a) });
+      drawFauna(p, sky3, s.atm); if (p.wild) p.wild.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_, uRight: cam.right, uUp: cam.up }, { t: g.t, hz: R.horizon(V.len(eye), p.R), sky: life }); if (p.beam) p.beam.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_ }); if (p.weather) p.weather.draw(cam, p.weather.vals = { ...R.lit(cam), ...ctx, uSeaR: p.sea_ }); if (p.folk) p.folk.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_ }, { t: g.t, dt, sun: L.sun, sky: sky3, atm: s.atm, pull: kd, beast: (q, a) => drawBeast(p, sky3, s.atm, q, a) });
       if (p.birds) { p.birds.update(g.t, eye, foot ? null : pos, cam.fwd); p.birds.draw(cam, life); }
     }
     const hAbove = V.len(pos) - gnd(p, sd); if (!b.gas && hAbove < 2.2) R.tread(V.mul(sd, gnd(p, sd)), 1.2 * (1 - hAbove / 2.4)); /* под дюзами трава стелется */ if (!b.gas && hAbove < 14) R.blob(cam, V.mad(V.mul(sd, gnd(p, sd)), sd, 0.05), sd, nose, 1.15, 1.25, 0.4 * (1 - hAbove / 14));
@@ -707,7 +709,7 @@
         else if (V.dot(v.dir, eye) < p.R * 0.8 || d > 190 || p.sea_ && V.len(q) < p.sea_) continue;
         R.erupt(cam, v, q, g.t, (volcano ? 1 : 1 - smooth(133, 190, d)) * smooth(0.15, 0.4, kd), { sun: L.sun, sky: c.uSky, atm: s.atm, lid: heavy ? c.lo : 0 });
       }
-      if (p.sights && gfx.ready && kd > 0.15) drawSky(p, eye, c, s, kd);
+      if (p.sights && gfx.ready && kd > 0.15) drawSky(p, eye, c, s, kd); if (p.weather && p.weather.vals && gfx.ready && kd > 0.15) p.weather.after(cam, p.weather.vals, { sun: L.sun, sky: c.uSky, atm: s.atm, pull: smooth(0.15, 0.5, kd), lo: c.lo });
     };
     if (!below) { haze(); if (heavy) plumes(); } R.drawPlanetAir(e, gfx, cam, model, L.sun, o); if (below) haze();
     if (!foot && !b.gas && rc > c.lo - 0.022 && kd > 0) g.again(); // облако рисуется целым столбом: то, что позади корабля, ложилось и на него
@@ -716,7 +718,7 @@
       if (s.life > 0 && night > 0.02 && V.len(eye) - gnd(p, V.norm(eye)) < 20) R.motes(cam, 1, gfx.srf.flower, night * 1.3 * (1 - smooth(9, 20, V.len(eye) - gnd(p, V.norm(eye)))), 0.055, 30, { uTime: g.t % 3000, uR: Rp, uAmp: R.AMP, uSeaR: p.sea_, uHeight: gfx.height.tex }); // светляки
     }
     if (below || !heavy) plumes();
-    if (kd > 0.5 && !b.gas && !under) fallout(p, c, eye, dt, sd);
+    if (kd > 0.5 && !b.gas && !under) { fallout(p, c, eye, dt, sd); if (p.weather) p.weather.blow(cam, dt, V.norm(eye), { uTime: g.t % 3000 }); }
     if (b.order !== undefined && gfx.ready && rc < c.hi) { const q = KS.Relics.INK[b.order].glow, up1 = b.order === 2 || b.order === 4 ? 1.1 : 0.35; R.motes(cam, 2, q, (b.order === 3 ? 0.35 : b.order === 5 ? 0.28 : b.order === 6 ? 0.16 : 0.6) * (1 - smooth(c.lo - 0.042, c.hi, rc)), 0.04, 24, { uTime: g.t % 3000, uSolid: 0, uFall: V.mul(V.norm(eye), -(g.t * up1 / 24) % 1) }); } // искры ордена висят в воздухе
     g.nearSite = !b.gas && V.dist(gfx.srf.siteDir, me) * Rp < (foot ? 3 : 9);
     const cd = canDive(); if (cd !== g.canDive) { g.canDive = cd; UI.level(); }

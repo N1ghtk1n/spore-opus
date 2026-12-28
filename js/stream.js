@@ -21,11 +21,11 @@
     // Живность пересобирается, только если изменился состав видов
     populate(t, onBite) {
       const s = this.e.live, key = s.life + ':' + s.kin; this.sea_ = this.sea(); if (key === this.faunaKey) return; this.faunaKey = key;
-      const kin = s.kin ? this.designs[s.kin - 1] : null, list = [...F.species(this.e.body, s.life, kin), ...(this.e.body.order === 6 ? [] : F.extras(this.e.body, s.life))].filter(q => !q.giant || !this.civ).filter(q => this.e.body.order !== 6 || kin && q.g.name === kin.name), old = this.kinds; /* в Лукоречье свои звери (js/peoples.js), чужие — только те, кого выпустил игрок */
+      const kin = s.kin ? this.designs[s.kin - 1] : null, list = [...F.species(this.e.body, s.life, kin), ...(this.e.body.order === 6 ? [] : F.extras(this.e.body, s.life))].filter(q => this.e.body.order !== 6 || kin && q.g.name === kin.name), old = this.kinds; /* в Лукоречье свои звери (js/peoples.js), чужие — только те, кого выпустил игрок */
       this.kinds = list.map(q => { const o = old.find(k => k.s.id === q.id && k.s.g.name === q.g.name); if (o) { q.st = o.s.st; o.s = q; return o; } return { s: q, hi: null, lo: null, sk: null }; });
       for (const k of old) if (!this.kinds.includes(k)) this.drop(k);
       if (s.life !== this.seaLife) this.settle(s.life);
-      this.fauna = list.length ? new F.Fauna({ R: this.R, ground: d => this.ground(d), siteDir: this.siteDir, height: d => this.height(d), onBite, towns: this.civ && this.civ.cities.map(q => q.c), townR: this.civ && this.civ.n.size, town: this.civ && (d => !!this.civ.town(d, 0.6)), wood: d => this.trunks(d, 8, true).length, trunks: (d, r, b) => this.trunks(d, r, b), bare: this.civ && ((d, r) => this.civ.bare(d, r, r)), push: this.civ && ((d, r) => this.civ.push(d, r)) }, list, t) : null; if (this.civ) { this.civ.fauna = this.fauna; this.civ._b = undefined; }
+      this.fauna = list.length ? new F.Fauna({ R: this.R, ground: d => this.ground(d), siteDir: this.siteDir, height: d => this.height(d), onBite, towns: this.civ && this.civ.cities.map(q => q.c), townR: this.civ && this.civ.n.size, town: this.civ && ((d, r) => !!this.civ.town(d, r || 0.6)), wood: d => this.trunks(d, 8, true).length, trunks: (d, r, b) => this.trunks(d, r, b), bare: this.civ && ((d, r) => this.civ.bare(d, r, r)), push: this.civ && ((d, r) => this.civ.push(d, r)) }, list, t) : null; if (this.civ) { this.civ.fauna = this.fauna; this.civ._b = undefined; }
       if (this.wild) { const W = this.wild; this.wild = null; W.free(); } if (this.fauna) { const W = this.wild = new KS.WildView(this, this.e.body.seed, this.e.lo.srf); W.birds = new KS.Flocks(this.e.body.seed, s.life, { R: this.R, ground: d => this.ground(d), sea: () => this.sea_, trees: (d, r) => this.trunks(d, r).filter(k => !k.rock), towns: () => this.civ.towns, roof: this.civ && this.solid && (d => this.civ.town(d, 0.4) ? this.solid.floor(d, this.ground(d) + 30, true, true) - this.ground(d) : 0) }, !!this.civ); }
     }
     // Море и небо: стаи и кораллы. Сами сетки строятся, только когда их впервые видно
@@ -126,6 +126,7 @@
       p.props = { crystal: new P(Mh.crystal(), Math.max(1, b.deposits)), pod: new P(Mh.pod(), 6), post: new P(Mh.post(cr), 1) };
       if (cnt('spire')) p.props.spire = new P(Mh.spire(), cnt('spire')); if (cnt('ember') || p.sights.shard) p.props.ember = new P(Mh.ember(), Math.max(1, cnt('ember')));
       if (b.grain >= 0) p.props.grain = new P(Mh.grain(), 1);
+      p.events = new KS.Events.Nature({ body: b, srf, R: p.R, height: d => p.height(d), ground: d => p.ground(d), live: () => e.live, fauna: () => p.fauna, civ: p.civ || null, trunks: (d, r) => p.trunks(d, r) }); if (p.civ) p.civ.nature = p.events; p.weather = new KS.Weather(p);
       p.grove = new R.Grove(b.seed, srf, p.R, p.civ && ((d, r, hard) => p.civ.bare(d, r, hard))); p.grove.seat(p.map);
       return p;
     }
@@ -136,7 +137,7 @@
       if (p.hi) this.note(`◂ ${p.e.body.name}: ${size(p.hi.bytes + p.map.bytes)} → ${d ? d.length + ' Б' : '0 Б, отличий нет'}`);
       if (p.hi) p.hi.free();
       if (p.props) for (const k in p.props) p.props[k].free();
-      if (p.beam) p.beam.free(); if (p.grove) p.grove.free(); if (p.wild) p.wild.free(); if (p.folk) p.folk.free();
+      if (p.beam) p.beam.free(); if (p.weather) { p.weather.free(); R.storm(0); } if (p.grove) p.grove.free(); if (p.wild) p.wild.free(); if (p.folk) p.folk.free();
       p.kinds.forEach(k => p.drop(k)); p.unsettle();
       this.planet = null;
     }

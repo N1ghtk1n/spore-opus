@@ -10,7 +10,7 @@
   // --- Дело, ради которого житель отложил распорядок: генератор, как в пьесах. Кончилось — возвращается к тому, что было в планах
   class Job {
     constructor(C, T, a, say, gen) { this.C = C; this.T = T; this.a = a; this.say = say; this.do = null; this.face = null; this.tool = null; this.plan = null; this.slide = false; this.run = play(gen(this)); }
-    *to(x, z, sp, say) { const { C, T, a } = this; if (say) this.say = say; this.do = null; a.look = null; let ok; const e = C.t + 4; while (!(ok = T.send(a, x, z, sp || 0.6))) { if (ok === null || C.t > e) return false; yield 0.05; } const end = C.t + 50; yield () => !a.path || C.t > end ? 1 : undefined; a.path = null; return hypot(a.x - x, a.z - z) < 0.7; }
+    *to(x, z, sp, say) { const { C, T, a } = this; if (say) this.say = say; this.do = null; a.look = null; let ok; const e = C.t + 4; while (!(ok = T.send(a, x, z, sp || 0.6))) { if (ok === null || C.t > e) return false; yield 0.05; } let l = 0, u = a.x, w = a.z; for (const p of a.path || []) { l += hypot(p[0] - u, p[1] - w); [u, w] = p; } const end = C.t + Math.max(50, 12 + 1.7 * l / (sp || 0.6)); yield () => !a.path || C.t > end ? 1 : undefined; a.path = null; return hypot(a.x - x, a.z - z) < 0.7; }
     *act(name, secs, say, face) { this.do = name; if (say) this.say = say; if (face !== undefined) this.face = face; yield secs; }
     at(p) { this.a.look = p ? [p.x === undefined ? p[0] : p.x, p.z === undefined ? p[1] : p.z] : null; return this; }
     // поднять с земли и положить: рука доходит до вещи раньше, чем вещь трогается
@@ -120,7 +120,7 @@
   function shift(C, T) { const h = T.day, n = h < 0.34 ? 0 : h < 0.5 ? 1 : h < 0.61 ? 2 : h < 0.72 ? 3 : 4; if (T.shiftN === undefined || n < T.shiftN) T.shiftN = n; if (n === T.shiftN) return; T.shiftN = n; const F = T.b.filter(b => b.k === 'factory'); if (!F.length) return; const r = T.luck; let out = 0, into = 0; for (const a of T.agents) if (a.act === 'inside' && F.includes(a.inB)) { a.until = C.t + 1 + 9 * r.next(); a.plan = a.plan.slice(0, 1); a.off = C.t + 40; out++; } if (n < 4) for (const a of T.agents) if (into < 9 && a.role === 'worker' && idle(T, a) && !(a.off > C.t)) { const b = F[r.int(F.length)]; C.free(a); a.started = false; a.path = null; a.act = 'idle'; a.until = C.t + 8 * r.next(); a.plan = [{ x: b.door[0], z: b.door[1], act: 'inside', dur: 26 + 14 * r.next(), b, sp: 0.95 }]; into++; } for (const b of F) tell(T, 'вспышка', b.door[0], b.door[1], null); note(T, 'смена'); T.moved = [out, into]; }
 
   // --- город проснулся: всё, что нужно делам, находится один раз
-  const wake = (C, T) => { wake0(C, T); KS.Craft.wake(C, T); };
+  const wake = (C, T) => { wake0(C, T); KS.Craft.wake(C, T); KS.Events.wake(C, T); };
   function wake0(C, T) {
     T.news = []; T.drops = []; T.meetT = C.t + 6; T.festT = 0; T.speechT = C.t + 25; T.onWall = 0; T.shiftN = undefined; T.luck = new Rng(hash(T.seed, 6100 + Math.floor(C.t))); for (const a of T.agents) { a.duty = a.gate = a.heed = a.deal = a.inB = null; a.deck = null; a.sill = false; a.calmT = 0; } if (T.set1) { heap(T); return; } T.set1 = true;
     const ok = (x, z, r) => { for (let i = 0; i < 8; i++) { const u = x + sin(i * TAU / 8) * r, w = z + cos(i * TAU / 8) * r, o = T.get(u, w); if (o === WALL || o < 0 || o === ROAD && T.era > 0) return false; } return C.clear(T, x, z, r * 0.7); }, spot = (x0, z0, l0, l1, r, far) => { for (let l = l0; l < l1; l += 0.4) for (let i = 0; i < 14; i++) { const g = i / 14 * TAU + l, x = x0 + sin(g) * l, z = z0 + cos(g) * l; if (ok(x, z, r) && !(T.offRail && !T.offRail(x, z)) && !T.spots.some(s => hypot(s.x - x, s.z - z) < far)) return [x, z, g]; } return null; };
@@ -134,7 +134,7 @@
     const G = b => (Math.atan2(b.x, b.z) + TAU) % TAU, W = T.b.filter(b => b.k === 'wall').sort((p, q) => G(p) - G(q)), S = T.b.filter(b => b.k === 'turret').sort((p, q) => G(p) - G(q)), out = []; for (let i = 0; i < S.length; i++) { const A = S[i], B = S[(i + 1) % S.length], a = G(A), l = (G(B) - a + TAU) % TAU, P = W.filter(w => { const g = (G(w) - a + TAU) % TAU; return g < l; }).sort((p, q) => (G(p) - a + TAU) % TAU - (G(q) - a + TAU) % TAU); if (P.length < 3) continue; let ok = true; for (let n = 1; n < P.length; n++) if (hypot(P[n].x - P[n - 1].x, P[n].z - P[n - 1].z) > 3.4) ok = false; if (!ok) continue; const k = 1 - 0.09 / 13.6; out.push({ tower: [A, B], pts: P.map(w => [w.x * k, w.z * k]), y: P.map(w => C.env.ground(T.at(w.x, w.z)) + 1.43 * w.s) }); } T.walk1 = out.length ? out : null;
   }
   // раз в кадр на город
-  function town(C, T, dt) { if (!T.news) return; hear(C, T); if (C.t > T.meetT) { T.meetT = C.t + T.luck.range(20, 40); meet(C, T); } if (T.era === 2 && !T.kind) shift(C, T); if (T.posts) for (const l of T.posts) l.glow = lerp(l.glow, l.on, 1 - Math.exp(-dt * 2.5)); KS.Craft.town(C, T, dt); }
+  function town(C, T, dt) { if (!T.news) return; hear(C, T); KS.Events.town(C, T, dt); if (C.t > T.meetT && !T.alarm) { T.meetT = C.t + T.luck.range(20, 40); meet(C, T); } if (T.era === 2 && !T.kind) shift(C, T); if (T.posts) for (const l of T.posts) l.glow = lerp(l.glow, l.on, 1 - Math.exp(-dt * 2.5)); KS.Craft.town(C, T, dt); }
   // должность: чем занят тот, у кого она есть. → true, если дело нашлось
   function plan(C, T, a, h, r) {
     if (!T.news || a.duty || a.kid) return false; const night = h < 0.25 || h > 0.85;
@@ -146,5 +146,5 @@
   function deal(C, T, a, p) { const s = p.spot && T.agents.find(q => q.act === 'sell' && q.spot && q.spot.b === p.spot.b); if (s) a.deal = s.deal = { t0: C.t, dur: p.dur, buyer: a }; }
   function haggle(a, sell, at) { const d = a.deal, t = a.town.civ.t; if (!d || d.buyer.act !== 'buy' || d.buyer.deal !== d || t - d.t0 > d.dur) return null; const s = t - d.t0, L = d.dur - 2.2, n = Math.floor(s / 1.7), mine = (n % 2 === 0) !== sell, q = hash01(d.buyer.q, n); if (s > L) return ['give', at ? { at } : null]; if (s < 1.5) return sell ? 'greet' : ['buy', at ? { at } : null]; return mine ? ['point', 'talk', 'shout'][Math.floor(q * 3)] : q < 0.4 ? 'think' : q < 0.6 ? 'laugh' : 'listen'; }
 
-  KS.Duty = { live, town, wake, tell, plan, deliver, fetch, enter, leave, deal, haggle, haul, give, idle, inner, beside, lay, SLOT, HEAD, WALK };
+  KS.Duty = { live, town, wake, tell, plan, deliver, fetch, enter, leave, deal, haggle, haul, give, end, idle, inner, beside, lay, SLOT, HEAD, WALK };
 })(typeof window !== 'undefined' ? window : globalThis);
