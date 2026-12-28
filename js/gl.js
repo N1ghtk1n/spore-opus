@@ -29,6 +29,7 @@
     // 256x256 случайных чисел: основа всего шума. Ту же таблицу читает процессор (KS.gn).
     G.noise = new T.DataTexture(KS.NOISE, 256, 256, T.RGBAFormat, T.UnsignedByteType);
     G.noise.wrapS = G.noise.wrapT = T.RepeatWrapping; G.noise.minFilter = G.noise.magFilter = T.LinearFilter; G.noise.generateMipmaps = false; G.noise.needsUpdate = true;
+    G.stones = new T.DataTexture(KS.stones(), 512, 512, T.RGBAFormat, T.UnsignedByteType); G.stones.wrapS = G.stones.wrapT = T.RepeatWrapping; G.stones.minFilter = G.stones.magFilter = T.LinearFilter; G.stones.generateMipmaps = false; G.stones.needsUpdate = true;
     G.camera = new T.PerspectiveCamera();
     // Общие заготовки: номер вершины вместо gl_VertexID, которого в WebGL1 нет
     const ids = n => Float32Array.from({ length: n }, (_, i) => i);
@@ -61,14 +62,15 @@
   function material(prog) {
     const uniforms = {};
     for (const k in prog.u) { const d = prog.u[k]; uniforms[k] = { value: d.tex ? null : d.size > 1 ? new Float32Array(d.size) : 0 }; }
-    if (uniforms.uNoise) uniforms.uNoise.value = G.noise;
+    if (uniforms.uNoise) uniforms.uNoise.value = G.noise; if (uniforms.uStones) uniforms.uStones.value = G.stones;
     return new T.RawShaderMaterial({ name: prog.name, vertexShader: prog.vs, fragmentShader: prog.fs, uniforms, side: T.DoubleSide, transparent: true });
   }
 
   // --- сетка. attrs = [[имя, компонент, Float32Array]]; inst = [[имя, компонент, наибольшее число копий]]
   const NAMES = ['aP', 'aN', 'aC', 'aB', 'aW'];
   function mesh(attrs, index, o) {
-    o = o || {}; const base = attrs.map(([n, k, data]) => [typeof n === 'number' ? NAMES[n] : n, new T.BufferAttribute(data, k)]), idx = index ? new T.BufferAttribute(index, 1) : null;
+    o = o || {}; if (!index && !o.mode && (attrs[0][0] === 0 || attrs[0][0] === 'aP')) { const n = attrs[0][2].length / 3; if (n >= 150 && n <= 400000 && attrs.every(a => a[2] instanceof Float32Array)) { const r = KS.weld(attrs.map(a => a[2]), attrs.map(a => a[1]), attrs.map(() => 16384)); if (r.index.length) { index = r.index; attrs = attrs.map((a, i) => [a[0], a[1], r.data[i]]); } } }
+    const base = attrs.map(([n, k, data]) => [typeof n === 'number' ? NAMES[n] : n, new T.BufferAttribute(data, k)]), idx = index ? new T.BufferAttribute(index, 1) : null;
     let bytes = 0; attrs.forEach(a => { bytes += a[2].byteLength; }); if (index) bytes += index.byteLength; count(bytes, 1);
     const slots = [], cnt = index ? index.length : attrs[0][2].length / attrs[0][1];
     const m = {
@@ -112,7 +114,7 @@
       const mark = flags.includes('s'); mt.colorWrite = !mark && !flags.includes('d'); if (mt.stencilWrite = mark || flags.includes('m')) { mt.stencilRef = 1; mt.stencilFunc = mark ? T.AlwaysStencilFunc : T.EqualStencilFunc; mt.stencilZPass = mark ? T.ReplaceStencilOp : T.KeepStencilOp; }
       const home = flags.includes('h'); if (home || flags.includes('o')) { mt.stencilWrite = true; mt.stencilRef = 2; mt.stencilFunc = home ? T.AlwaysStencilFunc : T.NotEqualStencilFunc; mt.stencilZPass = home ? T.ReplaceStencilOp : T.KeepStencilOp; }
       for (const k in prog.u) {
-        if (k === 'uNoise') continue; const d = prog.u[k], u = mt.uniforms[k], v = vals[k] === undefined ? G.glob[k] : vals[k];
+        if (k === 'uNoise' || k === 'uStones') continue; const d = prog.u[k], u = mt.uniforms[k], v = vals[k] === undefined ? G.glob[k] : vals[k];
         if (d.tex) u.value = v || null; else if (d.size > 1) { if (v === undefined) u.value.fill(0); else u.value.set(v.length > d.size ? v.slice(0, d.size) : v); } else u.value = v === undefined ? 0 : +v;
       }
       this.scene.children.push(it);

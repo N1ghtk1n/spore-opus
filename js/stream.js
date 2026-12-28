@@ -57,7 +57,7 @@
           if (Math.abs(x - d[0]) > lim + k7 || Math.abs(z - d[2]) > lim + k7) continue; const h = hv(id, seed + slot * 911), p = V.norm([x + (h[0] - 0.5) * k7, y + (h[1] - 0.5) * k7, z + (h[2] - 0.5) * k7]); if (V.dist(p, d) > lim || fl.where && !fl.where(p, h) || this.civ && this.civ.bare(p, kind === 2 ? R.hulk(fl, h) : 0, R.hulk(fl, h))) continue; // тот же вопрос, что у рощи: чего не нарисовано, то и не держит
           const alt = R.sampleHeight(this.map, p) - c.uSea; if (c.uWet > 0.5 && alt < 0.03 || kind < 2 && alt > 0.6) continue;
           if (kind < 2) { const z = KS.gn(p[0] * 5 + slot * 3.7, p[1] * 5 + slot * 3.7, p[2] * 5 + slot * 3.7); if (z < fl.lo || z > fl.hi) continue; if (s.life / 3 * 1.25 - 0.12 - (1 - KS.smooth(0.1, 0.75, R.sampleWet(this.map, p))) * 0.75 < 0.03 + h[0] * 0.25) continue; if (c.uTemp - Math.max(alt, 0) * 0.42 - Math.pow(Math.abs(p[1]), 2.5) * 0.3 < 0.2) continue; }
-          let sc = KS.lerp(0.65, 1.4, h[1]) * fl.scale; if (kind === 2) sc *= h[0] * h[0] * 1.6 + 0.25; out.push({ dir: p, r: kind === 2 ? sc * 0.8 : sc * 0.12, sc, rot: h[2] * 6.283, rock: kind === 2, bush: kind === 1, slot, id, top: tall[slot] && tall[slot].top, perch: tall[slot] && tall[slot].perch });
+          let sc = KS.lerp(0.65, 1.4, h[1]) * fl.scale; if (kind === 2) sc *= h[0] * h[0] * 1.6 + 0.25; out.push({ dir: p, r: kind === 2 ? sc * 0.8 : sc * 0.12, sc, rot: h[2] * 6.283, rock: kind === 2, breed: kind === 2 ? KS.Mesh.breed(this.e.body.seed, h[2]) : undefined, bush: kind === 1, slot, id, top: tall[slot] && tall[slot].top, perch: tall[slot] && tall[slot].perch });
         }
       });
       if (this.moved) for (const e of this.moved) if (V.dist(e.dir, d) <= lim) out.push(e); // камни, которые принёс луч (js/beam.js)
@@ -71,12 +71,12 @@
       const sit = (d, rot, s, lift) => { const a = V.norm(V.cross(d, Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), b = V.cross(d, a), c = Math.cos(rot), q = Math.sin(rot); return [V.mul(d, Math.max(this.ground(d), lift ? 0 : this.sea_ || 0) + (lift || 0)), V.mad(V.mul(b, c), a, -q), d, s, false, V.mad(V.mul(a, c), b, q)]; };
       const near = []; // рощи рядом: пересчитываются, только когда отошли далеко
       const wood = (d, r) => { const life = Math.round(this.e.live.life * 4); let q = near.find(q => q.map === this.map && q.shift === this.shift && q.life === life && V.dist(q.c, d) * R0 + r + 2.8 < q.r); if (!q) { const w = Math.max(16, r + 7); near.unshift(q = { c: d, r: w, map: this.map, shift: this.shift, life, l: this.trunks(d, w) }); near.length = Math.min(near.length, 3); } return q.l; };
-      const trees = (d, r, out, walk) => { for (const t of wood(d, r)) { if (walk && !t.rock || V.dist(t.dir, d) * R0 > (t.rock ? t.sc * 1.3 : t.r) + r) continue; const q = t.rock ? W.thing(t, 'rock', () => t.seat || sit(t.dir, t.rot, t.sc, -0.06)) : W.thing(t, 'bole', () => [V.mul(t.dir, this.ground(t.dir)), V.anyTangent(t.dir), t.dir, t.r]); if (q) out.push(q); } }; trees.low = true; W.src.push(trees);
+      const trees = (d, r, out, walk) => { for (const t of wood(d, r)) { if (walk && !t.rock || V.dist(t.dir, d) * R0 > (t.rock ? t.sc * 1.3 : t.r) + r) continue; const q = t.rock ? W.thing(t, 'rock' + (t.breed === undefined ? KS.Mesh.breeds(this.e.body.seed)[0] : t.breed), () => t.seat || sit(t.dir, t.rot, t.sc, -0.06)) : W.thing(t, 'bole', () => [V.mul(t.dir, this.ground(t.dir)), V.anyTangent(t.dir), t.dir, t.r]); if (q) out.push(q); } }; trees.low = true; W.src.push(trees);
       W.src.push((d, r, out) => { for (const it of this.items) { const s = SIZE[it.kind]; if (!s || V.dist(it.dir, d) * R0 > 1.6 * s * it.scale + r || this.alive && !this.alive(it)) continue; const t = W.thing(it, it.kind, () => sit(it.dir, it.rot, s * it.scale)); if (t) out.push(t); } if (this.e.live.post && V.dist(this.siteDir, d) * R0 < 7 + r) { const t = W.thing(W, 'post', () => sit(this.siteDir, 0.6, 1.1)); if (t) out.push(t); } });
       W.src.push((d, r, out) => { if (this.fauna) for (const n of this.fauna.nests) if (V.dist(n.dir, d) * R0 < n.r * 1.5 + r) { const t = W.thing(n, 'den-' + n.k, () => { const u = V.norm(V.lerp(n.dir, this.normal(n.dir), 0.7)); return [V.mul(n.dir, this.ground(n.dir)), V.tangent(V.add(V.mul(n.x, Math.sin(n.rot)), V.mul(n.z, Math.cos(n.rot))), u), u, n.r]; }); if (t) out.push(t); } });
       this.forms = this.shapes();
     }
-    *shapes() { const M = KS.Mesh, K = this.solid.book, b = this.e.body; for (const [k, make] of [['rock', () => M.boulder(b.seed, this.e.lo.srf)], ['crystal', M.crystal], ['spire', M.spire], ['ember', M.ember], ['post', () => M.post([1, 1, 1])], ...(b.order === undefined ? [...KS.Nests.DENS, 'lair'].map(k => ['den-' + k, () => KS.Nests.build(k, b.seed, this.e.lo.srf)]) : [])]) { yield; yield* K.add(k, make().p, {}); } K.done = true; }
+    *shapes() { const M = KS.Mesh, K = this.solid.book, b = this.e.body; for (const [k, make] of [...M.breeds(b.seed).map(z => ['rock' + z, () => M.boulder(b.seed, this.e.lo.srf, z)]), ['crystal', M.crystal], ['spire', M.spire], ['ember', M.ember], ['post', () => M.post([1, 1, 1])], ...(b.order === undefined ? [...KS.Nests.DENS, 'lair'].map(k => ['den-' + k, () => KS.Nests.build(k, b.seed, this.e.lo.srf)]) : [])]) { yield; yield* K.add(k, make().p, {}); } K.done = true; }
     hardStep() { if (!this.forms) return false; if (this.forms.next().done) this.forms = null; return true; }
   }
 
@@ -148,6 +148,7 @@
         if (!p.hi.ready) { p.hi.bake(); return; }
         if (p.face < 6) { if (!p.next) p.next = { n: HIGH, data: new Float32Array(HIGH * HIGH * 6), wet: new Uint8Array(HIGH * HIGH * 6), bytes: HIGH * HIGH * 30 }; if (!p.packed) { p.hi.packFace(p.face); p.packed = true; return; } p.packed = false; // видеокарта рисует грань в одном кадре, читаем её в следующем: так никто никого не ждёт
           p.hi.readHeights(p.next, p.face++, true); if (p.face === 6) { p.map = p.next; p.next = null; p.grove.seat(p.map); } return; }
+        if (KS.Finish.pump(2)) return; // отделка моделей — когда земля уже готова
       }
       for (const e of this.bodies || []) if (!e.lo.ready) { for (let i = 0; i < 25; i++) e.lo.bake(); return; }
     }

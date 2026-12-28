@@ -405,19 +405,52 @@ void main(){ float g=aC.a,lid=step(4.,g)*step(g,12.); vec4 p=vec4(aP+aN*lid*smoo
   { int b=int(aB.z+.5)*3; q+=aW.z*vec3(dot(uB[b],p),dot(uB[b+1],p),dot(uB[b+2],p)); n+=aW.z*vec3(dot(uB[b].xyz,aN),dot(uB[b+1].xyz,aN),dot(uB[b+2].xyz,aN)); }
   { int b=int(aB.w+.5)*3; q+=aW.w*vec3(dot(uB[b],p),dot(uB[b+1],p),dot(uB[b+2],p)); n+=aW.w*vec3(dot(uB[b].xyz,aN),dot(uB[b+1].xyz,aN),dot(uB[b+2].xyz,aN)); }
   vec4 w=uM*vec4(q,1); vP=w.xyz; vN=mat3(uM[0].xyz,uM[1].xyz,uM[2].xyz)*n; vC=aC.a<-.5?aC.rgb*uDye:aC.rgb*(uTone>0.?uTone:1.); vE=g<4.?max(g,0.):0.; vUp=uUpV; gl_Position=uVP*w; }`,
-    LITFS.replace('void main(){', 'uniform float uVeil; void main(){ if(uVeil>0.&&fract(52.98292*fract(dot(gl_FragCoord.xy,vec2(.0671106,.0058372))))<uVeil) discard;')]; // вдали житель тает точками, а не уменьшается
+    LITFS.replace('gl_FragColor=veil(', '{ float e=pow(1.-max(dot(n,v),0.),2.6),w=abs(uRim.w); if(uRim.w<0.) c=mix(c,uRim.rgb*.5,min(e*1.6*w,.92)); else c+=uRim.rgb*(e*2.6+.05)*w; } gl_FragColor=veil(').replace('void main(){', 'uniform vec4 uRim; uniform float uVeil; void main(){ if(uVeil>0.&&fract(52.98292*fract(dot(gl_FragCoord.xy,vec2(.0671106,.0058372))))<uVeil) discard;')]; // вдали житель тает точками, а не уменьшается
 
   // --- поселения. Копии одной модели: iP — место и размер, iF — вперёд, iU — вверх и доля горящих окон, iT — краска.
   // Если iP короче двух единиц, это направление от центра планеты: высоту земли шейдер находит сам
   const DRAPE = `uniform mat4 uVP; uniform samplerCube uHeight; uniform float uR,uAmp,uSeaR; float land(vec3 d){ return uR*(1.+textureCubeLod(uHeight,d,0.).r*uAmp)+det(d*uR); }
 `;
-  S.town = [COMMON + `attribute vec3 aP,aN; attribute vec4 aC,iP,iF,iU,iT;` + DRAPE + `uniform vec3 uCam; varying vec3 vN,vC,vUp,vP; varying float vE,vG;
-void main(){ vec3 u=normalize(iU.xyz),r=normalize(cross(u,iF.xyz)),f=cross(r,u),o=iP.xyz; float s=iP.w; if(dot(o,o)<4.) o*=land(o); mat3 m=mat3(r,u,f); vec3 a=aP; if(iF.w<-.5) a.z=a.z*iT.z+a.x*abs(a.z)*(a.z>0.?iT.y:iT.x)/2.53; /* пролёт моста: торцы скошены к соседям, перила вытянуты по месту */
-  vP=o+m*(a*s); vec3 at=vP; if(iF.w>.5){ vec3 d=normalize(o+m*vec3(aP.x*s,0.,aP.z*s)); vP=d*(land(d)+aP.y*s); at=vP+normalize(uCam-vP)*(.02+distance(uCam,vP)*.012); } /* грядки и стоянки лежат по рельефу, а не доской */ vN=m*aN; vUp=normalize(o); vC=aC.rgb; vE=0.; vG=0.; float g=aC.a;
+  // --- рисунок материала (виды — в js/finish.js). vM: вид, место на развёртке в единицах мира, запас. Вдали рисунок тает: там его всё равно не различить
+  // joint — кладка: tint — свой оттенок у каждого камня, x — шов
+  const PATTERN = `uniform highp sampler2D uStones; float h2(vec2 p){ p=fract(p*vec2(.1031,.1130)+.37); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.y); }
+vec2 brick(vec2 q,float w,float h,float m,float aa,float var){ float r=floor(q.y/h),x=q.x/w+.5*mod(r,2.)+var*h2(vec2(r,3.)); vec2 f=vec2(fract(x),fract(q.y/h)); float d=min(min(f.x,1.-f.x)*w,min(f.y,1.-f.y)*h); return vec2(h2(vec2(floor(x),r)),1.-smoothstep(m,m+aa,d)); }
+vec2 rubble(vec2 q,float s,float m,float aa){ vec2 t=texture2D(uStones,q/(s*16.)).xy; return vec2(t.x,1.-smoothstep(m,m+aa,t.y*s*.5)); } /* раскладка камней запечена в картинку: KS.stones в js/core.js */
+vec2 joint(float k,vec2 q,float aa){
+  if(k>2.5&&k<3.5){ float r=floor(q.y/.13); return vec2(h2(vec2(r,floor(q.x/1.3+h2(vec2(r,9.))))),1.-smoothstep(.003,.003+aa,min(fract(q.y/.13),1.-fract(q.y/.13))*.13)); }
+  if(k>6.5&&k<7.5){ float h=.1,r=floor(q.y/h),x=q.x/.115+.5*mod(r,2.),f=fract(x)-.5,y=fract(q.y/h); return vec2(h2(vec2(floor(x),r)),smoothstep(.62,1.,1.-y+f*f*1.6)*.9); }
+  float s=0.,m=.006; if(k<1.5) s=.2; else if(k>21.5&&k<22.5){ s=.42; m=.009; } else if(k>23.5&&k<24.5){ s=.5; m=.012; q.y*=1.35; } if(s>0.) return rubble(q,s,m,aa);
+  vec4 b=vec4(1.05,.78,.006,0.); if(k<2.5) b=vec4(.15,.062,.0045,0.); else if(k>19.5){ if(k<20.5) b=vec4(.86,.4,.004,0.); else if(k<21.5){ b=vec4(.62,.17,.006,1.); q.y+=.03*sin(q.x*3.1); } else if(k<23.5){ b=vec4(.95,.3,.006,1.); q=q.yx; } else if(k>25.5) b=vec4(.42,.19,.0045,1.); }
+  return brick(q,b.x,b.y,b.z,aa,b.w); }
+`;
+  const SKINFS = PATTERN + `void cover(inout vec3 c,inout vec3 n,inout float gl,inout float em,float l){
+  float k=floor(vM.x+.5),near=(1.-smoothstep(11.,30.,l))*min(1.,k); if(near<=0.) return; vec2 q=vM.yz; float aa=.004+l*.0011; vec4 a=nz(vL*2.3+k*3.7),b=texture2D(uNoise,(q*(k==3.?vec2(5.,46.):k==6.?vec2(95.,6.):vec2(15.))+k*31.)/256.)*1.1-.55; /* пятна — в объёме, на гнутом они не рвутся; мелкому зерну хватает плоской выборки */ vec3 o=c;
+  if(k<2.5||k>9.5&&k<11.||k>19.5){ vec2 j=joint(k,q,aa); c*=.9+.2*j.x+.2*b.w+.12*a.w; c*=1.-.52*j.y; if(k==24.) em+=j.y*smoothstep(.02,.3,a.x)*(1.-smoothstep(.1,1.5,vH))*.8; }
+  else if(k<3.5){ vec2 j=joint(k,q,aa); c*=.84+.3*j.x+.5*b.w; c*=1.-.45*j.y*step(vM.w,9.); }
+  else if(k<4.5){ c*=.97+.13*a.w+.1*b.w; c=mix(c,o*vec3(.66,.6,.52),smoothstep(.16,.42,a.x)*.55); }
+  else if(k<5.5){ c*=.94+.2*b.w; c=mix(c,vec3(.17,.075,.03)*(.7+b.y),smoothstep(.12,.4,a.x+.35*b.x)*.42*(1.-smoothstep(.35,.6,max(o.r,o.b)))); gl=max(gl,.42*(1.-smoothstep(.05,.3,a.x))); }
+  else if(k<6.5){ c*=.92+.62*b.w+.2*a.w; c*=1.-.3*smoothstep(.86,1.,fract(q.y*2.6+a.w*.5)); }
+  else if(k<7.5){ vec2 j=joint(k,q,aa); c*=.84+.34*j.x+.1*b.w; c*=1.-.5*j.y; }
+  else if(k<8.5){ float w=sin(q.x*170.)*sin(q.y*170.)*(1.-smoothstep(4.,11.,l)); c*=.97+.1*w+.14*a.w; }
+  else if(k<9.5){ c*=.94+.3*b.w+.24*a.w; c=mix(c,c*vec3(.55,.46,.36),smoothstep(.1,.38,a.y)*.6); }
+  else if(k<12.5) c*=.95+.3*b.w+.22*a.w; else c*=.98+.1*a.w+.06*b.w;
+  if(vM.w>9.){ float t=abs(q.x)/(vM.w-10.); c=mix(c,min(c*1.45,vec3(.8)),(1.-smoothstep(.12,.72,t+a.w*.25))*.55); } /* посередине ступени стёрты ногами */
+  if(vH<8.){ float up=dot(n,vUp),r=1.-smoothstep(.03,.42,vH+a.w*.3); if(up<.6) c=mix(c,c*.35+vec3(.045,.034,.022),r*.62); /* брызги и грязь у земли */
+    if(uMoss>0.&&k!=5.&&k!=8.&&k!=13.){ vec3 s=normalize(vec3(0.,1.,0.)-vUp*vUp.y+1e-4)*(vUp.y<0.?-1.:1.); float m=smoothstep(.15,.75,dot(n,s)*.7+max(up,0.)*.35+a.z*.9+(.35-vH*.22))*uMoss; c=mix(c,vec3(.07,.115,.03)*(.8+.7*b.w),m*.72); } } /* мох — с теневой стороны и пониже */
+  c=mix(o,max(c,0.),near); }
+`;
+  S.town = [COMMON + `attribute vec3 aP,aN; attribute vec4 aC,aM,iP,iF,iU,iT;` + DRAPE + `uniform vec3 uCam; uniform float uTime; varying vec3 vN,vC,vP; varying float vE,vG,vH; varying vec4 vM; varying vec3 vL;
+void main(){ vec3 u=normalize(iU.xyz),r=normalize(cross(u,iF.xyz)),f=cross(r,u),o=iP.xyz; float s=iP.w; vH=9.; if(dot(o,o)<4.){ o*=land(o); vH=aP.y*s; } mat3 m=mat3(r,u,f); vec3 a=aP; if(iF.w<-.5) a.z=a.z*iT.z+a.x*abs(a.z)*(a.z>0.?iT.y:iT.x)/2.53; /* пролёт моста: торцы скошены к соседям, перила вытянуты по месту */
+  vM=aM; vL=aP*s; if(aM.x>7.5&&aM.x<8.5&&aM.w>0.){ float t=uTime*2.1+dot(iP.xyz,vec3(7.,5.,9.)); a+=aN*aM.w*(.075*sin(t-aP.y*3.+aP.x*2.3)+.05*sin(t*1.7+aP.z*4.1-aP.x*3.)); vM.w=0.; } /* ткань ходит на ветру тем сильнее, чем дальше от места, где пришита */
+  vP=o+m*(a*s); vec3 at=vP; if(iF.w>.5){ vec3 d=normalize(o+m*vec3(aP.x*s,0.,aP.z*s)); vP=d*(land(d)+aP.y*s); at=vP+normalize(uCam-vP)*(.02+distance(uCam,vP)*.012); } /* грядки и стоянки лежат по рельефу, а не доской */ vN=m*aN; vC=aC.rgb; vE=0.; vG=0.; float g=aC.a;
   if(g<-.5) vC*=iT.rgb; else if(g>.3&&g<2.){ float on=g<.9?0.:step(fract(g)*.97+.012,iU.w); vC=mix(vec3(.045,.065,.085),vC,on); vE=on*.62; vG=1.-on; } else if(g>=2.) vE=(g-1.)*.55;
-  if(iT.w>.5) vC*=mix(.55,1.,smoothstep(-.1,.55,aP.y)); gl_Position=uVP*vec4(at,1); gl_Position.z-=(floor(length(aN)+.5)-1.)*2.4e-6*gl_Position.w; }`, LITFS.replace(/uGloss/g, 'vG').replace(',vG; uniform vec3 uTintBad;', '; varying float vG; uniform vec3 uTintBad;')];
+  if(iT.w>.5) vC*=mix(aM.x>0.?.8:.55,1.,smoothstep(-.1,.55,aP.y)); gl_Position=uVP*vec4(at,1); gl_Position.z-=(floor(length(aN)+.5)-1.)*2.4e-6*gl_Position.w; }`,
+    LITFS.replace(/varying vec3 ([^;]*)vUp,?([^;]*);/, 'varying vec3 $1$2;\n#define vUp normalize(vP)\n').replace('varying vec3 vN', NZ + 'varying float vG,vH; varying vec4 vM; varying vec3 vL; uniform float uMoss; varying vec3 vN').replace(',uGloss; uniform vec3 uTintBad;', '; uniform vec3 uTintBad;').replace('void main(){', SKINFS + 'void main(){').replace('vec3 n=normalize(vN), v=normalize(uCam-vP);', 'vec3 n=normalize(vN), v=normalize(uCam-vP), vc=vC; float uGloss=vG,em=0.,fr=0.; if(vE<=0.) cover(vc,n,uGloss,em,distance(uCam,vP));').replace('vec3 c=vC*(', 'if(vM.x>13.5&&vM.x<14.5){ vec2 m=vec2(floor(vM.w+.01),floor(fract(vM.w+.01)*10.+.01)),g=abs(fract(vM.yz*m)-.5)*2.,z=max(smoothstep(vec2(.8),vec2(.88),g)*step(vec2(.5),m-.4),smoothstep(vec2(.86),vec2(.92),abs(vM.yz-.5)*2.)); fr=max(z.x,z.y)*(1.-smoothstep(18.,46.,distance(uCam,vP))); vc=mix(vc,vec3(.05,.035,.025),fr); uGloss*=1.-fr; } vec3 c=vec3(1.,.16,.02)*em+vc*(').replace('(.03+vC*.22)', '(.03+vc*.22)').replace('+vC*vE*(4.2-1.8*day)', '+vC*vE*(1.-fr)*(4.2-1.8*day)').replace('env*mix(vC,', 'env*mix(vc,')];
 
   // Улицы лежат на рельефе лентами. aC: поперёк -1..1, вдоль, вид покрытия, ширина (минус — между городами: над водой это мост)
+  // Камни: трещины, крапинки, пыль у подножия и мох сверху
+  S.rock = [S.flora[0].replace('void main(){', 'varying vec4 vQ; varying vec3 vK; void main(){ vK=aN; vQ=vec4(aP,aRnd.x*9.);'), LITFS.replace('void main(){', NZ + PATTERN + 'varying vec4 vQ; varying vec3 vK; uniform float uMoss; void main(){').replace('vec3 n=normalize(vN), v=normalize(uCam-vP);', `vec3 n=normalize(vN), v=normalize(uCam-vP), vc=vC; { float l=distance(uCam,vP),k=1.-smoothstep(30.,80.,l); if(k>0.){ vec4 a=nz(vQ.xyz*1.1+vQ.w),b=nz(vQ.xyz*7.+vQ.w),d=nz(vQ.xyz*2.7-vQ.w); vec3 o=vc; float w=.006+l*.0012; vc*=.92+.3*b.w+.34*a.w; vec3 g=abs(vK); vec2 q=g.y>.62?vQ.xz:g.x>g.z?vQ.zy:vQ.xy; q=q*vec2(1.,.72)+vQ.w+vec2(a.y,d.x)*.22; vc*=1.-.62*rubble(q,.62,.004+w*.35,w*.7).y*smoothstep(-.12,.1,d.z); vc*=1.-.3*rubble(q+3.7,.24,.002,w*.6).y*smoothstep(.0,.2,a.z); vc*=1.-.35*smoothstep(.12,.3,b.x); float up=dot(n,vUp); vc=mix(vc,vec3(.075,.12,.035)*(.8+b.w),smoothstep(.35,.8,up*.8+a.z*.9)*uMoss*.8); vc=mix(o,max(vc,0.),k); } }`).replace('vec3 c=vC*(', 'vec3 c=vc*(').replace('(.03+vC*.22)', '(.03+vc*.22)')];
+
   S.road = [COMMON + `attribute vec3 aP; attribute vec4 aC;` + DRAPE + `uniform vec3 uCam; varying vec3 vP; varying vec4 vQ;
 void main(){ float q=length(aP); vec3 d=aP/q; float r=land(d); if(aC.w<0.&&uSeaR>0.) r=max(r,uSeaR+.32); r+=(q-1.)*50.; vQ=vec4(aC.xyz,abs(aC.w)); vP=d*(r+.06+(aC.z>7.5&&aC.z<9.5?.05:0.)); float l=distance(uCam,vP); gl_Position=uVP*vec4(vP+d*l*.0016+normalize(uCam-vP)*(.035+l*.013),1); }`,
   COMMON + VEIL + NZ + `varying vec3 vP; varying vec4 vQ; uniform vec3 uCam,uSun,uSky; uniform float uAtm;
@@ -431,6 +464,7 @@ void main(){ vec3 d=normalize(vP); float l=distance(uCam,vP),near=1.-smoothstep(
   else if(k<7.5) c=vec3(.21,.13,.07)*(.8+.35*step(.12,fract(vQ.y*3.)));
   else if(k<8.5) c=vec3(.4,.4,.43);
   else c=mix(vec3(.15,.125,.095),vec3(.1,.13,.06),smoothstep(-.2,.5,n1.w))*(1.+n2.w*.5*near);
+  if(k<2.5&&fk<.2&&vQ.w>1.1){ float w=vQ.w>2.2?abs(abs(q.x)-vQ.w*.25):abs(q.x),r=(1.-smoothstep(.02,.075,abs(w-.27)+n2.w*.02))*smoothstep(-.35,.1,n1.w+.25)*near; c=mix(c,k<.5?vec3(.1,.065,.038):c*.55+vec3(.03,.022,.014),r*.75); } /* колея: где ездят обозы, земля продавлена, а в булыжнике держится грязь */
   float day=smoothstep(-.18,.25,dot(d,uSun)),dif=max(dot(d,uSun)*.8+.2,0.); vec3 amb=mix(vec3(.12,.13,.18),uSky*.4+.12,day*(.4+.6*uAtm)); c*=vec3(1.3,1.2,1.05)*dif*day+amb; if(a<.02) discard; gl_FragColor=veil(outc(c,a),vP,uCam,uSun,uSky,uAtm); }`];
 
   // Земля Ада. Пятна без ровного края: каждое сходит на нет само. iP — середина и полуширина плитки, iF — вперёд и полудлина,
@@ -657,13 +691,13 @@ void main(){ vec2 q=vQ.xy,g=vQ.zw; float k=floor(vK.x+.5),sd=floor(vK.y+.5),ex=v
 
   // Стены, железо и уголь Безмолвия. Четвёртое число цвета — из чего это: 0 бетон и кирпич, -1 краска по железу (цвет у каждой копии свой), -2 голое железо, -3 уголь, 2 и больше — светится.
   // Износ считается по месту на самой модели, а iU.w сдвигает его, поэтому у двух одинаковых домов разные пятна
-  S.ruin = [COMMON + `attribute vec3 aP,aN; attribute vec4 aC,iP,iF,iU,iT;` + DRAPE + `uniform vec3 uCam; varying vec3 vN,vC,vUp,vP,vO; varying vec2 vG;
-void main(){ vec3 u=normalize(iU.xyz),r=normalize(cross(u,iF.xyz)),f=cross(r,u),o=iP.xyz; float s=iP.w; if(dot(o,o)<4.) o*=land(o); mat3 m=mat3(r,u,f); vec3 a=aP; if(iF.w<-.5) a.z=a.z*iT.z+a.x*abs(a.z)*(a.z>0.?iT.y:iT.x)/2.53; /* пролёт моста: торцы скошены к соседям, перила вытянуты по месту */ vP=o+m*(a*s); vec3 at=vP; if(iF.w>.5){ vec3 d=normalize(o+m*vec3(aP.x*s,0.,aP.z*s)); vP=d*(land(d)+aP.y*s); at=vP+normalize(uCam-vP)*(.02+distance(uCam,vP)*.012); }
+  S.ruin = [COMMON + `attribute vec3 aP,aN; attribute vec4 aC,aM,iP,iF,iU,iT;` + DRAPE + `uniform vec3 uCam; varying vec3 vN,vC,vUp,vP,vO; varying vec2 vG; varying vec4 vM;
+void main(){ vM=aM; vec3 u=normalize(iU.xyz),r=normalize(cross(u,iF.xyz)),f=cross(r,u),o=iP.xyz; float s=iP.w; if(dot(o,o)<4.) o*=land(o); mat3 m=mat3(r,u,f); vec3 a=aP; if(iF.w<-.5) a.z=a.z*iT.z+a.x*abs(a.z)*(a.z>0.?iT.y:iT.x)/2.53; /* пролёт моста: торцы скошены к соседям, перила вытянуты по месту */ vP=o+m*(a*s); vec3 at=vP; if(iF.w>.5){ vec3 d=normalize(o+m*vec3(aP.x*s,0.,aP.z*s)); vP=d*(land(d)+aP.y*s); at=vP+normalize(uCam-vP)*(.02+distance(uCam,vP)*.012); }
   vN=m*aN; vUp=normalize(o); vC=aC.rgb; if(aC.a<-.5&&aC.a>-1.5) vC*=iT.rgb; vO=aP*s+iU.w*vec3(91.,37.,53.); vG=vec2(aC.a,iT.w>.5?mix(.5,1.,smoothstep(-.1,.6,aP.y)):1.); gl_Position=uVP*vec4(at,1); gl_Position.z-=(floor(length(aN)+.5)-1.)*2.4e-6*gl_Position.w; }`,
-  COMMON + VEIL + NZ + `varying vec3 vN,vC,vUp,vP,vO; varying vec2 vG; uniform vec3 uCam,uSun,uSky; uniform float uAtm,uTime;
-void main(){ vec3 n=normalize(vN),v=normalize(uCam-vP),c=vC; if(dot(n,v)<0.) n=-n; float l=distance(uCam,vP),near=1.-smoothstep(16.,55.,l),day=smoothstep(-.18,.25,dot(vUp,uSun)),g=vG.x,up=dot(n,vUp),wall=1.-smoothstep(.3,.75,abs(up)),gl=0.,sh=0.;
+  COMMON + VEIL + NZ + `varying vec3 vN,vC,vUp,vP,vO; varying vec2 vG; varying vec4 vM; uniform vec3 uCam,uSun,uSky; uniform float uAtm,uTime;
+` + PATTERN + `void main(){ vec3 n=normalize(vN),v=normalize(uCam-vP),c=vC; if(dot(n,v)<0.) n=-n; float l=distance(uCam,vP),near=1.-smoothstep(16.,55.,l),day=smoothstep(-.18,.25,dot(vUp,uSun)),g=vG.x,up=dot(n,vUp),wall=1.-smoothstep(.3,.75,abs(up)),gl=0.,sh=0.;
   if(g>1.5) gl=(g-1.)*.55; else { vec4 a=nz(vO*1.1),b=vec4(0.); float st=nz(vec3(vO.x*3.1,vO.y*.42,vO.z*3.1)).w; if(near>0.) b=nz(vO*6.3)*near;
-    if(g>-.5){ c*=.88+.42*a.w+.24*b.w; c*=1.-.52*wall*smoothstep(0.,.42,st+.25*a.x); c=mix(c,vec3(.02,.019,.016),smoothstep(.12,.42,a.z+.25*b.x)*.78); /* потёки и копоть */ if(near>0.){ float wd=.062*smoothstep(.02,.34,a.x+.35*b.z); if(wd>0.) c*=1.-.66*near*(1.-smoothstep(wd*.25,wd,abs(nz(vO*vec3(1.9,.95,1.9)+7.).w+b.y*.12+b.w*.08))); } /* трещины: обрывками, рваные, больше сверху вниз — целая линия уровня замыкалась бы в кольцо */ c=mix(c,vec3(.075,.11,.035),smoothstep(.12,.42,-st+.2*b.w)*wall*.42); } // зелёный налёт
+    if(near>0.&&(vM.x>19.5||vM.x>.5&&vM.x<3.5||vM.x>9.5&&vM.x<11.)){ vec2 j=joint(floor(vM.x+.5),vM.yz,.004+l*.0011); c*=1.+near*(.22*j.x-.11-.5*j.y); } if(g>-.5){ c*=.88+.42*a.w+.24*b.w; c*=1.-.52*wall*smoothstep(0.,.42,st+.25*a.x); c=mix(c,vec3(.02,.019,.016),smoothstep(.12,.42,a.z+.25*b.x)*.78); /* потёки и копоть */ if(near>0.){ float wd=.062*smoothstep(.02,.34,a.x+.35*b.z); if(wd>0.) c*=1.-.66*near*(1.-smoothstep(wd*.25,wd,abs(nz(vO*vec3(1.9,.95,1.9)+7.).w+b.y*.12+b.w*.08))); } /* трещины: обрывками, рваные, больше сверху вниз — целая линия уровня замыкалась бы в кольцо */ c=mix(c,vec3(.075,.11,.035),smoothstep(.12,.42,-st+.2*b.w)*wall*.42); } // зелёный налёт
     else if(g>-2.5){ float ru=smoothstep(-.14,.2,a.w*.9+b.w*.45+st*.35*wall+(g<-1.5?.1:-.04)); c=mix(c*(.85+.35*b.w),mix(vec3(.055,.024,.011),vec3(.2,.088,.03),b.z*.7+.5),ru*.86); c=mix(c,vec3(.015),smoothstep(.15,.45,a.y)*.7); sh=.55*(1.-ru); } // краска слезла, рыжие пятна, гарь
     else c*=.8+.75*b.w+.35*a.w;
     c=mix(c,vec3(.18,.182,.142)*(.9+.3*b.w),smoothstep(.55,.9,up)*smoothstep(-.4,.15,a.x+b.z*.3)*.62); c*=vG.y; } // пепел на всём, что смотрит вверх

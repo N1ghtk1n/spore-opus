@@ -1,0 +1,93 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Обход моделей</title><style>
+html,body{margin:0;height:100%;background:#0b1512;color:#dfeee6;font:13px system-ui}canvas{position:fixed;inset:0;width:100%;height:100%}#bar{position:fixed;z-index:2;left:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#0b1512cc;padding:6px;border-radius:8px}
+#names span{position:fixed;transform:translate(-50%,-100%);font-size:12px;white-space:nowrap;text-shadow:0 1px 3px #000;pointer-events:none}button,select,input{font:inherit;min-height:28px}</style></head><body>
+<!-- Проверочная страница: все чертежи библиотеки с отделкой, по девять на экран. Открывать через сервер: /test/models.html?set=KIND&page=0&n=9.
+     Смотрим силуэт, стыки, опору, дверь по росту (белый столбик — рост жителя) и вид с двух метров (щелчок по модели). -->
+<canvas id="c"></canvas><div id="names"></div><div id="bar"><select id="set"></select><button id="prev">Назад</button><span id="no"></span><button id="next">Дальше</button><label><input type="checkbox" id="raw"> без отделки</label><label><input type="checkbox" id="night"> ночь</label><label><input type="checkbox" id="man" checked> рост жителя</label><span id="info"></span></div>
+<script src="../vendor/three.r160.min.js"></script>
+<script src="../js/core.js"></script>
+<script src="../js/atlas.js"></script>
+<script src="../js/universe.js"></script>
+<script src="../js/delta.js"></script>
+<script src="../js/gl.js"></script>
+<script src="../js/meshes.js"></script>
+<script src="../js/finish.js"></script>
+<script src="../js/kit.js"></script>
+<script src="../js/library.js"></script>
+<script src="../js/parts.js"></script>
+<script src="../js/design.js"></script>
+<script src="../library/eras.js"></script>
+<script src="../library/transport.js"></script>
+<script src="../library/things.js"></script>
+<script src="../library/light.js"></script>
+<script src="../library/veridan.js"></script>
+<script src="../library/kharat.js"></script>
+<script src="../library/gematr.js"></script>
+<script src="../library/nihel.js"></script>
+<script src="../library/ad.js"></script>
+<script src="../library/bezmolvie.js"></script>
+<script src="../library/lukorechye.js"></script>
+<script src="../js/flora.js"></script>
+<script src="../js/ocean.js"></script>
+<script src="../js/birds.js"></script>
+<script src="../js/creature.js"></script>
+<script src="../js/organs.js"></script>
+<script src="../js/moves.js"></script>
+<script src="../js/wild.js"></script>
+<script src="../js/ships.js"></script>
+<script src="../js/nests.js"></script>
+<script src="../js/habits.js"></script>
+<script src="../js/fauna.js"></script>
+<script src="../js/town.js"></script>
+<script src="../js/solid.js"></script>
+<script src="../js/civ.js"></script>
+<script src="../js/traffic.js"></script>
+<script src="../js/places.js"></script>
+<script src="../js/routes.js"></script>
+<script src="../js/sights.js"></script>
+<script src="../js/relics.js"></script>
+<script src="../js/westland.js"></script>
+<script src="../js/paths.js"></script>
+<script src="../js/paving.js"></script>
+<script src="../js/bodies.js"></script>
+<script src="../js/orders.js"></script>
+<script src="../js/hell.js"></script>
+<script src="../js/wasteland.js"></script>
+<script src="../js/peoples.js"></script>
+<script src="../js/saga.js"></script>
+<script src="../js/greenwood.js"></script>
+<script src="../js/roads.js"></script>
+<script src="../js/shaders.js"></script>
+<script src="../js/fx.js"></script>
+<script src="../js/render.js"></script>
+<script src="../js/folk.js"></script>
+<script src="../js/orderview.js"></script>
+<script>
+(() => {
+  const { G, R, V, Kit, Library, Folk, Finish, Town } = KS, $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), H = 1000, PI = Math.PI;
+  R.init($('c')); const ALL = [...Library.ALL.values()].filter(b => b.set !== 'LIGHT'), SETS = [...new Set(ALL.map(b => b.set))]; for (const s of ['все', ...SETS]) $('set').add(new Option(s, s)); $('set').value = Q.get('set') || 'все';
+  let page = +(Q.get('page') || 0), N = +(Q.get('n') || 9), one = Q.get('id'), yaw = 0.6, pitch = 0.32, zoom = 1, cells = [], t = 0; const PAL = { wall: [[0.62, 0.55, 0.42], [0.5, 0.42, 0.33], [0.66, 0.6, 0.5]], roof: [0.45, 0.13, 0.06], roof2: [0.2, 0.25, 0.3], flag: [0.7, 0.12, 0.08], flag2: [0.85, 0.6, 0.12], cloth: [[0.6, 0.2, 0.12], [0.2, 0.4, 0.45], [0.7, 0.6, 0.4]] };
+  const list = () => one ? ALL.filter(b => one.split(',').includes(b.id)) : $('set').value === 'все' ? ALL : ALL.filter(b => b.set === $('set').value);
+  const post = new Folk.Batch((() => { const b = new Kit.B(); b.lathe([[0.03, 0], [0.03, 0.52], [0, 0.55]], { col: [0.9, 0.9, 0.9], seg: 8 }); return b; })()); post.src = null;
+  function load() {
+    for (const c of cells) c.b.free(); const L = list(), P = Math.ceil(L.length / N); page = (page % P + P) % P; $('no').textContent = `${page + 1} из ${P}`; $('names').innerHTML = '';
+    cells = L.slice(page * N, page * N + N).map(bp => { let m; try { m = Town.layers(Kit.raw(bp, null)); } catch (e) { console.error(bp.id, e); m = new Kit.B(); m.box(0, 0, 0, 1, 1, 1, [1, 0, 1]); } const p = m.p, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < p.length; i++) { const j = i % 3, v = j === 1 ? Math.max(0, p[i]) : p[i]; lo[j] = Math.min(lo[j], v); hi[j] = Math.max(hi[j], v); } const el = document.createElement('span'); el.textContent = N > 9 ? bp.id.replace(/^.*:/, '') : bp.name + ' · ' + bp.id; $('names').append(el); const b = new Folk.Batch(m); b.asked = true; b.rank = 0; if (!$('raw').checked) Finish.want(b); return { bp, b, lo, hi, el, s: 1 / Math.max(hi[1] - lo[1], Math.hypot(hi[0] - lo[0], hi[2] - lo[2]) * 0.8, 0.05) }; });
+  }
+  function draw() {
+    requestAnimationFrame(draw); frame();
+  }
+  function frame() {
+    t += 1 / 60; Finish.pump(8); R.resize($('c')); const W = innerWidth / innerHeight, n = cells.length, nx = Math.max(1, Math.round(Math.sqrt(N * W * 0.9))) > n ? n : Math.ceil(Math.sqrt(N)), nz = Math.ceil(n / nx), tan = R.view.h * 0.5 / R.view.px, D = Math.max(nz * 1.42 + 0.1, nx * 1.45 / W) / 2 / tan * zoom, C = [0, H, 0], eye = V.add(C, [0, 0, D]), sun = $('night').checked ? [0.2, -1, 0.3] : V.norm([0.5, 0.75, 0.65]);
+    const cam = R.camera(eye, C, [0, 1, 0], 0.05, 400), vals = { ...R.lit(cam), uSun: sun, uSky: [0.45, 0.5, 0.55], uAtm: 1, uR: 1, uAmp: 0, uSeaR: 0, uTime: t, uMoss: 0, uRight: cam.right, uUp: cam.up }; R.begin(); Folk.Batch.look(null, 1);
+    cells.forEach((c, i) => { const x = (i % nx - (nx - 1) / 2) * 1.45, y = ((nz - 1) / 2 - Math.floor(i / nx)) * 1.42 - 0.42, cy = Math.cos(yaw), sy = Math.sin(yaw), U = V.norm([0, Math.cos(pitch), Math.sin(pitch)]), F = V.norm([sy, -Math.sin(pitch) * cy, Math.cos(pitch) * cy]), m = [(c.lo[0] + c.hi[0]) / 2, 0, (c.lo[2] + c.hi[2]) / 2], X = V.cross(U, F), at = V.add([x, H + y, 0], V.add(V.mul(X, -m[0] * c.s), V.mul(F, -m[2] * c.s)));
+      if (c.b.hi && !$('raw').checked) { const q = c.b.hi; Folk.Batch.put(q.a, q.n++ * 4, at, c.s, F, U, $('night').checked ? 1 : 0, [0.62, 0.5, 0.36], false, false); } else c.b.add(at, c.s, F, U, $('night').checked ? 1 : 0, [0.62, 0.5, 0.36]); c.b.draw(vals, 'tw');
+      if ($('man').checked && !/^(TOOL|WHEELS)/.test(c.bp.set)) post.add(V.add(at, V.add(V.mul(X, (c.hi[0] + 0.15) * c.s), V.mul(F, c.hi[2] * c.s))), c.s, F, U, 0, [1, 1, 1]); const k = innerHeight / 2 / (D * tan); c.el.style.left = innerWidth / 2 + x * k + 'px'; c.el.style.top = innerHeight / 2 - (y - 0.06) * k + 14 + 'px'; });
+    post.draw(vals, 'tw'); R.end(); $('info').textContent = cells.map(c => c.b.hi).filter(x => x).length + ' отделано' + (Finish.bad.length ? ', ошибок ' + Finish.bad.length : '');
+  }
+  $('set').onchange = () => { page = 0; load(); }; $('prev').onclick = () => { page--; load(); }; $('next').onclick = () => { page++; load(); }; $('raw').onchange = load; addEventListener('wheel', e => { zoom = Math.min(2, Math.max(0.1, zoom * Math.exp(e.deltaY * 0.001))); }); addEventListener('pointermove', e => { if (e.buttons && e.target.id === 'c') { yaw -= e.movementX * 0.008; pitch = Math.max(-1.2, Math.min(1.4, pitch + e.movementY * 0.006)); } });
+  $('c').addEventListener('dblclick', e => { const c = cells.map(c => [c, Math.hypot(c.el.offsetLeft - e.clientX, c.el.offsetTop - e.clientY)]).sort((a, b) => a[1] - b[1])[0]; one = one ? null : c[0].bp.id; zoom = 1; load(); });
+  // для проверок из консоли: PAGE(номер, сколько на экран, набор) ждёт отделки; LOOK(поворот, наклон, приближение)
+  window.PAGE = async (p, n, set, id) => { one = id || null; if (set) $('set').value = set; page = p; N = n || N; load(); for (let i = 0; i < 4000 && !(Finish.idle && i > 3); i++) { frame(); await new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }); if (i % 10 === 0) await new Promise(r => setTimeout(r, 5)); } frame(); return cells.map(c => c.bp.id + (c.b.hi ? '' : '!')).join(' ') + ' | ' + Finish.bad.join(';'); };
+  window.LOOK = (y, p, z) => { yaw = y; pitch = p; if (z) zoom = z; frame(); }; load(); requestAnimationFrame(draw);
+})();
+</script></body></html>

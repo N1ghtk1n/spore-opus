@@ -175,4 +175,20 @@
   };
 
   Object.assign(KS, { NOISE, h3, hv, gn, det, wave, M3, Qt, hash, hash01, Rng, clamp, lerp, smooth, V, M, hsl, css });
+
+  // Склеить одинаковые вершины соседних граней: видеокарта считает каждую один раз, а вид не меняется. Q — точность: сколько делений в единице
+  function weld(src, W, Q) {
+    const { round, imul } = Math, n = src[0].length / W[0], w0 = W.reduce((a, b) => a + b, 0), all = new Int32Array(n * w0), H = new Int32Array(n), cap = 1 << Math.ceil(Math.log2(n * 2 + 2)), T = new Int32Array(cap).fill(-1), at = new Int32Array(n), idx = new Int32Array(n), I = []; let u = 0, o = 0;
+    for (let a = 0; a < src.length; a++) { const S = src[a], w = W[a], z = Q[a]; for (let i = 0; i < n; i++) { let h = H[i]; for (let j = 0; j < w; j++) { const v = round(S[i * w + j] * z) | 0; all[i * w0 + o + j] = v; h = imul(h ^ v, 0x5bd1e995); h ^= h >>> 15; } H[i] = h; } o += w; }
+    for (let i = 0; i < n; i++) { let s = H[i] & (cap - 1); for (;;) { const e = T[s]; if (e < 0) { T[s] = u; at[u] = i; idx[i] = u++; break; } const x = at[e] * w0, y = i * w0; let j = 0; while (j < w0 && all[x + j] === all[y + j]) j++; if (j === w0) { idx[i] = e; break; } s = (s + 1) & (cap - 1); } }
+    for (let i = 0; i < n; i += 3) { const a = idx[i], b = idx[i + 1], c = idx[i + 2]; if (a !== b && b !== c && a !== c) I.push(a, b, c); }
+    return { index: u > 65535 ? Uint32Array.from(I) : Uint16Array.from(I), data: src.map((S, a) => { const w = W[a], d = new Float32Array(u * w); for (let i = 0; i < u; i++) for (let j = 0; j < w; j++) d[i * w + j] = S[at[i] * w + j]; return d; }) };
+  }
+  KS.weld = weld;
+  // Раскладка неровных камней для шейдеров: 16 на 16 камней, края сходятся. Красный — свой оттенок камня, зелёный — далеко ли до шва
+  KS.stones = () => {
+    const N = 512, C = 16, d = new Uint8Array(N * N * 4), X = new Float32Array(C * C), Y = new Float32Array(C * C), Z = new Float32Array(C * C); for (let i = 0; i < C * C; i++) { X[i] = 0.12 + 0.76 * KS.hash01(i, 301); Y[i] = 0.12 + 0.76 * KS.hash01(i, 302); Z[i] = KS.hash01(i, 303); }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = (x + 0.5) * C / N, v = (y + 0.5) * C / N, a = Math.floor(u), b = Math.floor(v); let p = 9, q = 9, id = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const k = (b + j & 15) * C + (a + i & 15), e = a + i + X[k] - u, f = b + j + Y[k] - v, r = e * e + f * f; if (r < p) { q = p; p = r; id = Z[k]; } else if (r < q) q = r; } const t = (y * N + x) * 4; d[t] = id * 255; d[t + 1] = Math.min(1, Math.sqrt(q) - Math.sqrt(p)) * 255; d[t + 3] = 255; }
+    return d;
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

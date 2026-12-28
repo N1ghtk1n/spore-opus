@@ -247,10 +247,10 @@
     const [a, b] = sk.box, h = b[1] * s, tall = h > (b[2] - a[2]) * s, r = Math.max(b[0] * s, tall ? (b[2] - a[2]) * s * 0.4 : h * 0.4), A = tall ? pos : V.mad(V.mad(pos, up, h * 0.6), fwd, a[2] * s), B = tall ? V.mad(pos, up, h) : V.mad(V.mad(pos, up, h * 0.6), fwd, b[2] * s), l = V.sub(B, A), k = clamp(V.dot(V.sub(cam.eye, A), l) / Math.max(1e-6, V.dot(l, l)), 0, 1);
     return smooth(r + 0.02, r * 1.6 + 0.22, V.dist(cam.eye, V.mad(A, l, k)));
   }
-  const PLAIN = [0, 0, 0];
-  function creature(cam, mesh, bones, mat, up, sun, sky3, atm, flat, dye, tone, veil, face) { // face — лицо от KS.Moves.mask или просто насколько закрыты глаза; чуть-чуть веко видно всегда
+  const PLAIN = [0, 0, 0], NORIM = [0, 0, 0, 0];
+  function creature(cam, mesh, bones, mat, up, sun, sky3, atm, flat, dye, tone, veil, face, rim) { // rim — цвет и сила каймы по силуэту, минус — чёрная; face — лицо от KS.Moves.mask или просто насколько закрыты глаза; чуть-чуть веко видно всегда
     const F = face && face.look ? [face.up, face.tilt, face.smile, face.blink] : [0, 0, 0.12, Math.max(0.2, face || 0)];
-    cur.add(P.skin, mesh, { uVP: cam.vp, uM: mat, uB: bones, uUpV: up, uSun: sun, uSky: sky3, uCam: cam.eye, uAtm: atm, uGlow: 0, uFlat: flat ? 1 : 0, uShade: 0, uAir: air, uTintBad: [0, 0, 0], uDye: dye, uTone: tone, uVeil: veil || 0, uFace: F, uLook: face && face.look || PLAIN }, 'off', SOLID);
+    cur.add(P.skin, mesh, { uVP: cam.vp, uM: mat, uB: bones, uUpV: up, uSun: sun, uSky: sky3, uCam: cam.eye, uAtm: atm, uGlow: 0, uFlat: flat ? 1 : 0, uShade: 0, uAir: air, uTintBad: [0, 0, 0], uDye: dye, uTone: tone, uVeil: veil || 0, uRim: rim || NORIM, uFace: F, uLook: face && face.look || PLAIN }, 'off', SOLID);
   }
   function blob(cam, pos, n, f, sx, sz, al) { cur.add(P.blob, G.quad, { uVP: cam.vp, uC: pos, uN: n, uF: f, uS: [sx, sz], uAl: al }, 'alpha', 't'); }
   // look: {sun, sky, atm, tint, hot} — свет планеты и цвет пепла; lid — дно сплошных туч в радиусах планеты, выше него дыма нет; size — от 0 до 1, для вихрей и молний ещё и яркость
@@ -338,10 +338,11 @@
     step() { if (!this.job) return false; if (this.job.next().done) this.job = null; return true; }
     *grow(seed, srf, Rp) {
       const list = flora(srf); for (let k = 0; k < list.length; k++) { const f = list[k], plant = low => f.make ? KS.Greenwood.mesh(f.make, low) : KS.Mesh.plant(seed, k, srf, low);
-        const gm = b => G.mesh(b.attrs(), null, { inst: [['aDir', 3, N], ['aRnd', 3, N]] }), rnd = new Float32Array(f.n * 3), rock = f.type === 2;
+        const gm = (b, m) => G.mesh(b.attrs(), null, { inst: [['aDir', 3, m || N], ['aRnd', 3, m || N]] }), rnd = new Float32Array(f.n * 3), rock = f.type === 2;
         const dir = new Float32Array(f.n * 3), q7 = 7 / Math.sqrt(f.n);
-        let cnt = 0, tried = 0; for (let i = 0; i < f.n; i++) { if (f.where ? i % 3000 === 2999 : this.bare && i % 400 === 399) yield; /* у дорог и домов проверка места долгая */ const y = 1 - (i + 0.5) * 2 / f.n, a = (Math.imul(i, 2654435769 | 0) >>> 0) * 6.2831853 / 4294967296, q = Math.sqrt(Math.max(0, 1 - y * y)), h = KS.hv(i, (seed & 0xffff) + k * 911), d = V.norm([Math.cos(a) * q + (h[0] - 0.5) * q7, y + (h[1] - 0.5) * q7, Math.sin(a) * q + (h[2] - 0.5) * q7]); if (f.where) { if (!f.where(d, h)) continue; if (++tried % 300 === 0) yield; } if (this.bare && this.bare(d, rock ? hulk(f, h) : 0, hulk(f, h))) continue; rnd.set(h, cnt * 3); dir.set(d, cnt++ * 3); }
-        yield; const N = Math.max(1, cnt), buf = () => new Float32Array(N * 3), full = rock ? KS.Mesh.boulder(seed, srf) : plant(); yield; const low = f.type < 2 ? plant(true) : null; yield;
+        let cnt = 0, tried = 0; const sort = rock && [];  for (let i = 0; i < f.n; i++) { if (f.where ? i % 3000 === 2999 : this.bare && i % 400 === 399) yield; /* у дорог и домов проверка места долгая */ const y = 1 - (i + 0.5) * 2 / f.n, a = (Math.imul(i, 2654435769 | 0) >>> 0) * 6.2831853 / 4294967296, q = Math.sqrt(Math.max(0, 1 - y * y)), h = KS.hv(i, (seed & 0xffff) + k * 911), d = V.norm([Math.cos(a) * q + (h[0] - 0.5) * q7, y + (h[1] - 0.5) * q7, Math.sin(a) * q + (h[2] - 0.5) * q7]); if (f.where) { if (!f.where(d, h)) continue; if (++tried % 300 === 0) yield; } if (this.bare && this.bare(d, rock ? hulk(f, h) : 0, hulk(f, h))) continue; if (sort) sort.push(KS.Mesh.breed(seed, h[2])); rnd.set(h, cnt * 3); dir.set(d, cnt++ * 3); }
+        if (rock) { /* каждая порода — свой набор копий */ for (const z of KS.Mesh.breeds(seed)) { const L = []; sort.forEach((q, i) => { if (q === z) L.push(i); }); const M = Math.max(1, L.length), pick = a => { const o = new Float32Array(M * 3); L.forEach((i, j) => o.set(a.subarray(i * 3, i * 3 + 3), j * 3)); return o; }, nb = () => new Float32Array(M * 3), d = pick(dir); yield; const g = { ...f, n: L.length, slot: k, dir: d, rnd: pick(rnd), pos: d.slice(), bd: nb(), br: nb(), fd: nb(), fr: nb(), sd: nb(), sr: nb(), near: gm(KS.Mesh.boulder(seed, srf, z, true), M), far: gm(KS.Mesh.boulder(seed, srf, z), M), shade: gm(KS.Mesh.shade(), M) }; this.lift(g); this.k.push(g); yield; } continue; }
+        yield; const N = Math.max(1, cnt), buf = () => new Float32Array(N * 3), full = plant(); yield; const low = f.type < 2 ? plant(true) : null; yield;
         const g = { ...f, n: cnt, slot: k, dir: dir.slice(0, N * 3), rnd: rnd.slice(0, N * 3), pos: dir.slice(0, N * 3), bd: buf(), br: buf(), fd: buf(), fr: buf(), sd: buf(), sr: buf(), near: gm(full), ...(f.type === 0 ? crown(full.p) : null), far: low ? gm(low) : null, shade: f.type % 2 ? null : gm(KS.Mesh.shade()) };
         this.lift(g); this.k.push(g); yield;
       }
@@ -353,15 +354,15 @@
       const map = this.map; for (let i = 0; i < g.n; i++) { const d = [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]], r = this.R * (1 + sampleHeight(map, d) * AMP); g.pos[i * 3] = d[0] * r; g.pos[i * 3 + 1] = d[1] * r; g.pos[i * 3 + 2] = d[2] * r; }
     }
     // луч унёс камень или вернул его на место
-    hide(slot, dir, on) { const g = this.k.find(g => g.slot === slot); if (!g) return; let b = -1, bd = 1e-9; for (let i = 0; i < g.n; i++) { const x = g.dir[i * 3] - dir[0], y = g.dir[i * 3 + 1] - dir[1], z = g.dir[i * 3 + 2] - dir[2], q = x * x + y * y + z * z; if (q < bd) { bd = q; b = i * 3; } } if (b < 0) return; if (!g.skip) g.skip = new Set(); if (on) g.skip.add(b); else g.skip.delete(b); }
+    hide(slot, dir, on) { for (const g of this.k) { if (g.slot !== slot) continue; let b = -1, bd = 1e-9; for (let i = 0; i < g.n; i++) { const x = g.dir[i * 3] - dir[0], y = g.dir[i * 3 + 1] - dir[1], z = g.dir[i * 3 + 2] - dir[2], q = x * x + y * y + z * z; if (q < bd) { bd = q; b = i * 3; } } if (b < 0) continue; if (!g.skip) g.skip = new Set(); if (on) g.skip.add(b); else g.skip.delete(b); return; } }
     draw(cam, ctx, grow) { // grow — рост деревьев: издалека они плавно уходят в ноль
       const e = cam.eye, el = V.len(e), hor = this.R / el - 0.3, m = cam.vp, pl = [];
       for (const [i, s] of [[0, 1], [0, -1], [1, 1], [1, -1]]) { const q = [0, 1, 2, 3].map(k => m[k * 4 + 3] + s * m[k * 4 + i]), l = Math.hypot(q[0], q[1], q[2]); pl.push(q.map(x => x / l)); }
-      const base = { ...ctx, uPushN: pushN, uPush: PUSH, uLean: LEAN, uVP: cam.vp, uCam: e, uCamP: e, uGlow: 0, uFlat: 0, uAir: air, uTintBad: [0, 0, 0] }, pass = (g, mesh, cnt, shade, d, r) => { if (cnt) cur.add(P.flora, mesh, { ...base, uShade: shade, uScale: g.scale * grow, uFar: g.type === 3 ? 36 : g.type === 1 ? 90 : 0, uKind: g.type, uZone: [g.slot * 3.7, g.lo, g.hi] }, shade ? 'alpha' : 'off', shade ? 't' : SOLID, cnt, [d.subarray(0, cnt * 3), r.subarray(0, cnt * 3)]); };
+      const base = { ...ctx, uMoss: Math.min(1, Math.max(0, (ctx.uLife || 0) / 3)), uPushN: pushN, uPush: PUSH, uLean: LEAN, uVP: cam.vp, uCam: e, uCamP: e, uGlow: 0, uFlat: 0, uAir: air, uTintBad: [0, 0, 0] }, pass = (g, mesh, cnt, shade, d, r) => { if (cnt) cur.add(g.type === 2 && !shade ? P.rock : P.flora, mesh, { ...base, uShade: shade, uScale: g.scale * grow, uFar: g.type === 3 ? 36 : g.type === 1 ? 90 : 0, uKind: g.type, uZone: [g.slot * 3.7, g.lo, g.hi] }, shade ? 'alpha' : 'off', shade ? 't' : SOLID, cnt, [d.subarray(0, cnt * 3), r.subarray(0, cnt * 3)]); };
       const absent = g => g.type !== 2 && ctx.uLife < (g.life ? g.life - 0.98 : 0.02), ex = e[0], ey = e[1], ez = e[2], hl = hor * el, [A, B, C, D] = pl;
       // Один проход по точкам: каждая попадает к ближним или дальним, а ближе 90 — ещё и в тени
       for (const g of this.k) {
-        if (absent(g)) continue; const p = g.pos, d = g.dir, q = g.rnd, lim = g.type === 1 ? 14 : 30, n2 = g.type === 3 ? 1296 : g.far ? lim * lim : 1e8, f2 = g.far ? g.type === 1 ? 8100 : 1e8 : 0, s2 = g.shade ? 8100 : 0; let n = 0, f = 0, s = 0;
+        if (absent(g)) continue; const p = g.pos, d = g.dir, q = g.rnd, lim = g.type === 1 ? 14 : g.type === 2 ? 42 : 30, n2 = g.type === 3 ? 1296 : g.far ? lim * lim : 1e8, f2 = g.far ? g.type === 1 ? 8100 : 1e8 : 0, s2 = g.shade ? 8100 : 0; let n = 0, f = 0, s = 0;
         const put = (a, b, o, j) => { a[o] = d[j]; a[o + 1] = d[j + 1]; a[o + 2] = d[j + 2]; b[o] = q[j]; b[o + 1] = q[j + 1]; b[o + 2] = q[j + 2]; };
         for (let j = 0, m = g.n * 3; j < m; j += 3) {
           if (d[j] * ex + d[j + 1] * ey + d[j + 2] * ez < hl || g.skip && g.skip.has(j)) continue; const x = p[j], y = p[j + 1], z = p[j + 2], u = x - ex, v = y - ey, w = z - ez, r = u * u + v * v + w * w; if (r >= n2 && r >= f2) continue;

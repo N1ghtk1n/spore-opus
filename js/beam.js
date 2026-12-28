@@ -39,11 +39,11 @@
     // камень вынули из земли: роща его больше не рисует, стволы о нём не помнят
     pluck(t) {
       const p = this.p, key = t.slot * 65536 + t.id; let e = this.rocks.find(e => e.key === key); if (!e) { if (this.rocks.length >= ROCKS) return null; e = { key, t: { ...t }, q: null, at: null }; this.rocks.push(e); (p.gone || (p.gone = new Set())).add(key); if (p.grove && p.grove.hide) p.grove.hide(t.slot, t.dir, true); }
-      const B = this.bulk(), s = t.sc, at = e.at; let q = e.q; e.at = null; this.stir(); if (q) return q; const a = V.norm(V.cross(t.dir, Math.abs(t.dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), b = V.cross(t.dir, a); void at;
+      const B = this.bulk(t.breed), s = t.sc, at = e.at; let q = e.q; e.at = null; this.stir(); if (q) return q; const a = V.norm(V.cross(t.dir, Math.abs(t.dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), b = V.cross(t.dir, a); void at;
       q = this.heap.add('камень', { kind: { r: B.r * s, h: B.h * s, m: clamp(s * 3, 0.7, 4), e: 0.16, mu: 0.55, round: 0.3, sink: 1 }, s, P: V.mul(t.dir, Math.max(p.ground(t.dir), p.sea_ || 0) - 0.06 + B.y * s), F: V.mad(V.mul(a, Math.cos(t.rot)), b, Math.sin(t.rot)), U: t.dir, own: this }); q.rock = e; q.name = 'камень'; e.q = q; return q;
     }
     // настоящие размеры валуна этой планеты: где у модели низ, высота и полуширина
-    bulk() { if (this.box) return this.box; const p = this.p, a = KS.Mesh.boulder(p.e.body.seed, p.e.lo.srf).p; let y0 = 9, y1 = -9, r = 0; for (let i = 0; i < a.length; i += 3) { y0 = Math.min(y0, a[i + 1]); y1 = Math.max(y1, a[i + 1]); r += Math.hypot(a[i], a[i + 2]); } return this.box = { y: y0, h: y1 - y0, r: r / (a.length / 3) * 1.1 }; }
+    bulk(z) { if (z === undefined) z = KS.Mesh.breeds(this.p.e.body.seed)[0]; const X = this.box || (this.box = {}); if (X[z]) return X[z]; const p = this.p, a = KS.Mesh.boulder(p.e.body.seed, p.e.lo.srf, z, true, true).p; let y0 = 9, y1 = -9, r = 0; for (let i = 0; i < a.length; i += 3) { y0 = Math.min(y0, a[i + 1]); y1 = Math.max(y1, a[i + 1]); r += Math.hypot(a[i], a[i + 2]); } return X[z] = { y: y0, h: y1 - y0, r: r / (a.length / 3) * 1.1 }; }
     // камни лежат по-новому: всем, кто помнит, где что стоит, пора посмотреть заново
     stir() { const p = this.p; p.shift = (p.shift || 0) + 1; p.moved = this.rocks.filter(e => e.at).map(e => e.at); }
 
@@ -59,7 +59,7 @@
     after(q, t, eye) {
       const b = q.body, p = this.p, R = p.R, d = V.norm(b.C), far = eye ? V.dist(b.C, eye) : 0;
       if (q.a) { this.beast(q, d); return; }
-      if (q.rock) { const e = q.rock; if (b.still && !e.at) { const B = this.bulk(); e.at = { dir: d, r: e.t.sc * 0.8, sc: e.t.sc, rot: 0, rock: true, slot: e.t.slot, id: e.t.id, seat: [V.mad(b.P, b.U, -B.y * q.s), b.F, b.U, q.s, false, V.cross(b.U, b.F)] }; this.stir(); } else if (!b.still && e.at) { e.at = null; this.stir(); } if (far > 320 && q !== this.held) this.back(e); return; }
+      if (q.rock) { const e = q.rock; if (b.still && !e.at) { const B = this.bulk(e.t.breed); e.at = { dir: d, r: e.t.sc * 0.8, sc: e.t.sc, rot: 0, rock: true, breed: e.t.breed, slot: e.t.slot, id: e.t.id, seat: [V.mad(b.P, b.U, -B.y * q.s), b.F, b.U, q.s, false, V.cross(b.U, b.F)] }; this.stir(); } else if (!b.still && e.at) { e.at = null; this.stir(); } if (far > 320 && q !== this.held) this.back(e); return; }
       if (!b.still) return; if (!q.rest) { q.rest = true; q.life = t + 240; if (q.what) for (const T of p.civ ? p.civ.towns : []) { if (!T.awake || !T.stocks || near(T.c, d, R) > T.half + 4) continue; const [x, z] = T.loc(d); if (V.len(b.P) - T.civ.solid.floor(d) > 0.25) break; const s = KS.Craft.lay(T, q.what, x, z, Math.atan2(V.dot(b.F, T.vec(1, 0, d)), V.dot(b.F, T.vec(0, 1, d)))); if (s) { T.toll.came++; this.heap.lose(q); } break; } } else if (t > q.life && far > 60) this.heap.lose(q);
     }
     // зверь в луче перебирает ногами, а упав, встаёт и убегает
@@ -83,14 +83,14 @@
 
     // --- рисование: камни, ящики и мешки — своими сетками, зверя рисует js/game.js
     batch(k) {
-      if (this.m[k]) return this.m[k]; const p = this.p, c = p.civ, b = p.e.body, B = KS.Folk.Batch; if (k === 'камень') return this.m[k] = new B(KS.Mesh.boulder(b.seed, p.e.lo.srf)); if (KS.Town.TOOL[k]) return this.m[k] = new B(KS.Town.build(KS.Town.TOOL, k, c ? c.n : { seed: 1, pal: {} }));
+      if (this.m[k]) return this.m[k]; const p = this.p, c = p.civ, b = p.e.body, B = KS.Folk.Batch; if (k.startsWith('камень')) return this.m[k] = new B(KS.Mesh.boulder(b.seed, p.e.lo.srf, k[6] ? +k[6] : undefined, true, true)); if (KS.Town.TOOL[k]) return this.m[k] = new B(KS.Town.build(KS.Town.TOOL, k, c ? c.n : { seed: 1, pal: {} }));
       const i = PRE.indexOf(k[0]); return this.m[k] = i >= 0 && KS.Relics.WORKS[k] ? new B(KS.Relics.build(KS.Relics.WORKS, k, i, c ? c.n.seed : 1)) : null;
     }
     draw(cam, vals) {
       const L = this.heap.list, R = KS.R; if (!L.length) return; let any = false;
       for (const q of L) {
         const b = q.body, e = V.dist(b.C, cam.eye); if (e > 320 || V.dot(V.sub(b.C, cam.eye), cam.fwd) < -4) continue; const d = V.norm(b.C), g = Math.max(this.p.ground(d), this.p.sea_ || 0), h = V.len(b.C) - b.h / 2 - g;
-        if (e < 90) R.blob(cam, V.mul(d, g + 0.03), d, V.tangent(b.F, d), b.r * 1.15, b.r * 1.15, 0.4 * (1 - smooth(2, 16, h))); if (q.a) continue; const B = this.batch(q.k); if (!B) continue; any = true; B.add(q.rock ? V.mad(b.P, b.U, -this.bulk().y * q.s) : V.mad(b.P, b.U, KS.Town.TOOL[q.k] ? q.s * (KS.Craft.LOW[q.k] || 0.2) : 0), q.s, b.F, b.U, 0, W1);
+        if (e < 90) R.blob(cam, V.mul(d, g + 0.03), d, V.tangent(b.F, d), b.r * 1.15, b.r * 1.15, 0.4 * (1 - smooth(2, 16, h))); if (q.a) continue; const z = q.rock && q.rock.t.breed, B = this.batch(z === undefined ? q.k : q.k + z); if (!B) continue; any = true; B.add(q.rock ? V.mad(b.P, b.U, -this.bulk(z).y * q.s) : V.mad(b.P, b.U, KS.Town.TOOL[q.k] ? q.s * (KS.Craft.LOW[q.k] || 0.2) : 0), q.s, b.F, b.U, 0, W1);
       }
       if (any) for (const k in this.m) if (this.m[k]) this.m[k].draw(vals);
     }

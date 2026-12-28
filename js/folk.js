@@ -12,21 +12,36 @@
 
   // Та же модель для дали: вершины ближе cell слиты в одну, выродившиеся грани выброшены. Вид издали прежний, граней в разы меньше
   function thin(b, cell) {
-    const n = b.p.length / 3, id = new Map(), K = new Int32Array(n), P = [], seen = new Set(), o = { p: [], n: [], c: [] }; for (let i = 0; i < n; i++) { const p = [b.p[i * 3], b.p[i * 3 + 1], b.p[i * 3 + 2]], k = p.map(v => Math.floor(v / cell + 0.5)).join(); let q = id.get(k); if (q === undefined) { id.set(k, q = P.length); P.push([0, 0, 0, 0]); } K[i] = q; const s = P[q]; s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; s[3]++; }
-    for (let i = 0; i < n; i += 3) { const a = K[i], q = K[i + 1], w = K[i + 2]; if (a === q || q === w || a === w) continue; const k = [a, q, w].sort((x, y) => x - y).join() + (b.c[i * 4 + 3] > 0 ? '*' : ''); if (seen.has(k)) continue; seen.add(k); for (let j = i; j < i + 3; j++) { const s = P[K[j]]; o.p.push(s[0] / s[3], s[1] / s[3], s[2] / s[3]); o.n.push(b.n[j * 3], b.n[j * 3 + 1], b.n[j * 3 + 2]); for (let c = 0; c < 4; c++) o.c.push(b.c[j * 4 + c]); } }
-    return { p: o.p, attrs: () => [[0, 3, new Float32Array(o.p)], [1, 3, new Float32Array(o.n)], [2, 4, new Float32Array(o.c)]] };
+    const n = b.p.length / 3, id = new Map(), K = new Int32Array(n), P = [], seen = new Set(), o = { p: [], n: [], c: [], k: [] }; for (let i = 0; i < n; i++) { const p = [b.p[i * 3], b.p[i * 3 + 1], b.p[i * 3 + 2]], k = p.map(v => Math.floor(v / cell + 0.5)).join(); let q = id.get(k); if (q === undefined) { id.set(k, q = P.length); P.push([0, 0, 0, 0]); } K[i] = q; const s = P[q]; s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; s[3]++; }
+    for (let i = 0; i < n; i += 3) { const a = K[i], q = K[i + 1], w = K[i + 2]; if (a === q || q === w || a === w) continue; const k = [a, q, w].sort((x, y) => x - y).join() + (b.c[i * 4 + 3] > 0 ? '*' : ''); if (seen.has(k)) continue; seen.add(k); for (let j = i; j < i + 3; j++) { const s = P[K[j]]; o.p.push(s[0] / s[3], s[1] / s[3], s[2] / s[3]); o.n.push(b.n[j * 3], b.n[j * 3 + 1], b.n[j * 3 + 2]); for (let c = 0; c < 4; c++) { o.c.push(b.c[j * 4 + c]); if (b.k) o.k.push(b.k[j * 4 + c]); } } }
+    return { p: o.p, n: o.n, c: o.c, k: o.k, attrs: () => [[0, 3, new Float32Array(o.p)], [1, 3, new Float32Array(o.n)], [2, 4, new Float32Array(o.c)]] };
   }
 
   // Списки копий: один на модель, заполняется заново каждый кадр
   class Batch {
-    constructor(builder) { this.m = G.mesh(builder.attrs(), null, { inst: INST }); this.a = [0, 1, 2, 3].map(() => new Float32Array(64 * 4)); this.n = 0; }
+    constructor(builder) {
+      this.m = G.mesh(builder.attrs(), null, { inst: INST }); this.a = [0, 1, 2, 3].map(() => new Float32Array(64 * 4)); this.n = 0; this.src = builder; this.rank = 1e9; this.stand = !builder.light;
+      const p = builder.p, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < p.length; i++) { const j = i % 3; if (p[i] < lo[j]) lo[j] = p[i]; if (p[i] > hi[j]) hi[j] = p[i]; } this.size = p.length ? Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0; this.lim = 14 + 1.4 * Math.min(8, this.size); this.off = 50 + 20 * this.size; /* ближе lim — нарядная, дальше off — прореженная: на этих границах разница меньше двух точек экрана */
+    }
+    // готова отделка (js/finish.js): нарядная модель для близких копий, прежняя с тенью в стыках — для средних, прореженная — для дальних
+    dress(d) { const mesh = q => G.mesh([[0, 3, q.p], [1, 3, q.n], [2, 4, q.c], ['aM', 4, q.k]], q.i, { inst: INST }), list = q => ({ m: mesh(q), a: [0, 1, 2, 3].map(() => new Float32Array(32)), n: 0, tri: q.i.length / 3 }); this.tri = d.mid.i.length / 3; this.m.free(); this.m = mesh(d.mid); this.hi = list(d.near); this.lo = d.far && d.far.i.length < d.mid.i.length * 0.8 ? list(d.far) : null; this.src = null; }
+    // глаз кадра и высота земли под ним: по ним копия выбирает подробность
+    static look(eye, ground) { Batch.eye = eye; Batch.gr = ground; }
     add(p, s, f, u, light, t, own, lay) { // lay — модель ложится по рельефу; -1 — пролёт моста: t — скос торцов и растяжение вдоль
-     
-      if (this.n >= MAX) return; const k = this.n++ * 4; if (k >= this.a[0].length) this.a = this.a.map(x => { const y = new Float32Array(x.length * 2); y.set(x); return y; }); const [P, F, U, T] = this.a;
+      const E = Batch.eye; if (E && this.rank !== undefined) { const z = p[0] * p[0] + p[1] * p[1] + p[2] * p[2] < 4 ? Batch.gr : 1, x = p[0] * z - E[0], y = p[1] * z - E[1], w = p[2] * z - E[2], d = Math.sqrt(x * x + y * y + w * w) - this.size * s * 0.5; if (d < this.rank) this.rank = d; const Q = d < this.lim ? this.hi : d > this.off ? this.lo : null; if (Q && Q.n < MAX) { const k = Q.n++ * 4; if (k >= Q.a[0].length) Q.a = Q.a.map(x => { const y = new Float32Array(x.length * 2); y.set(x); return y; }); Batch.put(Q.a, k, p, s, f, u, light, t, own, lay); return; } }
+      if (this.n >= MAX) return; const k = this.n++ * 4; if (k >= this.a[0].length) this.a = this.a.map(x => { const y = new Float32Array(x.length * 2); y.set(x); return y; }); Batch.put(this.a, k, p, s, f, u, light, t, own, lay);
+    }
+    static put([P, F, U, T], k, p, s, f, u, light, t, own, lay) {
       P[k] = p[0]; P[k + 1] = p[1]; P[k + 2] = p[2]; P[k + 3] = s; F[k] = f[0]; F[k + 1] = f[1]; F[k + 2] = f[2]; F[k + 3] = lay ? +lay : 0; U[k] = u[0]; U[k + 1] = u[1]; U[k + 2] = u[2]; U[k + 3] = light; T[k] = t[0]; T[k + 1] = t[1]; T[k + 2] = t[2]; T[k + 3] = own ? 1 : 0;
     }
-    draw(vals, flags, prog) { if (this.n) this.hit = true; /* модель на глазах: библиотека запомнит, где её встретили */ if (this.n) R.add(prog || 'town', this.m, vals, 'off', flags || 'tw', this.n, this.a.map(x => x.subarray(0, this.n * 4))); this.n = 0; }
-    free() { this.m.free(); }
+    // горсть копий соседнего уровня дешевле дорисовать этим же вызовом, чем отдельным: from вливается в to
+    static pour(from, to) { const k = to.n * 4, m = from.n * 4; while (to.a[0].length < k + m) to.a = to.a.map(x => { const y = new Float32Array(x.length * 2); y.set(x); return y; }); for (let j = 0; j < 4; j++) to.a[j].set(from.a[j].subarray(0, m), k); to.n += from.n; from.n = 0; }
+    draw(vals, flags, prog) {
+      const { hi, lo } = this; if (lo && lo.n && this.n && lo.n + this.n <= MAX && lo.n * (this.tri - lo.tri) < 5000) Batch.pour(lo, this); if (hi && hi.n && this.n && hi.n + this.n <= MAX && this.n * (hi.tri - this.tri) < 5000) Batch.pour(this, hi);
+      const go = (m, n, a) => R.add(prog || 'town', m, vals, 'off', flags || 'tw', n, a.map(x => x.subarray(0, n * 4))); let any = this.n; if (this.n) go(this.m, this.n, this.a); this.n = 0; for (const q of [this.hi, this.lo]) if (q && q.n) { any = 1; go(q.m, q.n, q.a); q.n = 0; }
+      if (any) { this.hit = true; /* модель на глазах: библиотека запомнит, где её встретили */ if (this.src && !this.asked && this.rank < 260) { this.asked = true; KS.Finish.want(this); } }
+    }
+    free() { this.dead = true; this.src = null; KS.Finish.forget(this); this.m.free(); if (this.hi) this.hi.m.free(); if (this.lo) this.lo.m.free(); }
   }
   // плоские копии: тени, огни, дым
   class Quads {
@@ -126,7 +141,7 @@
       for (const [t, m] of this.roads) if (m && (!t || this.inView(cam, t, e))) R.add('road', m, vals, 'alpha', 't'); if (this.rail) for (const [m] of this.rail) R.add('road', m, vals, 'alpha', 't'); }
     inView(cam, t, el) { const R0 = this.civ.R, k = Math.acos(clamp(R.horizon(el, R0) / el, -1, 1)) + t.half / R0; if (Math.acos(clamp(V.dot(t.c, cam.eye) / el, -1, 1)) > k) return false; const to = V.sub(V.mul(t.c, R0), cam.eye); return V.dot(to, cam.fwd) > -t.half * 1.4; }
     draw(cam, vals, o) {
-      const c = this.civ, eye = cam.eye, el = V.len(eye), t = o.t, B = this.b, R0 = c.R, high = el - R0, sun = o.sun; this.t = t; this.frame++; this.seen = []; this.said = []; if (!this.cast) return; this.mine(); horizon(this, eye, R0); const day = d => smooth(-0.12, 0.12, V.dot(d, sun)), F = cam.fwd, hide = (p, r) => (p[0] - eye[0]) * F[0] + (p[1] - eye[1]) * F[1] + (p[2] - eye[2]) * F[2] < -r;
+      const c = this.civ, eye = cam.eye, el = V.len(eye), t = o.t, B = this.b, R0 = c.R, high = el - R0, sun = o.sun; this.t = t; this.frame++; this.seen = []; this.said = []; if (!this.cast) return; this.mine(); horizon(this, eye, R0); Batch.look(eye, this.p.ground(V.norm(eye))); const day = d => smooth(-0.12, 0.12, V.dot(d, sun)), F = cam.fwd, hide = (p, r) => (p[0] - eye[0]) * F[0] + (p[1] - eye[1]) * F[1] + (p[2] - eye[2]) * F[2] < -r;
       const puff = (p, s, kind, n, q) => { for (let i = 0; i < n; i++) this.smoke.add([p[0], p[1], p[2], s], [hash01(q, i * 3), hash01(q, i * 3 + 1), hash01(q, i * 3 + 2), kind]); };
       for (const T of c.towns) {
         if (!T.ready || !this.inView(cam, T, el)) continue; T.light = day(T.c); T.day = T.hour(sun); const night = 1 - T.light, win = this.windows(T);
@@ -149,7 +164,7 @@
       }
       for (const L of c.tracks) if (L.spans) for (const b of L.spans) { const d = V.dist(b.p, eye); if (d > RIDE || d > 7 && hide(b.p, 3) || sunk(this, b, 6)) continue; const u = V.norm(b.p); this.put(b.k, b.p, 1, V.norm(V.mad(b.F, u, b.g)), b.g ? V.norm(V.mad(u, b.F, -b.g)) : u, 0, [1, 1, 1], false); }
       this.cars(cam, o, hide, puff, day); this.fleet(cam, o, hide, puff, day); if (high < NEAR + 12) this.people(cam, o, hide, day);
-      const V0 = { ...vals, uRight: cam.right, uUp: cam.up, uTime: t % 3000 }; this.roadsDraw(cam, V0); this.cast.draw('cast', V0, 'alpha'); this.pool.draw('lights', V0, 'add'); for (const k in B) B[k].draw(V0); this.V0 = V0;
+      const V0 = { ...vals, uMoss: [0.5, 0.75, 0.6, 0.3][c.n.era] * clamp((this.p.e.lo.srf.life || 0) / 3, 0, 1), uRight: cam.right, uUp: cam.up, uTime: t % 3000 }; this.roadsDraw(cam, V0); this.cast.draw('cast', V0, 'alpha'); this.pool.draw('lights', V0, 'add'); for (const k in B) B[k].draw(V0); this.V0 = V0;
     }
     // дым и сияние — после всех твёрдых предметов
     after() { if (!this.V0) return; this.smoke.draw('smoke', this.V0, 'pre'); this.glow.draw('lights', this.V0, 'add'); this.V0 = null; }
