@@ -352,6 +352,8 @@
     lift(g) {
       const map = this.map; for (let i = 0; i < g.n; i++) { const d = [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]], r = this.R * (1 + sampleHeight(map, d) * AMP); g.pos[i * 3] = d[0] * r; g.pos[i * 3 + 1] = d[1] * r; g.pos[i * 3 + 2] = d[2] * r; }
     }
+    // луч унёс камень или вернул его на место
+    hide(slot, dir, on) { const g = this.k.find(g => g.slot === slot); if (!g) return; let b = -1, bd = 1e-9; for (let i = 0; i < g.n; i++) { const x = g.dir[i * 3] - dir[0], y = g.dir[i * 3 + 1] - dir[1], z = g.dir[i * 3 + 2] - dir[2], q = x * x + y * y + z * z; if (q < bd) { bd = q; b = i * 3; } } if (b < 0) return; if (!g.skip) g.skip = new Set(); if (on) g.skip.add(b); else g.skip.delete(b); }
     draw(cam, ctx, grow) { // grow — рост деревьев: издалека они плавно уходят в ноль
       const e = cam.eye, el = V.len(e), hor = this.R / el - 0.3, m = cam.vp, pl = [];
       for (const [i, s] of [[0, 1], [0, -1], [1, 1], [1, -1]]) { const q = [0, 1, 2, 3].map(k => m[k * 4 + 3] + s * m[k * 4 + i]), l = Math.hypot(q[0], q[1], q[2]); pl.push(q.map(x => x / l)); }
@@ -362,7 +364,7 @@
         if (absent(g)) continue; const p = g.pos, d = g.dir, q = g.rnd, lim = g.type === 1 ? 14 : 30, n2 = g.type === 3 ? 1296 : g.far ? lim * lim : 1e8, f2 = g.far ? g.type === 1 ? 8100 : 1e8 : 0, s2 = g.shade ? 8100 : 0; let n = 0, f = 0, s = 0;
         const put = (a, b, o, j) => { a[o] = d[j]; a[o + 1] = d[j + 1]; a[o + 2] = d[j + 2]; b[o] = q[j]; b[o + 1] = q[j + 1]; b[o + 2] = q[j + 2]; };
         for (let j = 0, m = g.n * 3; j < m; j += 3) {
-          if (d[j] * ex + d[j + 1] * ey + d[j + 2] * ez < hl) continue; const x = p[j], y = p[j + 1], z = p[j + 2], u = x - ex, v = y - ey, w = z - ez, r = u * u + v * v + w * w; if (r >= n2 && r >= f2) continue;
+          if (d[j] * ex + d[j + 1] * ey + d[j + 2] * ez < hl || g.skip && g.skip.has(j)) continue; const x = p[j], y = p[j + 1], z = p[j + 2], u = x - ex, v = y - ey, w = z - ez, r = u * u + v * v + w * w; if (r >= n2 && r >= f2) continue;
           if (A[0] * x + A[1] * y + A[2] * z + A[3] < -6 || B[0] * x + B[1] * y + B[2] * z + B[3] < -6 || C[0] * x + C[1] * y + C[2] * z + C[3] < -6 || D[0] * x + D[1] * y + D[2] * z + D[3] < -6) continue;
           if (r < n2) put(g.bd, g.br, n++ * 3, j); else put(g.fd, g.fr, f++ * 3, j); if (r < s2) put(g.sd, g.sr, s++ * 3, j);
         }

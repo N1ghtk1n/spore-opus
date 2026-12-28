@@ -409,7 +409,7 @@
     const bx = sp ? sp.x : 0, bz = sp ? sp.z : 0, tk = Math.sin(ph * 12.566 - 1.1) * gait, wind = Math.sin(t * 1.7) * 0.03 + Math.sin(t * 2.9 + 1) * 0.02, [e, c, b] = sk.soft, ear = st.ear || 0, live = 1 - dead;
     setBone(o, sk.jaw + 1, M3.mul(R[e], M3.mul(M3.rz(-bx * 0.35 * live), M3.rx((bz * 0.9 - tk * 0.12 + wind + ear * 0.5) * live))), P[e], S[e]);
     { const y = S[Math.min(n - 1, c + 1)], w = V.add(P[c], M3.v(R[c], V.sub(y, S[c]))); setBone(o, sk.jaw + 2, M3.mul(R[c], M3.mul(M3.rz(-bx * 0.3), M3.rx(Math.max(-0.04, (-bz * 0.9 + tk * 0.08 + wind + (st.fly ? 0.5 + 0.12 * Math.sin(t * 7) : 0)) * live)))), w, y); }
-    { const r = sk.r[b], v = M3.v(R[b], [bx * 0.2 * r, tk * 0.14 * r, clamp(bz * 0.15, -0.12, 0.12) * r]); setBone(o, sk.jaw + 3, R[b], V.add(P[b], v), S[b]); }
+    { const r = sk.r[b], v = M3.v(R[b], [bx * 0.2 * r, tk * 0.14 * r, clamp(bz * 0.15, -0.12, 0.12) * r]); const k = sk.gown && seat ? 1 - 0.74 * seat : 1; setBone(o, sk.jaw + 3, k < 1 ? M3.mul(R[b], [1, 0, 0, 0, k, 0, 0, 0, 1]) : R[b], V.add(P[b], v), S[b]); /* сел — подол ложится на сиденье, а не проходит сквозь него */ }
     return o;
   }
 

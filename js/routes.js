@@ -108,9 +108,9 @@
       const nodes = [], wet = d => h(d) < -0.8; for (let i = 0; i < bo.length; i++) {
         const A = L[bo[i]], B = L[bo[(i + 1) % bo.length]], w = seek(A.go, B.come, deep); yield; let p = [A.at(-13, A.dock - 8), ...w.cells.slice(1, -1).map(k => G.d[k]), B.at(13, B.dock - 8)]; p = relax(spread(p, R, 4), 14, wet); p = p.map((d, k) => { if (!k || k === p.length - 1) return d; const f = V.tangent(V.sub(p[k + 1], p[k - 1]), d), q = V.norm(V.mad(d, V.cross(f, d), 2.8 / R)); return wet(q) ? q : d; });
         const a = [0, -2, -4, -6].map(x => A.at(x, A.dock)).concat([A.at(-8.5, A.dock - 1), A.at(-11, A.dock - 3.6)]), b = [B.at(11, B.dock - 3.6), B.at(8.5, B.dock - 1)].concat([6, 4, 2].map(x => B.at(x, B.dock))); p = relax(spread([...a, ...p, ...b, B.at(0, B.dock)], R, 1.6), 8, d => h(d) < -0.5, 3, 3); yield;
-        p.slice(0, -1).forEach((d, k) => nodes.push({ d, v: Math.min(top, 0.7 + Math.min(k, p.length - k) * 0.1), stop: k ? null : A, dwell: this.dwell || 16 }));
+        p.slice(0, -1).forEach((d, k) => nodes.push({ d, v: Math.min(top, 0.7 + Math.min(k, p.length - k) * 0.1), stop: k ? null : A, dwell: this.dwell || era(this, [56, 46, 46, 60]) /* судно успевают разгрузить: js/craft.js */ }));
       }
-      const K = era(this, [['outrigger'], ['cog'], ['clipper', 'steamer'], ['ferry', 'freighter']]), line = new Line(R, nodes, 0.16, { sea: true, kinds: K, w: W }); line.crew(clamp(Math.round(line.len / 95), 2, 7), 8.5); this.lines.push(line);
+      const K = era(this, [['outrigger'], ['cog'], ['clipper', 'steamer'], ['ferry', 'freighter']]), line = new Line(R, nodes, 0.16, { sea: true, kinds: K, w: W }); line.crew(clamp(Math.round(line.len / 95), 2, 7), this.dwell ? 8.5 : era(this, [6, 5.2, 7.5, 8.5]) /* короткие суда расходятся ближе */); this.lines.push(line);
     },
 
     // --- железная дорога: кольцо из двух путей. Обычно оно обходит все города планеты, а если между парами не пройти — у каждой пары своё

@@ -28,6 +28,11 @@
     if (!ac || muted) return; const t = ac.currentTime, s = noise(), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(160, t + 1.1); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + 1.4);
     for (let i = 0; i < 9; i++) setTimeout(() => !muted && bubble(220 + Math.random() * 700, 0.05), 150 + i * 90);
   }
+  // упало что-то тяжёлое: v — громкость 0..1, m — вес: чем тяжелее, тем глуше
+  let thudT = 0;
+  function thud(v, m) { if (!ac || muted || v < 0.04) return; const t = ac.currentTime; if (t - thudT < 0.05) return; thudT = t; const s = noise(), f = ac.createBiquadFilter(), g = ac.createGain(), o = ac.createOscillator(), hz = 210 / (0.7 + Math.min(4, m)); f.type = 'lowpass'; f.frequency.setValueAtTime(400 + 1400 / (0.5 + m), t); f.frequency.exponentialRampToValueAtTime(90, t + 0.18); o.type = 'sine'; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(hz * 0.45, t + 0.16); g.gain.setValueAtTime(0.55 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24); s.connect(f); f.connect(g); o.connect(g); g.connect(master); s.start(t); s.stop(t + 0.26); o.start(t); o.stop(t + 0.26); }
+  // шлёпнулось в воду
+  function plop(v) { if (!ac || muted || v < 0.04) return; const t = ac.currentTime, s = noise(), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(240, t + 0.4); g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.4 * v, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + 0.55); for (let i = 0; i < 4; i++) setTimeout(() => !muted && bubble(260 + Math.random() * 500, 0.04 * v), 90 + i * 70); }
   // далёкий грохот: v — громкость 0..1
   function boom(v) { if (!ac || muted) return; const t = ac.currentTime, s = noise(), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(190, t); f.frequency.exponentialRampToValueAtTime(45, t + 1.8); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9 * v, t + 0.06); g.gain.exponentialRampToValueAtTime(0.001, t + 1.9); s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + 1.95); }
   // счётчик радиации: v — насколько фонит, 0..1. Щелчки приходят вразнобой, как у настоящего
@@ -45,5 +50,5 @@
     if (!ac || muted) return;
     notes.forEach((hz, i) => { const t = ac.currentTime + i * 0.07, o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = hz; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.13, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + (len || 0.25)); o.connect(g); g.connect(master); o.start(t); o.stop(t + (len || 0.25) + 0.05); });
   }
-  window.KS.A = { start, level, blip, engine, splash, boom, geiger, grunt, toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.5; return muted; } };
+  window.KS.A = { start, level, blip, engine, splash, boom, thud, plop, geiger, grunt, toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.5; return muted; } };
 })();

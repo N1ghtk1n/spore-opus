@@ -137,6 +137,7 @@
         pl.folk.seen.filter(a => a.far < (foot ? 12 : 17)).slice(0, 4).forEach(a => { const p = head(a), q = pl.civ.label(a).split(': '); if (on(p)) { text(q[0], p[0], p[1] - 14, '#f3cf8a', 13); text(q[1], p[0], p[1], DIM, 11); } });
       }
       const s = S(g.shipAt); if (s && L.target) { if (L.beam > 0) { c2.beginPath(); c2.arc(s[0], s[1], 34, -1.57, -1.57 + L.beam * 6.283); c2.strokeStyle = GOLD; c2.lineWidth = 4; c2.stroke(); } else if (!L.full) text(g.press ? 'Держи «Луч сбора»' : 'Держи пробел', s[0], s[1] - 46, GOLD, 14); }
+      else if (s && pl.beam && L.mode === 'fly') { const B = pl.beam, w = B.label(); if (B.held) text(w + ' в луче · отпусти — упадёт', s[0], s[1] - 46, GOLD, 13); else if (w && !B.spent) text((g.press ? 'Держи «Луч»' : 'Держи пробел') + ' — поднять: ' + w, s[0], s[1] - 46, DIM, 13); }
       if (foot) { const m = S(V.mul(me, L.foot.r + X.pilot.tall + 0.15)); if (m) { const d = far(L.ship.dir), say = L.pick ? L.pick.kind === 'spire' ? 'E — зажечь' : L.pick.kind === 'ember' ? 'E — расколоть' : 'E — взять' : g.nearSite && pl.e.live.post ? 'E — собрать урожай' : d < 2.6 && !L.call ? 'F — взлететь' : ''; if (say) text(say, m[0], m[1] - 10, GOLD, 14); }
         const k = clamp(1 - (g.t - g.hurtAt) / 0.7, 0, 1); if (k > 0) { const q = c2.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.8); q.addColorStop(0, 'rgba(196,60,40,0)'); q.addColorStop(1, `rgba(196,60,40,${k * 0.6})`); c2.fillStyle = q; c2.fillRect(0, 0, W, H); } }
     }

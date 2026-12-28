@@ -144,7 +144,7 @@
     mourn: [6, (D, c, o) => ({ r: mid(D, 0.06, -0.62, 0.42), l: mid(D, -0.06, -0.66, 0.42), pitch: 0.45, lean: 0.12, face: 'sad' })],
     bound: [3, (D, c, o) => ({ r: mid(D, 0.09, -0.66, 0.48), l: mid(D, -0.09, -0.66, 0.48), lean: 0.24, pitch: 0.3, face: 'sad', load: 0.5 })], // в кандалах
     point: [4, (D, c, o) => { const y = o.h === undefined ? 0.02 : o.h, l = Math.sqrt(Math.max(0.05, 0.93 - y * y)); return { [o.left ? 'l' : 'r']: at(D, o.left ? 1 : 0, 0, y, l), twist: (o.left ? -1 : 1) * 0.16, aim: [o.g === undefined ? 1.5 - y * 1.1 : o.g, null] }; }], // вытянул руку: кольцо, луч, указание
-    raise: [4, (D, c, o) => { const y = o.h === undefined ? 0.55 : o.h, l = Math.sqrt(Math.max(0.05, 0.9 - y * y)); return { r: at(D, 0, 0.04, y, l), l: at(D, 1, 0.04, y, l), pitch: -0.2 * Math.max(0, y), aim: [1.5 - y * 1.2, null] }; }],
+    raise: [4, (D, c, o) => { const y = o.h === undefined ? 0.55 : o.h, x = o.x || 0.04, l = Math.sqrt(Math.max(0.05, 0.9 - y * y - (o.x ? x * x : 0))); /* x — в сторону, one — одной рукой: так голосуют */ return { r: at(D, 0, x, y, l), l: o.one ? null : at(D, 1, x, y, l), pitch: -0.2 * Math.max(0, y), aim: [1.5 - y * 1.2, null] }; }],
     tremble: [0.2, (D, c, o) => { const s = 0.015 * sin(c * TAU); return { hip: [s, 0, 0], twist: s * 3, face: 'fear' }; }],
     grip: [1.8, (D, c, o) => { const s = 0.05 * sin(c * TAU), K = o.at || mid(D, 0, 0.1, 0.7); return { r: V.add(K, [0.25 * D.A, 0.1 * D.A, 0]), l: V.add(K, [-0.25 * D.A, -0.05 * D.A, 0]), hip: [0, 0, s], lean: s, K, load: 1, face: 'anger' }; }], // держится за прутья
     climb: [1.6, (D, c, o) => { const s = sin(c * TAU); return { r: at(D, 0, 0, 0.35 + 0.35 * s, 0.6), l: at(D, 1, 0, 0.35 - 0.35 * s, 0.6), lean: 0.3 }; }],

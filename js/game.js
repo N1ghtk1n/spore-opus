@@ -486,7 +486,7 @@
       if (T) { L.cdT = back(L); pace = clamp(q * 0.3, 7, 30); if (!g.mouse.down) L.cf = V.tangent(turn(L.cf, c, 1 - Math.exp(-dt * 1.8)), L.dir); } } } // к городу корабль подлетает лицом
     L.hT = clamp(L.hT + lift * dt * (3 + L.hT * 0.9) * (fast() ? 1.8 : 1), 1.8, Rp * 1.15);
     L.h = lerp(L.h, L.hT, 1 - Math.exp(-dt * 3));
-    const speed = lerp(11, 78, smooth(3, Rp * 0.8, Math.max(L.h, pace))) * boost * craft.speed * (g.beamOn && L.target ? 0.3 : 1);
+    const speed = lerp(11, 78, smooth(3, Rp * 0.8, Math.max(L.h, pace))) * boost * craft.speed * (g.beamOn && L.target ? 0.3 : p.beam && p.beam.held ? 0.5 : 1);
     L.vel = V.lerp(L.vel, V.mul(w, speed), 1 - Math.exp(-dt * 3.5)); let nd = V.norm(V.mad(L.dir, L.vel, dt / Rp));
     // Низкие крыши корабль мягко переваливает, а в башни упирается и скользит вдоль них. Сам, к цели, он идёт поверх всего
     const over = q => { const r = roof(p, q), low = gnd(p, q); return L.goal || r - low < 0.3 || r + 1.3 - L.alt < 1.7 ? r : low; }, d0 = L.dir, was = L.alt; let h = 0, hr = 0; for (const q of [0, 0.25, 0.55]) { const e = V.norm(V.mad(nd, L.vel, q / Rp)); h = Math.max(h, gnd(p, e)); hr = Math.max(hr, over(e)); } // запас высоты вперёд по курсу
@@ -576,15 +576,15 @@
       if (V.dot(a.dir, eye) < (big ? R.horizon(V.len(eye), p.R - 9) - 0.2 * V.len(eye) : hz)) continue; // за горизонтом
       const vx = Math.abs(V.dot(to, cam.right)), vy = Math.abs(V.dot(to, cam.up)), vz = Math.max(0, V.dot(to, cam.fwd)); if (vy > vz * tn + (big ? 14 : 2) || vx > vz * tn * R.view.asp + (big ? 14 : 2)) continue; // за краем экрана
       const up = d < 40 ? V.norm(V.lerp(a.dir, p.normal(a.dir), 0.45)) : a.dir, fw = V.tangent(a.fwd, up), rt = V.cross(up, fw), near = d < 13 || big && d < 90, Q = a.po, m = KS.Moves, pt = p.fauna;
-      const o = C.pose(k.sk, { w: a, lie: Q.lie, sit: Q.sit, roll: Q.roll, wag: Q.wag, tail: Q.tail, lean: Q.lean, phase: a.phase, gait: a.gait, run: a.run, step: a.step, yaw: a.yaw, pitch: a.pitch + Q.pitch, graze: a.graze, bite: Math.max(a.bite, a.nip || 0), snout: a.mw > 0.02 && a.maw ? snout(a, pos, rt, up, fw, s) : undefined, dead: a.dead, t: g.t + a.q % 97, ground: near ? (x, z) => { const q = V.add(pos, V.add(V.mul(rt, x * s), V.mul(fw, z * s))), l = V.len(q), n = V.mul(q, 1 / l); return (p.ground(n) - V.dot(q, n)) / s; } : undefined }, bones);
+      const o = C.pose(k.sk, { w: a, lie: Q.lie, sit: Q.sit, roll: Q.roll, wag: Q.wag, tail: Q.tail, lean: Q.lean, phase: a.phase, gait: a.gait, run: a.run, step: a.step, yaw: a.yaw, pitch: a.pitch + Q.pitch, graze: a.graze, bite: Math.max(a.bite, a.nip || 0), snout: a.mw > 0.02 && a.maw ? snout(a, pos, rt, up, fw, s) : undefined, dead: a.dead, t: g.t + a.q % 97, ground: near && !a.air ? (x, z) => { const q = V.add(pos, V.add(V.mul(rt, x * s), V.mul(fw, z * s))), l = V.len(q), n = V.mul(q, 1 / l); return (p.ground(n) - V.dot(q, n)) / s; } : undefined }, bones);
       const M = R.shipMatrix({ up, fwd: fw, pos, size: s }); if (eaten < 1) { const q = 0.12 + 0.88 * eaten; M[4] *= q; M[5] *= q; M[6] *= q; } /* тушу объедают: она опадает, и видны кости */
-      R.creature(cam, d * near1 < 26 ? k.hi : k.lo, o, M, a.dir, L0(), sky3, atm, false, undefined, undefined, d < 6 ? 1 - R.close(cam, pos, up, fw, k.sk, s) : 0, KS.Moves.mask(a.dead > 0.02 ? null : MOOD[a.state] && (a.run > 0.3 || a.state !== 'flee' && a.state !== 'chase') ? MOOD[a.state] : null, a.dead > 0.5 ? 1 : Math.max(C.blink(a.q, g.t), Q.shut))); shades.push([pos, up, fw, k, s, d]); p.seen.push(a); if (d < 14 && !big) { const w = Math.max(0.12, k.sk.box[1][0] * s * 0.9) + 0.06, b = KS.Bodies.box(k.sk), l = b.l * s / UM; /* длинный зверь раздвигает кусты всем телом, а не серединой */ if (l > w * 0.8) for (const e of [1, -1]) R.tread(V.mad(pos, fw, (b.c * s / UM) + e * l * 0.8), w); else R.tread(pos, w); }
+      R.creature(cam, d * near1 < 26 ? k.hi : k.lo, o, M, a.dir, L0(), sky3, atm, false, undefined, undefined, d < 6 ? 1 - R.close(cam, pos, up, fw, k.sk, s) : 0, KS.Moves.mask(a.dead > 0.02 ? null : MOOD[a.state] && (a.run > 0.3 || a.state !== 'flee' && a.state !== 'chase') ? MOOD[a.state] : null, a.dead > 0.5 ? 1 : Math.max(C.blink(a.q, g.t), Q.shut))); if (!a.air) shades.push([pos, up, fw, k, s, d]); /* тень поднятого лучом лежит на земле: её рисует js/beam.js */ p.seen.push(a); if (d < 14 && !big) { const w = Math.max(0.12, k.sk.box[1][0] * s * 0.9) + 0.06, b = KS.Bodies.box(k.sk), l = b.l * s / UM; /* длинный зверь раздвигает кусты всем телом, а не серединой */ if (l > w * 0.8) for (const e of [1, -1]) R.tread(V.mad(pos, fw, (b.c * s / UM) + e * l * 0.8), w); else R.tread(pos, w); }
     }
     for (const [pos, up, fw, k, s, d] of shades) if (d < 70) R.blob(cam, V.mad(pos, up, 0.035), up, fw, Math.max(0.35, k.sk.box[1][0] * 1.1) * s, k.s.st.length * 0.55 * s, 0.42 * (1 - smooth(45, 70, d)));
   }
   // куда тянется морда: точка мира → место в осях зверя
   const snout = (a, pos, rt, up, fw, s) => { const v = V.sub(a.maw, pos); return { p: [V.dot(v, rt) / s, V.dot(v, up) / s, V.dot(v, fw) / s], w: a.mw * 0.8 }; };
-  const L0 = () => g.pl.sun, MOOD = { flee: ['fear', 1], held: ['fear', 1], cry: ['fear', 1], chase: ['anger', 1], fight: ['anger', 1], grip: ['anger', 1], snarl: ['anger', 1], wall: ['anger', 1], charge: ['anger', 1], duel: ['anger', 0.8] }; /* лицо зверя: спасается или нападает */
+  const L0 = () => g.pl.sun, MOOD = { flee: ['fear', 1], held: ['fear', 1], air: ['fear', 1], cry: ['fear', 1], chase: ['anger', 1], fight: ['anger', 1], grip: ['anger', 1], snarl: ['anger', 1], wall: ['anger', 1], charge: ['anger', 1], duel: ['anger', 0.8] }; /* лицо зверя: спасается или нападает */
   // упряжные и верховые звери: те же сетки, что у диких
   function drawBeast(p, sky3, atm, s, a) {
     const k = p.kinds.find(q => q.s === s); if (!k || !k.hi) return null; const fw = V.tangent(a.fwd, a.dir); R.creature(cam, a.far < 26 ? k.hi : k.lo, C.pose(k.sk, { w: a, phase: a.phase, gait: a.gait, run: a.run, t: g.t + a.q % 97 }, bones), R.shipMatrix({ up: a.dir, fwd: fw, pos: a.pos, size: a.size }), a.dir, L0(), sky3, atm); return k.sk;
@@ -651,6 +651,9 @@
       if (!best) L.full = false; if (best !== L.target) { L.target = best; L.beam = 0; } on = !!(g.keys.Space || g.beamBtn);
       if (on && best && !L.full) { L.beam += dt / (best.kind === 'grain' ? 2.2 : 0.75); if (L.beam >= 1) collect(best); } else L.beam = Math.max(0, L.beam - dt * 2); if (!on) L.full = false;
     } else { L.target = null; L.beam = 0; } g.beamOn = on;
+    // тем же лучом поднимают камни, ящики и зверей: js/beam.js
+    const lift = !b.gas && p.solid && (p.beam || (p.beam = new KS.Beam(p))); if (lift) for (const n of lift.tick(g.t, on, L.mode === 'fly' ? { dir: L.dir, alt: L.alt, h: L.h } : null, eye, !!best)) { const d = V.dist(n.P, eye), v = 1 - d / 60; if (v <= 0) continue; if (n.kind === 'плеск') KS.A.plop(v); else if (n.kind === 'стук') KS.A.thud(v * clamp(n.v / 4, 0.15, 1), n.m); }
+    if (p.civ && p.civ.solid && p.civ.solid.heap) for (const n of p.civ.solid.heap.news) { const v = 1 - V.dist(n.P, eye) / 16; if (v > 0) KS.A.thud(v * clamp(n.v / 3, 0.1, 0.6), n.m); }
 
     const c = R.climate(b, s, p.e.lo.srf), sea = c.uWet > 0.3 ? c.uSea : -9, sky3 = V.mul(c.uSky, 1), model = [0, 0, 0, Rp], nodes = R.selectNodes(cam, Rp), sd = V.norm(pos);
     // rc — расстояние до центра в радиусах; kd — доля подробностей: выше 2,7 радиуса планета рисуется так же, как в системе
@@ -680,7 +683,7 @@
       s.postV = lerp(s.postV === undefined ? (s.post ? 1 : 0) : s.postV, s.post ? 1 : 0, 1 - Math.exp(-dt * 1.5)); pr.post.set(0, srf.siteDir, 0, [1, 1, 1], 1, s.postV * 1.1 * kd, 0.6, 0);
       for (const q in pr) pr[q].draw(cam, ctx);
       R.part(cam); R.sway(p.fauna ? p.fauna.swings : []); p.grove.draw(cam, ctx, kd); const eh0 = V.len(eye) - gnd(p, V.norm(eye)); if (eh0 < 24) R.cover(cam, V.norm(eye), ctx, srf, b.seed, p.civ && p.civ.ready && (p.civ.net || p.civ.near(V.norm(eye))[1] < p.civ.n.size + 40) ? d => p.civ.paved(d) || worn(p, d) : p.fauna && p.fauna.nests.length ? d => worn(p, d) : null, eh0, gfx.tint);
-      drawFauna(p, sky3, s.atm); if (p.wild) p.wild.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_, uRight: cam.right, uUp: cam.up }, { t: g.t, hz: R.horizon(V.len(eye), p.R), sky: life }); if (p.folk) p.folk.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_ }, { t: g.t, dt, sun: L.sun, sky: sky3, atm: s.atm, pull: kd, beast: (q, a) => drawBeast(p, sky3, s.atm, q, a) });
+      drawFauna(p, sky3, s.atm); if (p.wild) p.wild.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_, uRight: cam.right, uUp: cam.up }, { t: g.t, hz: R.horizon(V.len(eye), p.R), sky: life }); if (p.beam) p.beam.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_ }); if (p.folk) p.folk.draw(cam, { ...R.lit(cam), ...ctx, uSeaR: p.sea_ }, { t: g.t, dt, sun: L.sun, sky: sky3, atm: s.atm, pull: kd, beast: (q, a) => drawBeast(p, sky3, s.atm, q, a) });
       if (p.birds) { p.birds.update(g.t, eye, foot ? null : pos, cam.fwd); p.birds.draw(cam, life); }
     }
     const hAbove = V.len(pos) - gnd(p, sd); if (!b.gas && hAbove < 2.2) R.tread(V.mul(sd, gnd(p, sd)), 1.2 * (1 - hAbove / 2.4)); /* под дюзами трава стелется */ if (!b.gas && hAbove < 14) R.blob(cam, V.mad(V.mul(sd, gnd(p, sd)), sd, 0.05), sd, nose, 1.15, 1.25, 0.4 * (1 - hAbove / 14));
@@ -777,7 +780,7 @@
       else if (k === 'KeyR') keyR(); else if (k === 'KeyF') keyF(); else if (k === 'KeyG') keyG(); else if (k === 'KeyX') flash(); else if (k === 'KeyV') keyV(); else if (k === 'KeyT') keyT();
       else if (k === 'KeyB') openShip(); else if (k === 'KeyN') openBeast(); else if (k === 'KeyM') UI.toggleMem(); else if (k === 'KeyU') UI.openShop(); else if (k === 'KeyH') UI.help();
       else if (k === 'KeyE' && onFoot()) useNear(); else if (k === 'Space' && onFoot()) g.pl.foot.jump = true;
-      else if (k === 'Space' && g.level === 'planet' && !g.pl.target && g.nearSite && cur().live.post) harvest();
+      else if (k === 'Space' && g.level === 'planet' && !g.pl.target && !(stream.planet.beam && stream.planet.beam.label()) && g.nearSite && cur().live.post) harvest();
       else if (/^Digit[1-6]$/.test(k)) tool(+k[5] - 1);
     });
     addEventListener('keyup', e => { g.keys[e.code] = false; });

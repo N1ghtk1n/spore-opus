@@ -29,7 +29,7 @@
 
   // --- Тот, кто сейчас сам решает, куда идти. own — роль в пьесе; иначе это ходок, сошедший со своей дорожки: он на неё вернётся
   class Soul {
-    constructor(M, T, a, x, z, h, own) { this.M = M; this.T = T; this.a = a; this.x = x; this.z = z; this.h = h; this.own = !!own; this.y = null; this.leg = null; this.st = NONE; this.act = ''; this.rank = RANK.дело; this.q = null; this.face = null; this.eye = null; this.mood = null; this.hide = false; this.load = null; this.home = null; this.tr = 0; this.rate = 5; this.near = true; a.soul = this; }
+    constructor(M, T, a, x, z, h, own) { this.M = M; this.T = T; this.a = a; this.x = x; this.z = z; this.h = h; this.own = !!own; this.y = null; this.leg = null; this.st = NONE; this.act = ''; this.rank = RANK.дело; this.q = null; this.face = null; this.eye = null; this.mood = null; this.hide = false; this.load = null; this.grip = null; this.hugs = null; this.away = false; this.tread = null; this.home = null; this.tr = 0; this.rate = 5; this.near = true; a.soul = this; }
     // идти к (x, z). o: v — скорость, act — подпись, st — поза на ходу, pts — готовая дорога мимо поиска. Вернёт 1, если дошёл, и 2, если не вышло
     go(x, z, o) { o = o || NONE; const L = this.leg = { x, z, o, tr: null, on: false, t0: 0, at: 0, end: 0, tries: 0, mt: 0, mx: 0, mz: 0, ok: 0 }; if (o.act) this.act = o.act; this.face = null; return () => L.ok || (this.leg !== L ? 2 : undefined); }
     // делать на месте secs секунд: name — движение или его описание
@@ -45,18 +45,31 @@
     step(t, dt) {
       const L = this.leg, K = KS.Orders.kit, b = this.a.bod; if (!L) { if (this.face) { const p = this.spot(this.face), x = p[0] - this.x, z = p[1] - this.z; if (x * x + z * z > 1e-4) this.h = turn(this.h, Math.atan2(x, z), 3.4 * dt); } return; }
       if (!L.tr) { const P = L.o.pts || this.M.path(L, this.T, this.x, this.z, L.x, L.z); if (P === undefined) return; /* дорогу ищут в следующий кадр */ if (!P) { L.ok = 2; this.leg = null; return; } let A = L.o.pts ? P : [[this.x, this.z], ...(L.via ? [L.via] : []), ...P]; L.via = null; A = A.filter((p, i) => !i || Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]) > 1e-3); if (A.length < 2 || Math.hypot(A[0][0] - L.x, A[0][1] - L.z) < 0.03 && A.length < 3) { L.ok = 1; this.leg = null; return; } L.tr = K.trail(A); L.v = (L.o.v || 0.5) * (0.94 + 0.12 * hash01(this.a.q, 31)); L.end = L.tr.len / L.v + 0.5; L.t0 = t; L.mt = t; L.mx = this.x; L.mz = this.z; }
-      const s0 = L.on ? K.trip(t - L.t0, L.tr.len, L.v) : 0, aim = L.tr.at(Math.max(s0, 0.02))[2], d = Math.abs(wrap(aim - this.h)); this.h = turn(this.h, aim, (L.o.v > 0.9 ? 8 : 5) * dt); if (!L.on) { L.t0 = t; if (d < 0.8) L.on = true; else return; }
+      const s0 = L.on ? K.trip(t - L.t0, L.tr.len, L.v) : 0, aim = L.tr.at(Math.max(s0, 0.02))[2] + (L.o.back ? PI : 0) /* пятится: тянет за собой */, d = Math.abs(wrap(aim - this.h)); this.h = turn(this.h, aim, (L.o.v > 0.9 ? 8 : 5) * dt); if (!L.on) { L.t0 = t; if (d < 0.8) L.on = true; else return; }
       const p = L.tr.pt(s0); this.x = p[0]; this.z = p[1]; const slow = b && b.frame >= this.M.o.crowd.frame - 1 ? b.lag > 0.06 : false; if (t - L.t0 >= L.end && !slow) { L.ok = 1; this.leg = null; return; }
       if (t - L.mt > 3) { // застрял: через три секунды ищет другую дорогу, через десять бросает
         let u = this.x, w = this.z; if (b && b.P) [u, w] = this.T.loc(V.norm(b.P)); if (Math.hypot(u - L.mx, w - L.mz) < 0.12 && !(this.a.pause > t - 1) && !this.a.jolt) { this.M.stuck++; if (++L.tries > 2) { L.ok = 2; this.leg = null; this.M.lost++; if (b) { this.x = u; this.z = w; this.M.o.crowd.rebase(this.a, b.P); } return; } if (!L.o.pts && b) { const g = this.h + (L.tries % 2 ? 1 : -1) * 1.3, e = this.T.openCell(u + sin(g) * 0.9, w + cos(g) * 0.9); this.x = u; this.z = w; this.M.o.crowd.rebase(this.a, b.P); L.tr = null; L.on = false; L.ask = null; if (e >= 0) L.via = this.T.mid(e); } } L.mt = t; L.mx = u; L.mz = w;
       }
     }
     // где он стоит: пол берут тот, на который можно ступить с прежнего
-    place() { const T = this.T, d = T.at(this.x, this.z), W = T.civ.solid, g = T.sole(d, this.x, this.z); let y = g; if (W.ready) y = Math.max(g, this.y === null ? W.floor(d) : W.floor(d, Math.max(this.y, g) + 0.02)); this.y = y; return [d, y - g, y]; }
-    pose() { return this.leg && this.leg.on ? { ...(this.leg.o.st || NONE), walk: 1, ...(this.load ? { do: HEFT } : NONE) } : this.load && !this.st.do ? { ...this.st, do: HEFT } : this.st; }
+    place() { const T = this.T, d = T.at(this.x, this.z), W = T.civ.solid, g = T.sole(d, this.x, this.z), q = this.tread ? this.tread(this.x, this.z) : 0; if (q) { this.y = q; return [d, q - g, q]; } /* палуба и сходни: пол под ногами качается */ let y = g; if (W.ready) y = Math.max(g, this.y === null ? W.floor(d) : W.floor(d, Math.max(this.y, g) + 0.02)); this.y = y; return [d, y - g, y]; }
+    pose() {
+      const on = this.leg && this.leg.on, g = this.grip, q = this.load; if (g || q && q.dim) { const B = on ? { ...(this.leg.o.st || NONE), walk: 1 } : this.st, e = g ? this.bow(g) : 0; return { ...B, do: this.hug(), sit: e * (g ? g.sit : 0), pitch: 0.1 * e, yaw: 0, stoop: 1 }; }
+      return on ? { ...(this.leg.o.st || NONE), walk: 1, ...(q ? { do: this.heft() } : NONE) } : q && !this.st.do ? { ...this.st, do: this.heft() } : this.st;
+    }
+    // Ящик (у него есть dim — полглубины и высота) носят в обнимку. grip — его как раз берут или ставят: ладони уже на нём, а сам он плавно идёт от своего места к груди, а не прыгает
+    bow(g) { const u = clamp((this.M.t - g.t0) / g.d, 0, 1); return g.take ? smooth(0.03, 0.4, u) * (1 - smooth(0.5, 0.92, u)) : smooth(0.08, 0.46, u) * (1 - smooth(0.62, 0.97, u)); }
+    hug() {
+      return this.hugs || (this.hugs = (a, loc) => {
+        const g = this.grip, q = g ? g.q : this.load, O = KS.Orders, k = this.T.k, s0 = 0.3 * a.size; if (!q) return null; const [half, tall] = q.dim, H = O.hold(k, a.kind), D = KS.Moves.dims(a.sk || (a.sk = O.skel(k, a.kind))), u = g ? clamp((this.M.t - g.t0) / g.d, 0, 1) : 1;
+        const s1 = !g ? 1 : g.take ? smooth(0.42, 0.66, u) : 1 - smooth(0.3, 0.52, u), s2 = !g ? 1 : g.take ? smooth(0.5, 0.8, u) : 1 - smooth(0.14, 0.42, u), up = a.up, F = a.F, X = V.cross(up, F), py = (D.sy - 0.5 * D.A) * s0 + 0.012, pz = Math.max((D.sz + 0.6 * D.A) * s0, H.chest + half + 0.005), w = g && g.w(), e = w ? V.sub(w[0], a.P) : null;
+        a.box = e ? V.add(a.P, V.add(V.add(V.mul(X, lerp(V.dot(e, X), 0, s2)), V.mul(up, lerp(V.dot(e, up), py, s1))), V.mul(F, lerp(V.dot(e, F), pz, s2)))) : V.add(a.P, V.add(V.mul(up, py), V.mul(F, pz))); let f = F; if (w && s2 < 1) { const c = V.dot(w[1], F), n = V.tangent(V.mul(w[1], c < 0 ? -1 : 1), up); f = V.norm(V.lerp(n, F, s2)); } a.boxF = f;
+        const h = this.load === q ? 1 : this.bow(g); return h > 0.01 ? ['heft', 0, h, { at: V.add(loc(a.box), [0, tall * 0.4 / s0, -0.75 * half / s0]), w: 0.13 * q.s / s0, see: 1 }] : null;
+      });
+    }
+    heft() { const q = this.load; return q.heft || (q.heft = ['heft', null, 1, { w: clamp(0.13 * q.s / (0.3 * this.a.size), 0.1, 0.3) }]); } // ладони на боках ноши, а не внутри неё
   }
   const sill = D => { const x = D[2].x - D[0], z = D[2].z - D[1], l = Math.hypot(x, z) || 1; return [D[0] + x / l * 0.55, D[1] + z / l * 0.55]; };
-  const HEFT = ['heft', null, 1, { w: 0.13 }];
 
   // --- Вести рядом: что случилось, далеко ли слышно, сколько ближайших бросят дело, а остальные только обернутся
   const NEWS = {
@@ -80,7 +93,7 @@
 
     // --- начало кадра: один раз на все места
     begin(E, t) {
-      if (this.frame === this.o.crowd.frame) return; const c0 = now(); this.frame = this.o.crowd.frame; const d = t - this.t; this.dt = d > 1e-4 && d < 0.34 ? d : 0; this.t = t; this.eye = E.eye; this.steps(); const L = this.seen; this.seen = this.now; this.now = L; L.length = 0;
+      if (this.frame === this.o.crowd.frame) return; const c0 = now(); this.frame = this.o.crowd.frame; const d = t - this.t; this.dt = d > 1e-4 && d < 0.34 ? d : 0; this.t = t; this.eye = E.eye; this.steps(); if (this.o.solid.heap) this.o.solid.heap.tick(t, E.eye, this.o.crowd); const L = this.seen; this.seen = this.now; this.now = L; L.length = 0;
       if (d > 3 || d < 0) { for (const s of [...this.souls]) if (!s.own) this.drop(s); this.news.length = 0; for (const Q of this.tales.values()) for (const q of Q) q.sleep(); this.asks.length = 0; this.next = t + this.r.range(4, 12); this.nextR = t + this.r.range(8, 20); }
       if (this.dt) { this.hear(t); this.wander(t); if (t > this.next) { this.next = t + this.r.range(20, 40); this.meet(t); } if (t > this.nextR) { this.nextR = t + this.r.range(18, 42) * (this.dusk() ? 0.4 : 1); this.relief(t); } }
       for (const s of [...this.souls]) if (!s.own) { if (s.tr < this.frame - 2) this.drop(s); else this.run(s, t); } this.ms += now() - c0;
@@ -192,30 +205,40 @@
   // --- Пьеса места: свои роли, вещи и ход. cast — [[имя роли, житель, x, z, взгляд]…], script — генератор, который начинается заново, когда камера рядом
   class Tale {
     constructor(M, T, name, x, z, r, cast, script) { this.M = M; this.T = T; this.name = name; this.x = x; this.z = z; this.r = r; this.far = 0; this.dir = T.at(x, z); this.cast = cast; this.script = script; this.on = false; this.runs = []; this.things = []; this.shows = []; this.who = {}; this.L = []; this.times = 0; this.rng = new Rng(hash(T.seed, 5151 + x * 7 | 0)); M.add(T, this); }
-    wake(t) { this.on = true; this.tie = this.chainOn = this.fire = null; /* что рисовалось каждый кадр, ставится заново */ this.runs.length = this.things.length = this.shows.length = 0; this.L = this.cast.map(([n, a, x, z, h]) => { const s = this.who[n] = new Soul(this.M, this.T, a, x, z, h || 0, true); s.act = a.act; a.bod = null; a.heed = null; a.sill = false; return s; }); this.runs.push(play(this.script(this, this.who))); }
-    sleep() { if (!this.on) return; this.on = false; for (const s of this.L) if (s.a.soul === s) { s.a.soul = null; s.a.sill = false; } this.L = []; }
+    wake(t) { this.on = true; for (const q of this.things) this.calm(q); this.tie = this.chainOn = this.fire = null; /* что рисовалось каждый кадр, ставится заново */ this.runs.length = this.things.length = this.shows.length = 0; this.L = this.cast.map(([n, a, x, z, h]) => { const s = this.who[n] = new Soul(this.M, this.T, a, x, z, h || 0, true); s.act = a.act; a.bod = null; a.heed = null; a.sill = false; return s; }); this.runs.push(play(this.script(this, this.who))); }
+    sleep() { if (!this.on) return; this.on = false; for (const q of this.things) this.calm(q); for (const s of this.L) if (s.a.soul === s) { s.a.soul = null; s.a.sill = false; } this.L = []; if (this.shut) this.shut(); }
     run(gen) { const q = play(gen); this.runs.push(q); return () => q.over ? 1 : undefined; }
-    // вещь на земле: k — модель. Летит на новое место по дуге, если его сменили
-    thing(k, x, z, s, h) { const q = { k, x, z, s: s || 1, h: h || 0, y: null, up: 0, tilt: 0, hide: false, from: null }; this.things.push(q); return q; }
-    lose(q) { const i = this.things.indexOf(q); if (i >= 0) this.things.splice(i, 1); }
+    // вещь на земле: k — модель
+    thing(k, x, z, s, h) { const q = { k, x, z, s: s || 1, h: h || 0, y: null, up: 0, tilt: 0, hide: false }; this.things.push(q); return q; }
+    lose(q) { const i = this.things.indexOf(q); if (i >= 0) this.things.splice(i, 1); this.calm(q); }
     show(f, secs) { const q = { f, t0: this.M.t, d: secs || 1e9 }; this.shows.push(q); return q; } // рисовать каждый кадр: f(E, t, прошло)
     hush(q) { const i = this.shows.indexOf(q); if (i >= 0) this.shows.splice(i, 1); }
     tell(kind, x, z, who, o) { this.M.tell(kind, this.T.pos(x, z, 0.3), who && who.a, o); }
     // взять ношу и положить
-    *lift(s, q) { s.look([q.x, q.z, 0.1]); yield s.play(['take', 0, 1], 0.1, s.act); const t0 = this.M.t; s.st = { do: () => ['take', clamp((this.M.t - t0) / 1.2, 0, 1), 1, NONE] }; yield 0.55; this.lose(q); s.load = q; yield 0.65; s.idle(); }
+    *lift(s, q) { s.look([q.x, q.z, 0.1]); yield s.play(['take', 0, 1], 0.1, s.act); const t0 = this.M.t; s.st = { do: () => ['take', clamp((this.M.t - t0) / 1.2, 0, 1), 1, NONE] }; yield 0.55; this.lose(q); this.calm(q); s.load = q; yield 0.65; s.idle(); }
     *lay(s, x, z, up) { const q = s.load; if (!q) return null; s.look([x, z, 0.1]); const t0 = this.M.t; s.st = { do: () => ['put', clamp((this.M.t - t0) / 1.1, 0, 1), 1, NONE] }; yield 0.55; s.load = null; q.x = x; q.z = z; q.up = up || 0; q.h = s.h; this.things.push(q); yield 0.55; s.idle(); return q; }
-    // выронил: ноша летит на землю, грохот слышен вокруг
-    fall(s, help) { const q = s.load; if (!q) return null; s.load = null; const g = s.h + 0.5, x = s.x + sin(g) * 0.55, z = s.z + cos(g) * 0.55; q.from = { P: q.P, t: this.M.t }; q.x = x; q.z = z; q.h = s.h + 1; q.up = 0; this.things.push(q); this.M.tell('грохот', this.T.pos(x, z, 0.1), s.a, { help }); return q; }
+    // Взять ящик q оттуда, где он лежит: w() → [точка, вперёд, вверх]. got — его уже подняли; то же самое наоборот — stow. Стоять надо на расстоянии вытянутых рук (reach)
+    *grab(s, q, w, got) { yield* this.grips(s, q, w, true); if (got) got(); this.lose(q); s.load = q; yield 0.73; s.grip = null; s.idle(); return q; }
+    *stow(s, w, put) { const q = s.load; if (!q) return null; yield* this.grips(s, q, w, false); const ok = s.load === q; if (ok) { s.load = null; if (put) put(q); } yield 0.6; s.grip = null; s.idle(); return ok ? q : null; }
+    *grips(s, q, w, take) { const T = this.T, p = w()[0], O = KS.Orders; s.look(T.loc(V.norm(p))); s.st = NONE; yield 0.3; s.grip = { q, w, take, t0: this.M.t, d: 1.3, sit: O.hold(T.k, s.a.kind).sit(V.len(w()[0]) - (s.y || V.len(p)) + q.dim[1] * 0.35) }; yield take ? 0.57 : 0.69; }
+    reach(s, q) { return KS.Orders.hold(this.T.k, s.a.kind).reach + q.dim[0] + 0.01; }
+    // выронил: дальше вещь живёт по законам js/things.js — падает, отскакивает, катится под уклон
+    fall(s, help) { const q = s.load; if (!q) return null; s.load = null; const T = this.T, W = T.civ.solid, g = s.h + 0.5, d = T.at(s.x, s.z), b = s.a.bod, P = q.P || V.mad(T.pos(s.x, s.z, 0.3), T.vec(sin(g), cos(g), d), 0.3), v = V.mad(V.mad(V.mul(b ? b.v : T.vec(0, 0, d), 0.7), T.vec(sin(g), cos(g), d), 0.35 + 0.3 * this.rng.next()), d, 0.35); this.toss(q, P, v, s.a.F, V.mul(V.norm(T.vec(cos(g), -sin(g), d)), 2.5)); this.M.tell('грохот', T.pos(q.x, q.z, 0.1), s.a, { help }); void W; return q; }
+    // вещь q отпущена в точке P со скоростью v
+    toss(q, P, v, F, w) { const T = this.T, H = KS.Things.heap(T.civ.solid), e = H.add(q.k, { kind: KS.Things.of(q.k, q.s), P, V: v, F, U: V.norm(P), w, own: this }); e.mine = q; q.body = e.body; q.heap = e; q.heft = null; if (!this.things.includes(q)) this.things.push(q); this.track(q); return q; }
+    // где она теперь: пока лежит — на том же месте, что и остановилась
+    track(q) { const T = this.T, P = q.body.C, d = V.norm(P), [x, z] = T.loc(d), f = V.tangent(q.body.F, T.c); q.x = x; q.z = z; q.h = Math.atan2(V.dot(f, T.X), V.dot(f, T.Z)); q.up = 0; }
+    calm(q) { if (q.body) { KS.Things.heap(this.T.civ.solid).lose(q.heap); q.body = q.heap = null; } }
     // идут следом за вожаком: G — жители, по двое; вожак ждёт отставших
     *follow(lead, G, over) { while (!over()) { G.forEach((s, i) => { const r = 1 + Math.floor(i / 2), o = (i % 2 ? 0.3 : -0.3) * (G.length > 1 ? 1 : 0), g = lead.h, x = lead.x - sin(g) * 0.75 * r + cos(g) * o, z = lead.z - cos(g) * 0.75 * r - sin(g) * o; if (Math.hypot(s.x - x, s.z - z) > (s.leg ? 0.35 : 0.5)) { const v = Math.hypot(s.x - lead.x, s.z - lead.z) > 0.75 * r + 0.7 ? 0.85 : 0.55; if (!s.leg || Math.hypot(s.leg.x - x, s.leg.z - z) > 0.5) s.go(x, z, { v, act: s.act, st: s.gaitSt }); } }); const far = G.some(s => Math.hypot(s.x - lead.x, s.z - lead.z) > 0.75 * Math.ceil(G.length / 2) + 1.6); if (far && lead.leg) lead.a.pause = this.M.t + 0.4; yield 0.25; } }
     act(E, t) {
       const M = this.M, near = E.near(this.T, this); if (!near) { if (this.on && t > (this.seenT || 0) + 4) this.sleep(); return; } this.seenT = t; if (!this.on) this.wake(t); const c0 = now(), dt = M.dt; this.E = E; if (dt) { for (const q of [...this.runs]) { go(q, t); if (q.over) { const i = this.runs.indexOf(q); if (i > 0) this.runs.splice(i, 1); } } if (this.runs[0] && this.runs[0].over) { this.times++; if (!this.quiet) M.note('пьеса: ' + this.name); this.runs[0] = play(this.script(this, this.who)); } for (const s of this.L) { if (KS.Bodies.held(s.a, t)) s.slip(dt); else s.step(t, dt); } } M.ms += now() - c0;
-      const T = this.T; for (const s of this.L) { if (s.hide) { s.a.hide = true; continue; } s.a.hide = false; if (s.air) { s.fly(E, t); if (s.load) this.carry(E, s, s.a.P); continue; } const [, h] = s.place(), P = T.stand(E, s.a, s.x, s.z, sin(s.h), cos(s.h), s.pose(), s.act, h + (s.sink || 0)); if (s.load) this.carry(E, s, P); if (s.draw) s.draw(E, t, P, s); }
+      const T = this.T; for (const s of this.L) { s.a.box = null; if (s.load && s.load.dim && s.a.drop) { s.grip = null; this.fall(s, false); } /* толкнули — ящик выпал */ if (s.away) { s.a.hide = false; continue; } /* его сейчас рисует обоз */ if (s.hide) { s.a.hide = true; continue; } s.a.hide = false; if (s.air) { s.fly(E, t); if (s.load) this.carry(E, s, s.a.P); continue; } const [, h] = s.place(), P = T.stand(E, s.a, s.x, s.z, sin(s.h), cos(s.h), s.pose(), s.act, h + (s.sink || 0)); if (s.load) this.carry(E, s, P); if (s.draw) s.draw(E, t, P, s); }
       for (const q of this.things) if (!q.hide) this.lie(E, q, t); for (const q of [...this.shows]) { if (t - q.t0 > q.d) this.hush(q); else q.f(E, t, t - q.t0); }
     }
-    carry(E, s, P) { const a = s.a, H = KS.Orders.kit.hand, q = s.load, up = a.up, m = V.lerp(H(a, 0), H(a, 1), 0.5); q.P = V.mad(m, up, -0.1 * q.s); q.F = a.F; E.prop(q.k, q.P, q.s, a.F, up); }
-    lie(E, q, t) { const T = this.T, d = T.at(q.x, q.z), g = T.floor(d, q.x, q.z); let P = V.mul(d, g + 0.02 + q.up), F = T.vec(sin(q.h), cos(q.h), d), U = d; if (q.tilt) U = V.norm(V.add(V.mul(d, cos(q.tilt)), V.mul(V.cross(d, F), sin(q.tilt)))); if (q.from && q.from.P) { const k = (t - q.from.t) / 0.38; if (k < 1) { P = V.mad(V.lerp(q.from.P, P, k), d, 0.35 * k * (1 - k)); } else q.from = null; } E.prop(q.k, P, q.s, V.tangent(F, U), U); }
+    carry(E, s, P) { const a = s.a, H = KS.Orders.kit.hand, q = s.load, up = a.up; if (q.dim && a.box) { q.P = a.box; q.F = a.boxF; E.prop(q.k, q.P, q.s, q.F, up); return; } const m = V.lerp(H(a, 0), H(a, 1), 0.5); q.P = V.mad(m, up, -0.1 * q.s); q.F = a.F; E.prop(q.k, q.P, q.s, a.F, up); }
+    lie(E, q, t) { if (q.body) { if (!q.body.still || q.x === undefined) this.track(q); E.prop(q.k, q.body.P, q.s, q.body.F, q.body.U); return; } const T = this.T, d = T.at(q.x, q.z), g = T.floor(d, q.x, q.z); let P = V.mul(d, g + 0.02 + q.up), F = T.vec(sin(q.h), cos(q.h), d), U = d; if (q.tilt) U = V.norm(V.add(V.mul(d, cos(q.tilt)), V.mul(V.cross(d, F), sin(q.tilt)))); E.prop(q.k, P, q.s, V.tangent(F, U), U); }
   }
 
-  KS.Mind = { Mind, Soul, Tale, choose, play, go, ready, RANK, NEWS, FOLK, HOME, wrap, turn };
+  KS.Mind = { find, Mind, Soul, Tale, choose, play, go, ready, RANK, NEWS, FOLK, HOME, wrap, turn };
 })(typeof window !== 'undefined' ? window : globalThis);

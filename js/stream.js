@@ -53,13 +53,14 @@
         const kind = fl.type; if (kind === 3 || kind === 1 && !bushes || kind < 2 && s.life < (fl.life || 0.05)) return; const n = fl.n, k7 = 7 / Math.sqrt(n);
         const y0 = d[1] - lim - k7, y1 = d[1] + lim + k7, i0 = clamp(Math.floor((1 - y1) * n / 2), 0, n), i1 = clamp(Math.ceil((1 - y0) * n / 2), 0, n);
         for (let id = i0; id < i1; id++) {
-          const y = 1 - (id + 0.5) * 2 / n, a = (Math.imul(id, 2654435769 | 0) >>> 0) * 6.2831853 / 4294967296, q = Math.sqrt(Math.max(0, 1 - y * y)), x = Math.cos(a) * q, z = Math.sin(a) * q;
+          if (kind === 2 && this.gone && this.gone.has(slot * 65536 + id)) continue; /* унёс луч */ const y = 1 - (id + 0.5) * 2 / n, a = (Math.imul(id, 2654435769 | 0) >>> 0) * 6.2831853 / 4294967296, q = Math.sqrt(Math.max(0, 1 - y * y)), x = Math.cos(a) * q, z = Math.sin(a) * q;
           if (Math.abs(x - d[0]) > lim + k7 || Math.abs(z - d[2]) > lim + k7) continue; const h = hv(id, seed + slot * 911), p = V.norm([x + (h[0] - 0.5) * k7, y + (h[1] - 0.5) * k7, z + (h[2] - 0.5) * k7]); if (V.dist(p, d) > lim || fl.where && !fl.where(p, h) || this.civ && this.civ.bare(p, kind === 2 ? R.hulk(fl, h) : 0, R.hulk(fl, h))) continue; // тот же вопрос, что у рощи: чего не нарисовано, то и не держит
           const alt = R.sampleHeight(this.map, p) - c.uSea; if (c.uWet > 0.5 && alt < 0.03 || kind < 2 && alt > 0.6) continue;
           if (kind < 2) { const z = KS.gn(p[0] * 5 + slot * 3.7, p[1] * 5 + slot * 3.7, p[2] * 5 + slot * 3.7); if (z < fl.lo || z > fl.hi) continue; if (s.life / 3 * 1.25 - 0.12 - (1 - KS.smooth(0.1, 0.75, R.sampleWet(this.map, p))) * 0.75 < 0.03 + h[0] * 0.25) continue; if (c.uTemp - Math.max(alt, 0) * 0.42 - Math.pow(Math.abs(p[1]), 2.5) * 0.3 < 0.2) continue; }
-          let sc = KS.lerp(0.65, 1.4, h[1]) * fl.scale; if (kind === 2) sc *= h[0] * h[0] * 1.6 + 0.25; out.push({ dir: p, r: kind === 2 ? sc * 0.8 : sc * 0.12, sc, rot: h[2] * 6.283, rock: kind === 2, bush: kind === 1, slot, top: tall[slot] && tall[slot].top, perch: tall[slot] && tall[slot].perch });
+          let sc = KS.lerp(0.65, 1.4, h[1]) * fl.scale; if (kind === 2) sc *= h[0] * h[0] * 1.6 + 0.25; out.push({ dir: p, r: kind === 2 ? sc * 0.8 : sc * 0.12, sc, rot: h[2] * 6.283, rock: kind === 2, bush: kind === 1, slot, id, top: tall[slot] && tall[slot].top, perch: tall[slot] && tall[slot].perch });
         }
       });
+      if (this.moved) for (const e of this.moved) if (V.dist(e.dir, d) <= lim) out.push(e); // камни, которые принёс луч (js/beam.js)
       return out;
     }
     // Твёрдый мир планеты (js/solid.js): всё, что стоит у поселений, и ещё валуны, стволы, обелиски, кристаллы, оранжерея.
@@ -69,8 +70,8 @@
       if (T) { W.src.push((d, r, out, walk, fly) => { for (const f of T.src) if (!fly || !f.low) f(d, r, out, walk); }); W.road = T.road; } /* список поселений живой: перила и фонари дорог добавятся позже */ W.book.m.set('bole', new KS.Solid.Pole(11));
       const sit = (d, rot, s, lift) => { const a = V.norm(V.cross(d, Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), b = V.cross(d, a), c = Math.cos(rot), q = Math.sin(rot); return [V.mul(d, Math.max(this.ground(d), lift ? 0 : this.sea_ || 0) + (lift || 0)), V.mad(V.mul(b, c), a, -q), d, s, false, V.mad(V.mul(a, c), b, q)]; };
       const near = []; // рощи рядом: пересчитываются, только когда отошли далеко
-      const wood = (d, r) => { const life = Math.round(this.e.live.life * 4); let q = near.find(q => q.map === this.map && q.life === life && V.dist(q.c, d) * R0 + r + 2.8 < q.r); if (!q) { const w = Math.max(16, r + 7); near.unshift(q = { c: d, r: w, map: this.map, life, l: this.trunks(d, w) }); near.length = Math.min(near.length, 3); } return q.l; };
-      const trees = (d, r, out, walk) => { for (const t of wood(d, r)) { if (walk && !t.rock || V.dist(t.dir, d) * R0 > (t.rock ? t.sc * 1.3 : t.r) + r) continue; const q = t.rock ? W.thing(t, 'rock', () => sit(t.dir, t.rot, t.sc, -0.06)) : W.thing(t, 'bole', () => [V.mul(t.dir, this.ground(t.dir)), V.anyTangent(t.dir), t.dir, t.r]); if (q) out.push(q); } }; trees.low = true; W.src.push(trees);
+      const wood = (d, r) => { const life = Math.round(this.e.live.life * 4); let q = near.find(q => q.map === this.map && q.shift === this.shift && q.life === life && V.dist(q.c, d) * R0 + r + 2.8 < q.r); if (!q) { const w = Math.max(16, r + 7); near.unshift(q = { c: d, r: w, map: this.map, shift: this.shift, life, l: this.trunks(d, w) }); near.length = Math.min(near.length, 3); } return q.l; };
+      const trees = (d, r, out, walk) => { for (const t of wood(d, r)) { if (walk && !t.rock || V.dist(t.dir, d) * R0 > (t.rock ? t.sc * 1.3 : t.r) + r) continue; const q = t.rock ? W.thing(t, 'rock', () => t.seat || sit(t.dir, t.rot, t.sc, -0.06)) : W.thing(t, 'bole', () => [V.mul(t.dir, this.ground(t.dir)), V.anyTangent(t.dir), t.dir, t.r]); if (q) out.push(q); } }; trees.low = true; W.src.push(trees);
       W.src.push((d, r, out) => { for (const it of this.items) { const s = SIZE[it.kind]; if (!s || V.dist(it.dir, d) * R0 > 1.6 * s * it.scale + r || this.alive && !this.alive(it)) continue; const t = W.thing(it, it.kind, () => sit(it.dir, it.rot, s * it.scale)); if (t) out.push(t); } if (this.e.live.post && V.dist(this.siteDir, d) * R0 < 7 + r) { const t = W.thing(W, 'post', () => sit(this.siteDir, 0.6, 1.1)); if (t) out.push(t); } });
       W.src.push((d, r, out) => { if (this.fauna) for (const n of this.fauna.nests) if (V.dist(n.dir, d) * R0 < n.r * 1.5 + r) { const t = W.thing(n, 'den-' + n.k, () => { const u = V.norm(V.lerp(n.dir, this.normal(n.dir), 0.7)); return [V.mul(n.dir, this.ground(n.dir)), V.tangent(V.add(V.mul(n.x, Math.sin(n.rot)), V.mul(n.z, Math.cos(n.rot))), u), u, n.r]; }); if (t) out.push(t); } });
       this.forms = this.shapes();
@@ -135,7 +136,7 @@
       if (p.hi) this.note(`◂ ${p.e.body.name}: ${size(p.hi.bytes + p.map.bytes)} → ${d ? d.length + ' Б' : '0 Б, отличий нет'}`);
       if (p.hi) p.hi.free();
       if (p.props) for (const k in p.props) p.props[k].free();
-      if (p.grove) p.grove.free(); if (p.wild) p.wild.free(); if (p.folk) p.folk.free();
+      if (p.beam) p.beam.free(); if (p.grove) p.grove.free(); if (p.wild) p.wild.free(); if (p.folk) p.folk.free();
       p.kinds.forEach(k => p.drop(k)); p.unsettle();
       this.planet = null;
     }
